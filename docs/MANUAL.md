@@ -168,7 +168,33 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 For a local model, keep `SOPHIE_NUM_CTX` equal to the server's `-c`. SOPHIE summarises older turns
 before that fills.
 
-## 9. Skills, memory, web
+## 9. Documents, data files and pictures
+
+SOPHIE reads more than plain text:
+
+| File | How SOPHIE reads it |
+|---|---|
+| PDF | text by page (`pages="2-5"` for a range) |
+| Word `.docx` | headings, paragraphs and tables |
+| PowerPoint `.pptx` | text per slide |
+| Excel `.xlsx`/`.xls` | every sheet, or one (`sheet=`), as a table summary |
+| CSV/TSV, Parquet | shape, columns, types and the rows you ask for: big files never flood the context |
+| JSON, Jupyter `.ipynb` | structure and contents; notebook cells with their outputs |
+| Pictures (png, jpg, gif, webp, bmp) | `view_image`: the model looks at it and answers your question about it |
+
+Ask in plain words ("what does page 3 of report.pdf say?", "what is the max close in
+prices.parquet?", "what does this screenshot show?"), or attach with `@report.pdf` / `@chart.png`.
+Paths outside the project work too (e.g. `C:\Users\me\Downloads\deck.pptx`); reading never
+changes a file.
+
+**Vision.** Pictures need a model that can see.
+- Qwen4-35B-A3B can, once llama-server loads its vision file: download `mmproj-F16.gguf` (0.9 GB)
+  from `unsloth/Qwen4-35B-A3B-GGUF` and add `--mmproj <path>` to the server command
+  (`scripts/llama-qwen4.*` do this when `SOPHIE_MMPROJ` is set).
+- Hosted vision models (Claude, GPT-4o class) work as they are.
+- `curl http://127.0.0.1:8080/props` shows `"vision": true` when it is on.
+
+## 10. Skills, memory, web
 
 - **Skills.** A skill is a folder holding a `SKILL.md` that starts with frontmatter:
 
@@ -190,7 +216,7 @@ before that fills.
     use those instead, or force one with `SOPHIE_SEARCH`.
   - `web_fetch` reads a page as plain text.
 
-## 10. Plugins
+## 11. Plugins
 
 A plugin adds subagents, tools, prompt text and slash commands from another package:
 
@@ -217,7 +243,7 @@ Run `sophie` in an environment where both packages are installed, or pass
 `--plugin my_pkg.sophie_plugin:load`. Use `ctx.llm` to share the session's model. A plugin that
 fails to load shows under `/plugins`; it never stops SOPHIE.
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -226,4 +252,6 @@ fails to load shows under `/plugins`; it never stops SOPHIE.
 | "the model ended without an answer" | The answer stayed in the thinking. Ask again, or `/think off` |
 | Replies cut off, early turns forgotten | `SOPHIE_NUM_CTX` is larger than the server's `-c`; make them match |
 | A setting in `.env` is ignored | A real environment variable with the same name overrides it; Windows paths need single quotes |
+| "the model could not take the image" | The model has no vision: start llama-server with `--mmproj`, or switch to a vision model |
+| "reading this needs `pandas`" (or pypdf, …) | Install the docs extra: rerun the installer, or `uv sync --all-extras` |
 | `sophie` not found | `~/.local/bin` is not on PATH; rerun the installer |

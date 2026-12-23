@@ -41,7 +41,7 @@ tools, shell, todos, subagents, summarisation, memory and skills. SOPHIE adds:
 | `sophie` command | `~/.local/bin/sophie.cmd` → `uv run --project <repo> python -m sophie_code` (written by `scripts/install-windows.ps1` / `install.sh`). uv re-syncs `.venv` from the lock on every launch, so a new dependency never breaks the command. |
 | Desktop shortcut | `scripts/install-shortcut.ps1`: Windows Terminal → `sophie` in a chosen folder |
 | User data | `~/sophie-code-cache/` (`SOPHIE_HOME`): `.env`, `threads.sqlite`, `plans/`, `AGENTS.md`, `skills/`, `sophie.ico` |
-| Local model | Qwen4-35B-A3B UD-IQ3_S GGUF via llama.cpp on :8080. The start command lives in `.env` as `SOPHIE_SERVER_CMD`, and SOPHIE starts it when it is down. |
+| Local model | Qwen4-35B-A3B UD-IQ3_S GGUF plus `mmproj-F16.gguf` (vision) via llama.cpp on :8080. The start command lives in `.env` as `SOPHIE_SERVER_CMD`, and SOPHIE starts it when it is down. |
 | Data plugin | sophie-pipeline `sophie_agent/deep/plugin.py`, launched with `sophie-data` (poetry env of the pipeline) |
 | Status, next steps | `docs/PROGRESS.md` |
 
@@ -88,7 +88,8 @@ TUI share `agent.py`.
 |---|---|---|
 | `config.py` | `Settings` (env defaults, `with_` for CLI overrides); `SOPHIE_HOME`; `.env` template, `init_home`, legacy `~/.sophie` move | add a field + an `ENV_TEMPLATE` line |
 | `models.py` | provider registry; `ChatOpenAICompatible` (keeps `reasoning_content`); `SAMPLING` presets; `check_model`; `ensure_server` | `@register("name", local=True)`; `SAMPLING["family"]` |
-| `tools.py` | `web_search` (backend registry), `web_fetch`, `exit_plan_mode` | append to `DEFAULT_TOOLS`; `@search_backend` |
+| `tools.py` | `web_search` (backend registry), `web_fetch`, `exit_plan_mode`; per-session `read_document` and `view_image` (`make_workspace_tools(cwd, llm)`); `resolve_path` | append to `DEFAULT_TOOLS`, or to `make_workspace_tools` if a tool needs the workspace or model; `@search_backend` |
+| `documents.py` | readers for PDF, docx, pptx, xlsx/xls, csv/tsv, parquet, json, ipynb; tables summarised, text cut at `max_chars` | `@reader(".ext")` |
 | `prompts.py` | system prompt from sections; `PLAN_REMINDER` | add a section |
 | `skills.py` | discover `SKILL.md` folders (personal > `.agents/skills` > `.claude/skills`) | a new source in `agent.skill_sources` |
 | `plugins.py` | `Plugin`, `PluginContext`, discovery and loading | entry point `sophie_code.plugins` |
@@ -139,6 +140,11 @@ TUI share `agent.py`.
 - Local providers declare `num_ctx` as `max_input_tokens`, so deepagents summarises before the
   server truncates.
 - `deepseek` uses langchain-deepseek. Any other name goes to `init_chat_model`.
+- **Vision.** `view_image` sends the picture plus a question to the session model as an
+  OpenAI-style `image_url` data-URL block and returns the text answer. Images never enter the
+  conversation history, and any vision-capable provider works.
+  - Locally, llama-server needs `--mmproj` (Qwen4's `mmproj-F16.gguf`); `/props` then shows
+    `vision: true`.
 - Plugins get the session model through `PluginContext.llm`, so a local server never loads a second
   model.
 
@@ -154,6 +160,7 @@ TUI share `agent.py`.
 |---|---|
 | a model provider | `@register("name", local=?)` in models.py returning a `BaseChatModel`; keep its thinking in `additional_kwargs["reasoning_content"]` or content blocks (`messages.reasoning_of` reads both); add a test in `test_parts.py`; a MANUAL §6 row |
 | a tool | a `@tool` in tools.py, appended to `DEFAULT_TOOLS`. If it changes the machine, add it to `APPROVAL_TOOLS` (and to `PLAN_BLOCKED` if plan mode must refuse it), and render it in `tui._ask`. |
+| a file format | `@reader(".ext")` in documents.py returning text sized for a model (summarise tables, cut long text with a hint); its library goes in the `docs` extra and is loaded with `_need(module, package)`; a test in `test_documents.py` that builds a sample file |
 | a search backend | `@search_backend("name", env="KEY")` returning `[(title, url, snippet)]` |
 | a slash command | `@command("/name", "<args>", "help")` in commands.py, using only the app's public methods (`info`, `markdown`, `code`, `submit`, `new_thread`, `resume`, `history`, `rebuild`, `set_mode`, `toggle_mode`). Add it to the help test and MANUAL §5. |
 | a key | a `Binding` in `SophieApp.BINDINGS` plus `action_*`; list it in the help line in commands.py, the tui.py docstring, and MANUAL §5 |
@@ -170,6 +177,8 @@ TUI share `agent.py`.
     the TUI streams.
 - `test_agent.py` covers the graph and approvals through `run_once`.
 - `test_parts.py` covers providers, reasoning, plugins, skills, help, `.env`.
+- `test_documents.py` builds a sample of every format (a PDF is written by hand) and checks each
+  reader. It also checks `view_image` with a model that records what it was sent.
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.
 

@@ -38,7 +38,9 @@ from textual.widgets import Collapsible, Input, Markdown, Static
 from .agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
 from .commands import COMMANDS, run_skill
 from .messages import reasoning_of, text_of
+from . import documents
 from .prompts import PLAN_REMINDER
+from .tools import IMAGE_TYPES, resolve_path
 from .threads import new_thread_id
 
 LOGO = r"""
@@ -350,11 +352,19 @@ class SophieApp(App):
     def _expand_mentions(self, text: str) -> str:
         attached = []
         for m in MENTION.finditer(text):
-            p = (self.agent.cwd / m.group(1)).resolve()
-            if p.is_file() and p.stat().st_size < 200_000:
+            p = resolve_path(m.group(1), self.agent.cwd)
+            if not p.is_file():
+                continue
+            if p.suffix.lower() in IMAGE_TYPES:
+                attached.append(f'<image path="{m.group(1)}">use view_image to look at it</image>')
+            elif documents.supported(p):
+                attached.append(f'<file path="{m.group(1)}">\n{documents.read(p)}\n</file>')
+            elif p.stat().st_size < 200_000:
                 body = p.read_text(encoding="utf-8", errors="replace")
                 attached.append(f'<file path="{m.group(1)}">\n{body}\n</file>')
-                self.info(f"  attached {m.group(1)}")
+            else:
+                continue
+            self.info(f"  attached {m.group(1)}")
         return text + ("\n\n" + "\n\n".join(attached) if attached else "")
 
     def _shell(self, cmd: str) -> None:

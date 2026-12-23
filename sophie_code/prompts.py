@@ -16,6 +16,7 @@ CODING = """## How you work
 - Do not commit, push, or delete files unless the user asks.
 - For work with three or more steps, keep a todo list with `write_todos` and update it as you go.
 - Use `task` to hand a self-contained piece of work (a broad search, a side investigation) to a subagent so your own context stays small.
+- Use `read_document` for PDF, Word, Excel, PowerPoint, CSV, Parquet, JSON and notebooks (read_file is for plain text). Use `view_image` to look at screenshots, charts and other pictures.
 - Use `web_search` for anything not in the repo (recent facts, library docs, error messages), then `web_fetch` to read the best result. Cite the URLs you relied on."""
 
 SHELL_WINDOWS = """## Shell

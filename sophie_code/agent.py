@@ -25,7 +25,7 @@ from .models import build_model
 from .plugins import Plugin, PluginContext, load_plugins
 from .prompts import build_prompt
 from .skills import Skill, discover
-from .tools import DEFAULT_TOOLS
+from .tools import DEFAULT_TOOLS, make_workspace_tools
 
 # Tools that pause for approval in "ask" mode. exit_plan_mode pauses so the user can approve a plan.
 APPROVAL_TOOLS = ("write_file", "edit_file", "execute", "exit_plan_mode")
@@ -122,7 +122,7 @@ def build_agent(
 
     graph = create_deep_agent(
         model=llm,
-        tools=[*DEFAULT_TOOLS, *(t for p in plugins for t in p.tools)],
+        tools=[*DEFAULT_TOOLS, *make_workspace_tools(cwd, llm), *(t for p in plugins for t in p.tools)],
         system_prompt=prompt,
         subagents=[s for p in plugins for s in p.subagents],
         backend=backend,

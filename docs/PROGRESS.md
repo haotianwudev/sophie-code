@@ -3,6 +3,34 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.3.0: documents, data files and vision
+
+**What changed**
+- New `read_document` tool (documents.py, a reader registry).
+  - Formats: PDF by page, Word, PowerPoint, Excel by sheet, CSV/TSV, Parquet, JSON, notebooks.
+  - Tables come back as shape, columns, types and a window of rows, so big files never flood the
+    context.
+  - Libraries are in the new `docs` extra (included in `all`).
+- New `view_image` tool: asks the session model about a picture and returns its answer as text.
+- Vision for the local model: downloaded Qwen4's `mmproj-F16.gguf` (0.9 GB) to `C:\models\qwen4`.
+  The user's `start-qwen4.ps1` passes `--mmproj` when that file exists (backup at
+  `start-qwen4.ps1.bak`). `scripts/llama-qwen4.*` take `SOPHIE_MMPROJ`.
+- `@file` attachments: documents attach their extracted text; images point the model to `view_image`.
+- Read-only tools accept absolute paths outside the workspace.
+
+**Verified**
+- `uv run pytest -q`: 26 passed, including a test per format and `view_image`'s message shape.
+- llama-server `/props` reports `vision: true` after the restart.
+- Live, Qwen4 one-shot over a bar chart, a Parquet file and a 2-page PDF, all three correct in
+  40 s:
+  - busiest weekday and its count, with every bar read right
+  - row count and max close, matching the generated data
+  - the page-2 sentence, quoted exactly
+
+**Next**
+- See v0.2.0's list. Also: OCR for scanned PDFs (render pages and use `view_image`), and images inside
+  PDFs and Word files.
+
 ## 2026-12-23 — v0.2.0: plan mode, skills, resume, home folder, uv, desktop shortcut
 
 **What changed**

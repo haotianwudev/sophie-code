@@ -19,6 +19,7 @@ It runs on a local model by default: Qwen4 served by llama.cpp.
 - **Shows its work:** the model's thinking streams in its own colour. A "✻ Doodling…" line shows
   elapsed time and tokens. Tool calls fold open and closed.
 - **Plans first when asked:** `/plan` researches read-only and asks you to approve a plan, as in Claude Code.
+- **Reads documents and sees pictures:** PDF, Word, Excel, PowerPoint, CSV, Parquet, notebooks; screenshots and charts through the model's vision.
 - **Remembers:** conversations can be resumed (`/resume`, `sophie -c`). Long-term memory lives in `~/sophie-code-cache/AGENTS.md`.
   It reads the project's `AGENTS.md`/`CLAUDE.md` and skills from `.agents/skills` or `.claude/skills`.
 - **Extensible:** model providers, tools, slash commands and plugins are each a registry or an
