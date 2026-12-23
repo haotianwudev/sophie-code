@@ -3,9 +3,12 @@
     sophie                                   interactive TUI; the current directory is the workspace
     sophie -n "fix the failing test" --auto-approve     one task, no UI, answer on stdout
     echo "summarise README.md" | sophie -q   piped stdin works like -n
+    sophie -c                                continue the most recent conversation
     sophie --check                           one tool-call round trip against the model, then exit
     sophie --model claude-sonnet-5 --provider anthropic
     sophie --plugin my_pkg.sophie_plugin:load
+
+Settings, conversations, plans and memory live in ~/sophie-code-cache (SOPHIE_HOME); edit its .env.
 """
 
 from __future__ import annotations
@@ -19,10 +22,10 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from . import __version__
 from .agent import Agent, approve, build_agent, reject
-from .config import Settings
+from .config import Settings, init_home, resolve_home
 from .messages import text_of
 from .models import build_model, check_model, ensure_server
-from .threads import checkpointer_for, new_thread_id
+from .threads import checkpointer_for, new_thread_id, recent_threads
 
 
 def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool) -> int:
@@ -69,6 +72,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--auto-approve", action="store_true", help="approve edits and shell without asking")
     p.add_argument("--plugin", action="append", default=[], metavar="MODULE:ATTR", help="load a plugin (repeatable)")
     p.add_argument("--no-plugins", action="store_true", help="skip entry-point plugins")
+    p.add_argument("-c", "--continue", dest="continue_", action="store_true", help="resume the most recent conversation")
+    p.add_argument("--resume", metavar="ID", default=None, help="resume a conversation by id (see /resume)")
     p.add_argument("--check", action="store_true", help="check the model endpoint does tool calling, then exit")
     p.add_argument("--version", action="version", version=f"sophie-code {__version__}")
     return p.parse_args(argv)
@@ -80,6 +85,7 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     if args.as_of:
         date.fromisoformat(args.as_of)  # fail early on a bad date
+    init_home(resolve_home())  # before Settings(): its defaults read the .env just loaded
     settings = Settings().with_(
         model=args.model,
         provider=args.provider,
@@ -111,7 +117,10 @@ def main(argv=None) -> int:
 
     from .tui import run_tui
 
-    run_tui(agent, checkpointer, auto_approve=args.auto_approve)
+    resume = args.resume
+    if args.continue_ and not resume:
+        resume = next(iter(recent_threads(checkpointer, 1)), None)
+    run_tui(agent, checkpointer, auto_approve=args.auto_approve, resume=resume)
     return 0
 
 

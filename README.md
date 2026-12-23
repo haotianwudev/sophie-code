@@ -18,33 +18,34 @@ It runs on a local model by default: Qwen4 served by llama.cpp.
   (`Shift+Tab` switches to auto).
 - **Shows its work:** the model's thinking streams in its own colour. A "✻ Doodling…" line shows
   elapsed time and tokens. Tool calls fold open and closed.
-- **Remembers:** threads can be resumed (`/threads`). Long-term memory lives in `~/.sophie/AGENTS.md`.
+- **Plans first when asked:** `/plan` researches read-only and asks you to approve a plan, as in Claude Code.
+- **Remembers:** conversations can be resumed (`/resume`, `sophie -c`). Long-term memory lives in `~/sophie-code-cache/AGENTS.md`.
   It reads the project's `AGENTS.md`/`CLAUDE.md` and skills from `.agents/skills` or `.claude/skills`.
 - **Extensible:** model providers, tools, slash commands and plugins are each a registry or an
   entry point. A plugin can add data subagents without SOPHIE knowing about them.
 
 ## Install
 
+Needs [uv](https://docs.astral.sh/uv/). SOPHIE runs in its own venv, synced from `uv.lock`.
+
 ```bash
-uv tool install "git+https://github.com/haotianwudev/sophie-code"     # puts `sophie` on PATH
-# or, from a clone:
-uv tool install -e .
+git clone https://github.com/haotianwudev/sophie-code && cd sophie-code
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1   # Windows: `sophie` + Desktop shortcut
+sh scripts/install.sh                                                 # Linux/macOS: `sophie`
 ```
 
 ## Run
 
 ```bash
-# 1. serve a model (Qwen4-35B-A3B on llama.cpp; see docs/MANUAL.md for the download)
-scripts/llama-qwen4.sh            # or scripts\llama-qwen4.ps1 on Windows
-# 2. check it does tool calling
-sophie --check
-# 3. go
-cd your-project && sophie
+sophie --check                   # the model answers with a tool call
+cd your-project && sophie        # go; `sophie -c` continues the last conversation
 ```
 
-Other models: `sophie --provider ollama --model qwen3.5:latest`,
-`sophie --provider anthropic --model claude-sonnet-5-6`, or any provider LangChain's `init_chat_model`
-knows, once its package is installed.
+- **Model.** By default SOPHIE talks to Qwen4-35B-A3B on llama.cpp; see the manual for setup.
+  Others: `--provider deepseek --model deepseek-chat`, `--provider ollama --model qwen3.5:latest`, or
+  anything LangChain's `init_chat_model` knows.
+- **Settings, conversations, plans and memory** live in `~/sophie-code-cache/`; edit its `.env`.
+- **Inside:** `/plan`, `/skills`, `/resume`, `/help`. Ctrl+C interrupts and Ctrl+D quits.
 
 ## Docs
 

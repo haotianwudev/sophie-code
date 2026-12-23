@@ -1,0 +1,103 @@
+"""The TUI driven headlessly with a scripted model: no server needed."""
+
+import asyncio
+
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.checkpoint.memory import InMemorySaver
+
+from sophie_code.agent import build_agent
+from sophie_code.tui import SophieApp
+
+from .conftest import scripted
+
+
+async def _drive(app, text, answers=()):
+    async with app.run_test(size=(110, 40)) as pilot:
+        app.query_one("#prompt").value = text
+        await pilot.press("enter")
+        answers = list(answers)
+        for _ in range(200):
+            await pilot.pause(0.05)
+            if app.pending is not None and answers:
+                await pilot.press(answers.pop(0))
+            elif not app.running and app.pending is None and _ > 3:
+                break
+
+
+def test_plan_mode_refuses_edits_then_approved_plan_leaves_plan_mode(settings, workspace):
+    edit = AIMessage(content="", tool_calls=[{"name": "edit_file", "id": "e1", "args": {
+        "file_path": "/hello.py", "old_string": "hi", "new_string": "bye"}}])
+    plan = AIMessage(content="", tool_calls=[{"name": "exit_plan_mode", "id": "p1", "args": {
+        "plan": "1. change hi to bye in /hello.py\n2. run it"}}])
+    llm = scripted(edit, plan, AIMessage(content="Plan approved, starting."))
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    asyncio.run(_drive(app, "/plan change the greeting", answers=["y"]))
+
+    assert (workspace / "hello.py").read_text(encoding="utf-8") == "print('hi')\n"  # refused in plan mode
+    assert app.mode == "ask"  # approving the plan left plan mode
+    msgs = app.history(app.thread_id)
+    first_human = next(m for m in msgs if isinstance(m, HumanMessage))
+    assert "Plan mode is on" in first_human.content
+    tool_results = [m.content for m in msgs if m.type == "tool"]
+    assert any("Plan mode is on: no edits yet" in c for c in tool_results)
+    assert any("approved the plan" in c for c in tool_results)
+
+
+def test_shift_tab_cycles_ask_auto_plan(settings, workspace):
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="x")))
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def go():
+        async with app.run_test() as pilot:
+            seen = [app.mode]
+            for _ in range(3):
+                await pilot.press("shift+tab")
+                seen.append(app.mode)
+            return seen
+
+    assert asyncio.run(go()) == ["ask", "auto", "plan", "ask"]
+
+
+def test_ctrl_c_never_quits_ctrl_d_does(settings, workspace):
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="x")))
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def go():
+        async with app.run_test() as pilot:
+            app.query_one("#prompt").value = "half-typed"
+            await pilot.press("ctrl+c")
+            cleared = app.query_one("#prompt").value == ""
+            await pilot.press("ctrl+c")  # idle and empty: still running afterwards
+            alive = app.is_running
+            await pilot.press("ctrl+d")
+            await pilot.pause(0.1)
+            return cleared, alive, app.is_running
+
+    assert asyncio.run(go()) == (True, True, False)
+
+
+def test_auto_key_on_a_command_does_not_leave_plan_mode(settings, workspace):
+    run = AIMessage(content="", tool_calls=[{"name": "execute", "id": "x1", "args": {"command": "echo hi"}}])
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(),
+                        llm=scripted(run, AIMessage(content="looked around")))
+    app = SophieApp(agent, agent.graph.checkpointer)
+    asyncio.run(_drive(app, "/plan look around", answers=["a"]))
+    assert app.mode == "plan"
+
+
+def test_resume_on_start_replays_the_conversation(settings, workspace):
+    saver = InMemorySaver()
+    first = build_agent(settings, cwd=workspace, checkpointer=saver, llm=scripted(AIMessage(content="first answer")))
+    first.graph.invoke({"messages": [HumanMessage(content="first question")]}, {"configurable": {"thread_id": "t-old"}})
+    agent = build_agent(settings, cwd=workspace, checkpointer=saver, llm=scripted(AIMessage(content="x")))
+    app = SophieApp(agent, saver, resume="t-old")
+
+    async def go():
+        async with app.run_test() as pilot:
+            await pilot.pause(0.1)
+            return app.thread_id, [m.content for m in app.history(app.thread_id)]
+
+    tid, contents = asyncio.run(go())
+    assert tid == "t-old" and contents == ["first question", "first answer"]

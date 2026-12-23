@@ -24,10 +24,15 @@ from .config import Settings
 from .models import build_model
 from .plugins import Plugin, PluginContext, load_plugins
 from .prompts import build_prompt
+from .skills import Skill, discover
 from .tools import DEFAULT_TOOLS
 
-# Tools that pause for approval in "ask" mode.
-APPROVAL_TOOLS = ("write_file", "edit_file", "execute")
+# Tools that pause for approval in "ask" mode. exit_plan_mode pauses so the user can approve a plan.
+APPROVAL_TOOLS = ("write_file", "edit_file", "execute", "exit_plan_mode")
+# Refused without asking while plan mode is on; `execute` still asks, for read-only commands.
+PLAN_BLOCKED = ("write_file", "edit_file")
+PLAN_BLOCKED_MESSAGE = ("Plan mode is on: no edits yet. Finish researching, then present your plan "
+                        "with exit_plan_mode.")
 HOME_ROUTE = "/~sophie/"
 MEMORY_FILES = ("AGENTS.md", "CLAUDE.md")
 SKILL_DIRS = (".agents/skills", ".claude/skills")
@@ -50,6 +55,12 @@ class Agent:
     def subagents(self) -> list[str]:
         return [s["name"] if isinstance(s, dict) else s.name for p in self.plugins for s in p.subagents]
 
+    def skill_sources(self) -> list[tuple[str, Path, str]]:
+        return skill_sources(self.settings, self.cwd)
+
+    def skills(self) -> list[Skill]:
+        return discover(self.skill_sources())
+
     def usage(self) -> dict:
         return {p.name: p.usage() for p in self.plugins if p.usage}
 
@@ -62,9 +73,17 @@ def reject(n: int, message: str = "The user declined this action.") -> Command:
     return Command(resume={"decisions": [{"type": "reject", "message": message}] * n})
 
 
+def skill_sources(settings: Settings, cwd: Path) -> list[tuple[str, Path, str]]:
+    """(label, folder on disk, virtual folder) for every skill folder, personal first."""
+    return [("personal", settings.home / "skills", f"{HOME_ROUTE}skills/")] + [
+        (d, cwd / d, f"/{d}/") for d in SKILL_DIRS
+    ]
+
+
 def _ensure_home(settings: Settings) -> None:
     settings.home.mkdir(parents=True, exist_ok=True)
     (settings.home / "skills").mkdir(exist_ok=True)
+    settings.plans_dir.mkdir(exist_ok=True)
     if not settings.memory_file.exists():
         settings.memory_file.write_text("# SOPHIE memory\n\n", encoding="utf-8")
 
@@ -109,7 +128,7 @@ def build_agent(
         backend=backend,
         memory=[f"{HOME_ROUTE}AGENTS.md"] + [f"/{f}" for f in MEMORY_FILES if (cwd / f).is_file()],
         # Only pass skill folders that exist: a missing one logs an error on every turn.
-        skills=[f"{HOME_ROUTE}skills/"] + [f"/{d}/" for d in SKILL_DIRS if (cwd / d).is_dir()],
+        skills=[virtual for _, folder, virtual in skill_sources(settings, cwd) if folder.is_dir()],
         interrupt_on={t: True for t in APPROVAL_TOOLS if shell or t != "execute"},
         checkpointer=checkpointer,
         name="sophie",

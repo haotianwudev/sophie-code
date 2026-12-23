@@ -2,52 +2,72 @@
 
 ## 1. Install
 
-```bash
-uv tool install -e "path/to/sophie-code[all]"   # from a clone; or "git+https://github.com/haotianwudev/sophie-code"
-sophie --version
+SOPHIE runs in its own Python environment, managed by [uv](https://docs.astral.sh/uv/) from the
+repo's `uv.lock`.
+
+```powershell
+git clone https://github.com/haotianwudev/sophie-code
+cd sophie-code
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -StartIn C:\your\projects   # Windows
+sh scripts/install.sh                                                                            # Linux/macOS
 ```
 
-`[all]` adds the Ollama, Anthropic and DeepSeek providers. Without it you get llama.cpp and any
-OpenAI-compatible server.
+The installer does three things:
 
-## 2. Start the model
+1. Syncs the repo's own `.venv` from `uv.lock`.
+2. Puts a `sophie` launcher in `~/.local/bin`. It runs `uv run --project <repo> sophie`, so the venv
+   re-syncs from the lock on every launch.
+3. On Windows, adds a **SOPHIE shortcut to the Desktop**, which opens SOPHIE in Windows Terminal in
+   the `-StartIn` folder.
+
+`~/.local/bin` must be on PATH. Then type `sophie` in any terminal.
+
+## 2. Your SOPHIE folder
+
+On first run SOPHIE creates **`~/sophie-code-cache/`** (set `SOPHIE_HOME` to move it). Everything
+SOPHIE keeps is there:
+
+| Path | What |
+|---|---|
+| `.env` | **all settings**, each with its default and a comment, plus API keys and the model-server command. Edit this file to configure SOPHIE. |
+| `threads.sqlite` | your conversations (`/resume`, `sophie -c`) |
+| `plans/` | every plan you approved in plan mode, as Markdown |
+| `AGENTS.md` | long-term memory, loaded every turn |
+| `skills/` | your personal skills |
+
+Precedence: a CLI flag beats a real environment variable, which beats `.env`, which beats the
+built-in default. In `.env`, put values containing spaces or backslashes in **single quotes**.
+
+## 3. Start the model
 
 SOPHIE defaults to **Qwen4-35B-A3B on llama.cpp** at `http://127.0.0.1:8080/v1`.
 
-1. Get a recent llama.cpp build with Qwen4 support (any release from late 2026). On Windows with
-   CUDA, use `llama-<build>-bin-win-cuda-12.4-x64.zip` plus the matching `cudart` zip.
-2. Download a quant that fits your machine. Every quant is two files: the weights, and the
-   11.5 GB n-gram ("engram") table that lives in RAM.
+1. Get a recent llama.cpp build with Qwen4 support. On Windows with CUDA, use
+   `llama-<build>-bin-win-cuda-12.4-x64.zip` plus the matching `cudart` zip.
+2. Download a quant that fits your machine. For a 12 GB GPU with 32 GB of RAM, UD-IQ3_S or
+   UD-IQ4_XS work. Every quant is two files; the second is an 11.5 GB n-gram table kept in RAM.
 
    ```bash
    hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-IQ3_S/*" --local-dir ~/models/qwen4
    ```
 
-   For a 12 GB GPU with 32 GB of RAM, UD-IQ3_S or UD-IQ4_XS work.
-3. Start the server. The scripts in `scripts/` do this. Set `SOPHIE_GGUF` to the first `.gguf` file,
-   and `LLAMA_SERVER` if `llama-server` is not on PATH.
-
-   ```bash
-   scripts/llama-qwen4.sh              # Linux/macOS
-   scripts\llama-qwen4.ps1             # Windows (PowerShell)
-   ```
-
-   Chat templates (`--jinja`) are on by default in current llama.cpp. They are needed for tool calls.
+3. Start it with `scripts/llama-qwen4.ps1` or `scripts/llama-qwen4.sh`. Set `SOPHIE_GGUF` to the
+   first `.gguf` file, and `LLAMA_SERVER` if `llama-server` is not on PATH.
 4. Check it: `sophie --check` must print `ok: tool call add(...)`.
 
-**Let SOPHIE start it for you.** Set `SOPHIE_SERVER_CMD` to the command that starts your server.
-When `sophie` finds no server, it runs that command in its own window and waits for the model to
-load. Windows example (persisted for new terminals):
+**Let SOPHIE start it.** Put your start command in `.env`; when no server answers, SOPHIE runs it in
+its own window and waits for the model to load:
 
-```powershell
-setx SOPHIE_SERVER_CMD "powershell -NoProfile -ExecutionPolicy Bypass -File C:\models\qwen4\start-qwen4.ps1"
+```
+SOPHIE_SERVER_CMD='powershell -NoProfile -ExecutionPolicy Bypass -File C:\models\qwen4\start-qwen4.ps1'
 ```
 
-## 3. Run
+## 4. Run
 
 ```bash
 cd your-project
 sophie                                   # interactive
+sophie -c                                # continue your last conversation
 sophie -n "add a --verbose flag to cli.py and test it" --auto-approve   # one task, no UI
 git diff | sophie -q -n "review this diff"                              # piped input
 ```
@@ -56,21 +76,24 @@ git diff | sophie -q -n "review this diff"                              # piped 
 |---|---|
 | `-n TASK` | run one task without the UI; the answer goes to stdout, progress to stderr |
 | `-q` | with `-n`: print only the answer |
+| `-c`, `--continue` | resume the most recent conversation |
+| `--resume ID` | resume a conversation by id |
 | `--auto-approve` | approve edits and shell without asking (with `-n`, gated calls are rejected unless this is set) |
-| `--model`, `--provider`, `--base-url` | choose the model (see §6) |
+| `--model`, `--provider`, `--base-url` | choose the model (see §8) |
 | `--think on/off` | the model's thinking (default on) |
 | `--cwd DIR` | the workspace (default: current directory) |
 | `--plugin MODULE:ATTR` | load a plugin (repeatable); `--no-plugins` skips installed ones |
 | `--as-of YYYY-MM-DD` | point-in-time mode for data plugins; turns the shell off |
 | `--check` | one tool-call round trip against the model, then exit |
 
-## 4. The screen
+## 5. The screen
 
 ```
- SOPHIE banner · cwd · model · plugins
+ SOPHIE banner · cwd · model · home · plugins
  > your message
- ▶ ∴ Thought for 3s              ← the model's thinking, in lavender; Ctrl+R keeps these open
- ▶ ● grep(pattern='mean')  ⎿ /mathx.py     ← a tool call; Ctrl+O opens the last one
+ ▼ ∴ Thought for 3s                       ← the model's thinking, in lavender, shown in full
+     The user wants… (click the title or press Ctrl+R to fold)
+ ▶ ● grep(pattern='mean')  ⎿ /mathx.py    ← a tool call; click it or press Ctrl+O to open
  ┌ Approve?  [y] yes  [n] no  [a] yes + auto-approve from now on ┐
  │ --- /mathx.py   - old line   + new line                       │
  └───────────────────────────────────────────────────── approved ┘
@@ -80,29 +103,52 @@ git diff | sophie -q -n "review this diff"                              # piped 
  ask before edits/shell · qwen4 · sophie-20261223-1622-e68f · 28,336 tok
 ```
 
-## 5. Keys and commands
+## 6. Modes
+
+Shift+Tab cycles the modes. The current one shows at the left of the status bar.
+
+| Mode | File edits | Shell commands | Use it for |
+|---|---|---|---|
+| **ask** (default) | asks you | asks you | normal work |
+| **auto** | approved | approved | when you trust the task |
+| **plan** | refused | asks you | think first: SOPHIE researches read-only, then presents a plan |
+
+**Plan mode, like Claude Code's.**
+1. `/plan fix the date parsing bug` enters plan mode and starts the task. `/plan` alone toggles it.
+2. SOPHIE reads, searches and runs read-only commands, then shows its plan in an approval box.
+3. Answer the plan:
+   - `y` approves it and starts the work, asking before each edit.
+   - `a` approves it and auto-approves the work.
+   - `n` keeps planning; tell SOPHIE what to change.
+
+Approved plans are saved in `~/sophie-code-cache/plans/`.
+
+## 7. Keys and commands
 
 | Key | Action |
 |---|---|
 | Enter | send |
-| Esc | interrupt the current turn |
-| Shift+Tab | approval mode: ask / auto |
-| y / n / a | answer a pending approval (a = yes, and auto from now on) |
+| Esc, **Ctrl+C** | interrupt the current turn; when idle, Ctrl+C clears the prompt. Ctrl+C never exits. |
+| **Ctrl+D** | quit |
+| Shift+Tab | cycle modes: ask → auto → plan |
+| y / n / a | answer a pending approval |
 | Ctrl+O | open or close the last tool output |
-| Ctrl+R | keep thinking blocks open or folded |
+| Ctrl+R | fold or unfold all thinking blocks (open by default; click one to fold just it) |
 | Ctrl+T | show or hide subagent steps |
-| Ctrl+D, Ctrl+C | quit |
 
 | Command | Action |
 |---|---|
 | `/help` | commands and keys |
-| `/clear` | new thread |
-| `/threads`, `/threads <n or id>` | list recent threads, or resume one |
+| `/clear` | start a new conversation |
+| `/resume`, `/resume <n or id>` | list recent conversations, or resume one (`/threads` also works) |
+| `/plan [task]` | plan mode (§6) |
+| `/mode` | cycle modes (same as Shift+Tab) |
+| `/skills`, `/skills <name>` | list skills, or show one |
+| `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/model [name [provider]]` | show or switch the model mid-session |
 | `/think [on/off]` | show or switch thinking |
-| `/mode` | toggle approvals (same as Shift+Tab) |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
-| `/remember [text]` | append to `~/.sophie/AGENTS.md`; with no text, the agent saves what it learned |
+| `/remember [text]` | add to memory; with no text, SOPHIE saves what it learned |
 | `/agents` | list subagents |
 | `/plugins` | loaded plugins and load errors |
 | `/tokens` | token usage |
@@ -110,46 +156,39 @@ git diff | sophie -q -n "review this diff"                              # piped 
 | `!cmd` | run a shell command yourself (no model involved) |
 | `@path` | attach a file's contents to your message |
 
-## 6. Models
+## 8. Models
 
 | Provider | Example | Notes |
 |---|---|---|
-| `llamacpp` (default) | `--model qwen4` | Any OpenAI-compatible server; `--base-url` for another port or host. Aliases: `llama`, `vllm`, `openai-compatible`. |
+| `llamacpp` (default) | `--model qwen4` | Any OpenAI-compatible server; `--base-url` for another host or port. Aliases: `llama`, `vllm`, `openai-compatible`. |
 | `ollama` | `--provider ollama --model qwen3.5:latest` | Sets `num_ctx` from `SOPHIE_NUM_CTX` |
-| `deepseek` | `--provider deepseek --model deepseek-reasoner` | Key from `DEEPSEEK_API_KEY`; deepseek-reasoner's thinking is shown |
-| anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model`; install the provider's package |
+| `deepseek` | `--provider deepseek --model deepseek-reasoner` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
+| anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
 
-For a local model, set `SOPHIE_NUM_CTX` to the context size the server was started with (default
-32768). SOPHIE summarises older turns before that fills.
+For a local model, keep `SOPHIE_NUM_CTX` equal to the server's `-c`. SOPHIE summarises older turns
+before that fills.
 
-## 7. Web
+## 9. Skills, memory, web
 
-- `web_search` uses DuckDuckGo with no key. Set `TAVILY_API_KEY` or `BRAVE_API_KEY` to use those
-  instead. `SOPHIE_SEARCH=duckduckgo|tavily|brave` forces one.
-- `web_fetch` reads a page as plain text.
+- **Skills.** A skill is a folder holding a `SKILL.md` that starts with frontmatter:
 
-## 8. Memory, skills, threads
+  ```
+  ---
+  name: review
+  description: Review a diff for bugs. Use when asked to review changes.
+  ---
+  instructions…
+  ```
 
-- `~/.sophie/AGENTS.md` is long-term memory, loaded every turn. The project's own `AGENTS.md` and
-  `CLAUDE.md` are loaded too.
-- Skills come from `~/.sophie/skills/` and the project's `.agents/skills/` or `.claude/skills/`,
-  each a folder with a `SKILL.md`. Only names and descriptions sit in the prompt; the body is read
-  when needed.
-- Threads are saved in `~/.sophie/threads.sqlite` and resumed with `/threads`.
-
-## 9. Environment variables
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `SOPHIE_MODEL` / `SOPHIE_PROVIDER` | `qwen4` / `llamacpp` | default model |
-| `SOPHIE_BASE_URL` / `SOPHIE_API_KEY` | — | endpoint and key for OpenAI-compatible providers |
-| `SOPHIE_NUM_CTX` | 32768 | a local model's context window |
-| `SOPHIE_THINK` | 1 | 0 turns thinking off |
-| `SOPHIE_EXECUTE_TIMEOUT` | 300 | seconds before a shell command is killed |
-| `SOPHIE_HOME` | `~/.sophie` | memory, skills, threads |
-| `SOPHIE_PLUGINS` | — | extra plugins, `module:attr,module:attr` |
-| `SOPHIE_SERVER_CMD` | — | command that starts the local model server |
-| `SOPHIE_SEARCH` | auto | force a web search backend |
+  SOPHIE reads skills from `~/sophie-code-cache/skills/` and the project's `.agents/skills/` or
+  `.claude/skills/`; the personal one wins on a name clash. The model sees every skill's name and
+  description and reads the body when a task needs it. `/<name>` runs one now.
+- **Memory.** `~/sophie-code-cache/AGENTS.md` is loaded every turn, plus the project's own
+  `AGENTS.md`/`CLAUDE.md`.
+- **Web.**
+  - `web_search` uses DuckDuckGo with no key. Set `TAVILY_API_KEY` or `BRAVE_API_KEY` in `.env` to
+    use those instead, or force one with `SOPHIE_SEARCH`.
+  - `web_fetch` reads a page as plain text.
 
 ## 10. Plugins
 
@@ -169,22 +208,22 @@ def load(ctx: PluginContext) -> Plugin:
     )
 ```
 
-Register it in the package's `pyproject.toml`:
-
 ```toml
 [project.entry-points."sophie_code.plugins"]
 mydata = "my_pkg.sophie_plugin:load"
 ```
 
-Then run `sophie` in an environment where both packages are installed. Use `ctx.llm` to share the
-session's model. A plugin that fails to load shows under `/plugins`; it never stops SOPHIE.
+Run `sophie` in an environment where both packages are installed, or pass
+`--plugin my_pkg.sophie_plugin:load`. Use `ctx.llm` to share the session's model. A plugin that
+fails to load shows under `/plugins`; it never stops SOPHIE.
 
 ## 11. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `No model server at http://127.0.0.1:8080/v1` | Start llama-server, or set `SOPHIE_SERVER_CMD` |
+| `No model server at http://127.0.0.1:8080/v1` | Start llama-server, or set `SOPHIE_SERVER_CMD` in `.env` |
 | `--check` says no tool call | The server needs chat templates (`--jinja`; on by default in current llama.cpp) and a tool-capable model |
 | "the model ended without an answer" | The answer stayed in the thinking. Ask again, or `/think off` |
-| Replies get cut off or forget early turns | `SOPHIE_NUM_CTX` is larger than the server's `-c`; make them match |
-| Slow first reply | The model is loading or the prompt cache is cold; later turns reuse the cache |
+| Replies cut off, early turns forgotten | `SOPHIE_NUM_CTX` is larger than the server's `-c`; make them match |
+| A setting in `.env` is ignored | A real environment variable with the same name overrides it; Windows paths need single quotes |
+| `sophie` not found | `~/.local/bin` is not on PATH; rerun the installer |

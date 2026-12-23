@@ -1,4 +1,14 @@
-"""Settings: one place for every knob. Defaults come from the environment, the CLI overrides them.
+"""Settings: one place for every knob.
+
+Everything SOPHIE keeps lives in one folder, SOPHIE_HOME (default ~/sophie-code-cache):
+
+    .env            every setting with its default, plus API keys; created on first run
+    threads.sqlite  conversations (/resume, sophie -c)
+    plans/          each approved plan, as Markdown
+    AGENTS.md       long-term memory
+    skills/         personal skills
+
+Precedence: CLI flag > process environment > SOPHIE_HOME/.env > built-in default.
 
 Environment variables (all optional):
     SOPHIE_MODEL / SOPHIE_PROVIDER   model name and provider (default: qwen4 on llamacpp)
@@ -6,7 +16,7 @@ Environment variables (all optional):
     SOPHIE_NUM_CTX                   context window of a local model (default 32768)
     SOPHIE_THINK=0                   turn the model's thinking off (on by default; shown in the UI)
     SOPHIE_EXECUTE_TIMEOUT           seconds before a shell command is killed (default 300)
-    SOPHIE_HOME                      memory, skills and threads (default ~/.sophie)
+    SOPHIE_HOME                      the folder above (only settable in the real environment)
     SOPHIE_PLUGINS                   extra plugins, comma separated "module:attr"
     SOPHIE_SERVER_CMD                command that starts the local model server; run when it is down
     SOPHIE_SEARCH                    force a web_search backend (tavily, brave, duckduckgo)
@@ -24,6 +34,82 @@ def _env(name: str, default: str | None = None) -> str | None:
     return value if value not in (None, "") else default
 
 
+DEFAULT_HOME = Path.home() / "sophie-code-cache"
+LEGACY_HOME = Path.home() / ".sophie"
+
+# Written to SOPHIE_HOME/.env on first run. Values already in the process environment are filled in.
+ENV_TEMPLATE = [
+    ("Model", [
+        ("SOPHIE_MODEL", "qwen4", "model name"),
+        ("SOPHIE_PROVIDER", "llamacpp", "llamacpp, ollama, deepseek, anthropic, openai, ..."),
+        ("SOPHIE_BASE_URL", "", "OpenAI-compatible endpoint; empty = http://127.0.0.1:8080/v1 for llamacpp"),
+        ("SOPHIE_API_KEY", "", "key for SOPHIE_BASE_URL, if it needs one"),
+        ("SOPHIE_NUM_CTX", "32768", "the local model's context window; match the server's -c"),
+        ("SOPHIE_THINK", "1", "1 = model thinking on (shown in the UI), 0 = off"),
+        ("SOPHIE_SERVER_CMD", "", "command that starts the local model server when it is down"),
+    ]),
+    ("Agent", [
+        ("SOPHIE_EXECUTE_TIMEOUT", "300", "seconds before a shell command is killed"),
+        ("SOPHIE_PLUGINS", "", "extra plugins, comma separated module:attr"),
+        ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
+    ]),
+    ("API keys (only the providers you use)", [
+        ("DEEPSEEK_API_KEY", "", ""),
+        ("ANTHROPIC_API_KEY", "", ""),
+        ("OPENAI_API_KEY", "", ""),
+        ("TAVILY_API_KEY", "", "web_search via Tavily"),
+        ("BRAVE_API_KEY", "", "web_search via Brave"),
+    ]),
+]
+
+
+def resolve_home() -> Path:
+    return Path(os.environ.get("SOPHIE_HOME") or DEFAULT_HOME)
+
+
+def _quote(value: str) -> str:
+    # Single quotes: python-dotenv reads them literally, so Windows backslashes survive.
+    return f"'{value}'" if any(c in value for c in ' #"\\') else value
+
+
+def _move_legacy(home: Path) -> None:
+    """Move a pre-0.1 ~/.sophie (memory, skills, threads) into the new home, item by item, so a home
+    that already holds something (an icon, a .env) still receives them."""
+    import shutil
+
+    home.mkdir(parents=True, exist_ok=True)
+    for item in LEGACY_HOME.iterdir():
+        target = home / item.name
+        if not target.exists():
+            shutil.move(str(item), str(target))
+    if not any(LEGACY_HOME.iterdir()):
+        LEGACY_HOME.rmdir()
+
+
+def init_home(home: Path) -> Path:
+    """Create SOPHIE_HOME and its .env on first run (moving a legacy ~/.sophie in), then load the
+    .env into the process environment without overriding what is already set. Returns the .env path."""
+    if home == DEFAULT_HOME and LEGACY_HOME.is_dir() and not (home / "threads.sqlite").exists():
+        _move_legacy(home)
+    for sub in ("", "skills", "plans"):
+        (home / sub).mkdir(parents=True, exist_ok=True)
+    env_file = home / ".env"
+    if not env_file.exists():
+        lines = ["# SOPHIE settings. Real environment variables and CLI flags override these.", ""]
+        for section, entries in ENV_TEMPLATE:
+            lines.append(f"# --- {section}")
+            for key, default, note in entries:
+                if note:
+                    lines.append(f"# {note}")
+                lines.append(f"{key}={_quote(os.environ.get(key, default))}")
+            lines.append("")
+        env_file.write_text("\n".join(lines), encoding="utf-8")
+    from dotenv import load_dotenv
+
+    load_dotenv(env_file, override=False)
+    return env_file
+
+
 @dataclass(frozen=True)
 class Settings:
     model: str = field(default_factory=lambda: _env("SOPHIE_MODEL", "qwen4"))
@@ -38,7 +124,7 @@ class Settings:
     # /think turns it off.
     think: bool = field(default_factory=lambda: _env("SOPHIE_THINK", "1") == "1")
     execute_timeout: int = field(default_factory=lambda: int(_env("SOPHIE_EXECUTE_TIMEOUT", "300")))
-    home: Path = field(default_factory=lambda: Path(_env("SOPHIE_HOME", str(Path.home() / ".sophie"))))
+    home: Path = field(default_factory=resolve_home)
     plugins: tuple[str, ...] = field(
         default_factory=lambda: tuple(p.strip() for p in (_env("SOPHIE_PLUGINS", "") or "").split(",") if p.strip())
     )
@@ -52,6 +138,14 @@ class Settings:
     @property
     def threads_db(self) -> Path:
         return self.home / "threads.sqlite"
+
+    @property
+    def plans_dir(self) -> Path:
+        return self.home / "plans"
+
+    @property
+    def env_file(self) -> Path:
+        return self.home / ".env"
 
     @property
     def memory_file(self) -> Path:

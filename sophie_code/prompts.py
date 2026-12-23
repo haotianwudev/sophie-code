@@ -31,6 +31,13 @@ STYLE = """## Style
 Be concise: your output renders as Markdown in a terminal. Long-term memory lives in `{home}AGENTS.md`; add to it when the user asks you to remember something, or when you learn a durable fact about the user or project."""
 
 
+# Appended to each user message while plan mode is on (as Claude Code does), so the model sees the
+# mode on the turn it applies to and the system prompt stays cacheable.
+PLAN_REMINDER = """
+
+<system-reminder>Plan mode is on. Research only: read, search, and run read-only shell commands. Do not edit or write files. When you understand the task, call `exit_plan_mode` with a concrete Markdown plan: the files to change, the changes, and how you will verify them. Ask the user if something essential is unclear.</system-reminder>"""
+
+
 def git_summary(cwd: Path) -> str:
     """Branch and short status, so the agent knows it is in a repo."""
     try:

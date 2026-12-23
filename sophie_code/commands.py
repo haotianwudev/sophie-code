@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .messages import text_of
+from .skills import body, run_prompt
 from .threads import recent_threads
 
 
@@ -47,10 +48,11 @@ def help_markdown(commands: dict[str, SlashCommand]) -> str:
         seen.add(cmd.name)
         lines.append(f"- `{cmd.name}{(' ' + cmd.usage) if cmd.usage else ''}` {cmd.help}")
     lines += [
+        "- `/<skill-name> [args]` run a skill (see `/skills`)",
         "- `!<cmd>` run a shell command yourself · `@path` attach a file",
         "",
-        "**Keys** Enter send · Esc interrupt · Shift+Tab approval mode · Ctrl+O last tool output · "
-        "Ctrl+R thinking · Ctrl+T subagent steps · Ctrl+D quit",
+        "**Keys** Enter send · Esc or Ctrl+C interrupt · Shift+Tab mode: ask/auto/plan · Ctrl+O last tool output · "
+        "Ctrl+R fold/unfold thinking · Ctrl+T subagent steps · Ctrl+D quit",
     ]
     return "\n".join(lines)
 
@@ -68,8 +70,8 @@ def _clear(app, arg):
     app.new_thread()
 
 
-@command("/threads", "[n|id]", "list recent threads, or resume one")
-def _threads(app, arg):
+@command("/resume", "[n|id]", "list recent conversations, or resume one", aliases=("/threads",))
+def _resume(app, arg):
     ids = recent_threads(app.checkpointer)
     if arg:
         tid = ids[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(ids) else arg
@@ -80,8 +82,8 @@ def _threads(app, arg):
         msgs = app.history(tid)
         first = next((text_of(m) for m in msgs if m.type == "human"), "")
         lines.append(f"{i:>2}. `{tid}` — {first[:70].replace(chr(10), ' ')} ({len(msgs)} msgs)")
-    app.markdown("\n".join(lines) or "_no threads yet_")
-    app.info("  /threads <n> to resume")
+    app.markdown("\n".join(lines) or "_no conversations yet_")
+    app.info("  /resume <n> to resume one")
 
 
 @command("/model", "[name [provider]]", "show or switch the model")
@@ -102,9 +104,19 @@ def _think(app, arg):
     app.rebuild(think=arg == "on")
 
 
-@command("/mode", "", "toggle approvals: ask / auto")
+@command("/mode", "", "cycle modes: ask / auto / plan (same as Shift+Tab)")
 def _mode(app, arg):
     app.toggle_mode()
+
+
+@command("/plan", "[task]", "plan mode: research read-only, then approve a plan before any edit")
+def _plan(app, arg):
+    if not arg:
+        app.set_mode("ask" if app.mode == "plan" else "plan")
+        app.info("plan mode on — read-only until you approve a plan" if app.mode == "plan" else "plan mode off")
+        return
+    app.set_mode("plan")
+    app.submit(arg)
 
 
 @command("/init", "", "write an AGENTS.md for this project")
@@ -121,6 +133,37 @@ def _remember(app, arg):
         app.info(f"remembered → {mem}")
     else:
         app.submit("Save what you learned in this conversation that will matter in future sessions to your memory file.", shown="/remember")
+
+
+@command("/skills", "[name]", "list skills, or show one; run one with /<skill-name> [args]")
+def _skills(app, arg):
+    skills = app.agent.skills()
+    if arg:
+        skill = next((s for s in skills if s.name == arg.lstrip("/")), None)
+        if skill is None:
+            app.info(f"no skill named {arg} — /skills to list", "error")
+        else:
+            app.info(f"{skill.name} · {skill.source} · {skill.path}\n{skill.description}")
+            app.code(body(skill), "markdown")
+        return
+    if not skills:
+        app.markdown("_no skills yet_ — add a folder with a `SKILL.md` to `~/.sophie/skills/`, "
+                     "or to the project's `.agents/skills/` or `.claude/skills/`")
+        return
+    lines = [f"**Skills** ({len(skills)}) · `/skills <name>` to read one · `/<name> [args]` to run it", ""]
+    for s in skills:
+        desc = s.description if len(s.description) <= 110 else s.description[:109] + "…"
+        lines.append(f"- `/{s.name}` *{s.source}* — {desc}")
+    app.markdown("\n".join(lines))
+
+
+def run_skill(app, name: str, arg: str) -> bool:
+    """`/<skill-name> [args]`: True if `name` was a skill and the agent was asked to follow it."""
+    skill = next((s for s in app.agent.skills() if s.name == name), None)
+    if skill is None:
+        return False
+    app.submit(run_prompt(skill, arg), shown=f"/{name} {arg}".rstrip())
+    return True
 
 
 @command("/agents", "", "list subagents")

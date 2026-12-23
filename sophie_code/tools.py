@@ -2,7 +2,8 @@
 
 deepagents already gives: ls, read_file, write_file, edit_file, glob, grep, execute (shell),
 write_todos, and task (subagents). This module adds what a Claude Code-style agent also reaches for:
-web_search and web_fetch. Add a tool by appending it to DEFAULT_TOOLS; plugins add more through
+web_search, web_fetch, and exit_plan_mode (how plan mode ends; see PLAN_REMINDER in prompts.py).
+Add a tool by appending it to DEFAULT_TOOLS; plugins add more through
 Plugin.tools.
 
 web_search backends, first one configured wins (SOPHIE_SEARCH forces one by name):
@@ -153,4 +154,13 @@ def web_fetch(url: str, max_chars: int = 20000) -> str:
     return f"HTTP {r.status_code} {r.url}\n\n{body[:max_chars]}{cut}"
 
 
-DEFAULT_TOOLS = [web_search, web_fetch]
+@tool
+def exit_plan_mode(plan: str) -> str:
+    """Present your plan to the user for approval and leave plan mode. Call this only in plan mode,
+    once you have researched enough to give a concrete plan: the files to change, the changes, and
+    how you will verify them, as Markdown. The user approves it or asks you to keep planning."""
+    return ("The user approved the plan. Plan mode is off: carry it out now, tracking the steps "
+            "with write_todos, and verify the result.")
+
+
+DEFAULT_TOOLS = [web_search, web_fetch, exit_plan_mode]

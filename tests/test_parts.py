@@ -48,10 +48,48 @@ def test_bad_plugin_is_reported_not_raised(tmp_path):
 
 def test_help_lists_every_command_once():
     md = help_markdown(COMMANDS)
-    for name in ("/help", "/clear", "/threads", "/model", "/think", "/init", "/quit"):
-        assert md.count(f"`{name}") == 1
-    assert "/exit" in COMMANDS
+    for name in ("/help", "/clear", "/resume", "/plan", "/skills", "/model", "/think", "/init", "/quit"):
+        assert md.count(f"- `{name}") == 1
+    assert "/exit" in COMMANDS and "/threads" in COMMANDS
 
 
 def test_html_to_text():
     assert html_to_text("<html><head><title>x</title></head><body><p>Hi</p><script>no</script><p>there</p></body>") == "Hi\nthere"
+
+
+def test_skill_discovery_priority_and_prompt(tmp_path):
+    from sophie_code.skills import discover, run_prompt
+
+    def make(root, folder, name, desc):
+        d = root / folder
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(f"---\nname: {name}\ndescription: \"{desc}\"\n---\n# body\n", encoding="utf-8")
+
+    home, proj = tmp_path / "home", tmp_path / "proj"
+    make(home, "deploy", "deploy", "personal deploy")
+    make(proj, "deploy", "deploy", "project deploy")
+    make(proj, "review", "review", "review a diff")
+    skills = discover([("personal", home, "/~sophie/skills/"), (".agents/skills", proj, "/.agents/skills/")])
+    assert [(s.name, s.description) for s in skills] == [("deploy", "personal deploy"), ("review", "review a diff")]
+    assert skills[1].virtual_path == "/.agents/skills/review/SKILL.md"
+    assert "/.agents/skills/review/SKILL.md" in run_prompt(skills[1], "HEAD~1")
+    assert "HEAD~1" in run_prompt(skills[1], "HEAD~1")
+
+
+def test_init_home_writes_env_once_and_env_wins(tmp_path, monkeypatch):
+    from sophie_code.config import init_home
+
+    home = tmp_path / "cache"
+    monkeypatch.setenv("SOPHIE_SERVER_CMD", "start-server --fast")
+    monkeypatch.delenv("SOPHIE_NUM_CTX", raising=False)
+    env = init_home(home)
+    text = env.read_text(encoding="utf-8")
+    assert "SOPHIE_SERVER_CMD='start-server --fast'" in text and "SOPHIE_NUM_CTX=32768" in text
+    assert (home / "plans").is_dir() and (home / "skills").is_dir()
+    env.write_text(text.replace("SOPHIE_NUM_CTX=32768", "SOPHIE_NUM_CTX=8192"), encoding="utf-8")
+    monkeypatch.delenv("SOPHIE_NUM_CTX", raising=False)
+    init_home(home)  # existing .env is kept and loaded
+    assert Settings().num_ctx == 8192
+    monkeypatch.setenv("SOPHIE_NUM_CTX", "4096")  # the real environment wins over .env
+    init_home(home)
+    assert Settings().num_ctx == 4096

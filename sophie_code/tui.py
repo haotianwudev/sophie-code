@@ -2,8 +2,11 @@
 
 Layout:  banner · transcript (thinking, answers, tool rows, approvals) · todo panel ·
          spinner ("✻ Doodling… 12s") · prompt · status bar
-Keys:    Enter send · Esc interrupt · Shift+Tab approval mode (ask/auto) · Ctrl+O last tool output ·
-         Ctrl+R thinking · Ctrl+T subagent steps · Ctrl+D / Ctrl+C quit
+Modes:   ask (approve each edit/command) · auto (approve all) · plan (read-only until a plan is
+         approved through exit_plan_mode); Shift+Tab cycles them, /plan toggles plan
+Keys:    Enter send · Esc / Ctrl+C interrupt · Shift+Tab mode · Ctrl+O last tool output ·
+         Ctrl+R fold/unfold thinking · Ctrl+T subagent steps · Ctrl+C interrupt or clear input ·
+         Ctrl+D quit
          While an approval is pending: y approve · n reject · a approve and switch to auto
 Input:   /command (see commands.py) · !shell command · @path attaches that file
 
@@ -22,6 +25,7 @@ import time
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from rich.console import Group
+from rich.markdown import Markdown as RichMarkdown
 from rich.markup import escape
 from rich.syntax import Syntax
 from rich.text import Text
@@ -31,9 +35,10 @@ from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.widgets import Collapsible, Input, Markdown, Static
 
-from .agent import Agent, approve, build_agent, reject
-from .commands import COMMANDS
+from .agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
+from .commands import COMMANDS, run_skill
 from .messages import reasoning_of, text_of
+from .prompts import PLAN_REMINDER
 from .threads import new_thread_id
 
 LOGO = r"""
@@ -51,6 +56,14 @@ VERBS = (
 )
 SPIN = "·✢✳✶✻✽✻✶✳✢"
 SHIMMER = ("#d97757", "#e08a6d", "#e89e84", "#f0b29b", "#e89e84", "#e08a6d")
+
+# Not App.MODES: Textual uses that name for screen modes.
+MODES = ("ask", "auto", "plan")
+MODE_LABEL = {
+    "ask": "[yellow]ask before edits/shell[/]",
+    "auto": "[green]auto-approve[/]",
+    "plan": "[cyan]⏸ plan mode (read-only)[/]",
+}
 
 THINK_COLOR = "#b4a7d6"  # lavender: thinking is never mistaken for the answer
 MENTION = re.compile(r"@([\w./\\:-]+)")
@@ -80,7 +93,8 @@ class ToolCall(Collapsible):
 
 
 class Thinking(Collapsible):
-    """The model's reasoning, streamed live in its own colour, folded once the model moves on."""
+    """The model's reasoning, streamed live in its own colour. It stays open after the model moves
+    on unless the user folds it (click its title, or Ctrl+R for all)."""
 
     def __init__(self, expanded: bool) -> None:
         self.started = time.time()
@@ -104,7 +118,7 @@ class SophieApp(App):
     CSS = f"""
     Screen {{ background: $surface; }}
     #log {{ height: 1fr; padding: 0 1; scrollbar-size-vertical: 1; }}
-    #banner {{ color: $accent; padding: 0 1; }}
+    .banner {{ color: $accent; padding: 0 1; }}
     .user {{ margin: 1 0 0 0; color: $text; background: $boost; padding: 0 1; }}
     .info {{ color: $text-muted; }}
     .error {{ color: $error; }}
@@ -121,18 +135,18 @@ class SophieApp(App):
     """
     BINDINGS = [
         Binding("escape", "interrupt", "Interrupt", priority=True),
-        Binding("shift+tab", "cycle_mode", "Approval mode", priority=True),
+        Binding("shift+tab", "cycle_mode", "Mode", priority=True),
         Binding("ctrl+o", "toggle_output", "Tool output", priority=True),
         Binding("ctrl+r", "toggle_thinking", "Thinking", priority=True),
         Binding("ctrl+t", "toggle_sub", "Subagent steps", priority=True),
+        Binding("ctrl+c", "ctrl_c", "Interrupt", priority=True),  # never quits: Ctrl+D does
         Binding("ctrl+d", "quit", "Quit", priority=True),
-        Binding("ctrl+c", "quit", "Quit", priority=True),
         Binding("y", "decide('approve')", show=False),
         Binding("n", "decide('reject')", show=False),
         Binding("a", "decide('auto')", show=False),
     ]
 
-    def __init__(self, agent: Agent, checkpointer, auto_approve: bool = False) -> None:
+    def __init__(self, agent: Agent, checkpointer, auto_approve: bool = False, resume: str | None = None) -> None:
         super().__init__()
         self.agent = agent
         self.checkpointer = checkpointer
@@ -145,7 +159,7 @@ class SophieApp(App):
         self.tokens = 0
         self.live_chars = 0
         self.show_sub = True
-        self.show_thinking = False
+        self.show_thinking = True  # thinking stays open; click a block or Ctrl+R to fold
         self.started = 0.0
         self.verb = VERBS[0]
         self.tool_widgets: dict[str, ToolCall] = {}
@@ -155,6 +169,7 @@ class SophieApp(App):
         self.answer_flush = 0.0
         self.thinking: Thinking | None = None
         self.thought_this_message = False
+        self.resume_on_start = resume
 
     @property
     def commands(self) -> dict:
@@ -165,7 +180,7 @@ class SophieApp(App):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(id="log"):
-            yield Static(self._banner(), id="banner")
+            yield Static(self._banner(), classes="banner")
         yield Static(id="todos")
         yield Static(id="spinner")
         yield Input(placeholder="Ask SOPHIE…  (/help for commands)", id="prompt")
@@ -178,6 +193,8 @@ class SophieApp(App):
         self._status()
         for err in self.agent.plugin_errors:
             self.info(escape(err), "error")
+        if self.resume_on_start:
+            self.resume(self.resume_on_start)
 
     def _banner(self) -> str:
         a, s = self.agent, self.agent.settings
@@ -186,6 +203,7 @@ class SophieApp(App):
             "",
             f"  [b]cwd[/]     {escape(str(a.cwd))}",
             f"  [b]model[/]   {s.provider}/{s.model}  [dim](thinking {'on' if s.think else 'off'})[/]",
+            f"  [b]home[/]    {escape(str(s.home))}  [dim](settings: .env)[/]",
         ]
         for p in a.plugins:
             lines.append(f"  [b]plugin[/]  {escape(p.banner or p.name)}")
@@ -193,16 +211,20 @@ class SophieApp(App):
             lines.append(f"  [b yellow]as_of   {a.as_of}  (point-in-time, shell off)[/]")
         elif not a.shell:
             lines.append("  [b yellow]shell off[/]")
-        lines.append("\n  [dim]/help for commands · Shift+Tab approval mode · Esc interrupt[/]")
+        lines.append("\n  [dim]/help for commands · Shift+Tab mode (ask/auto/plan) · Esc or Ctrl+C interrupt · Ctrl+D quit[/]")
         return "\n".join(lines)
 
     def _status(self) -> None:
-        mode = "[green]auto-approve[/]" if self.mode == "auto" else "[yellow]ask before edits/shell[/]"
+        if not self.query("#status"):  # timers can fire while the app shuts down
+            return
+        mode = MODE_LABEL[self.mode]
         self.query_one("#status", Static).update(
             f"{mode}  ·  {self.agent.settings.model}  ·  {self.thread_id}  ·  {self.tokens:,} tok"
         )
 
     def _spin(self) -> None:
+        if not self.query("#spinner"):  # timers can fire while the app shuts down
+            return
         w = self.query_one("#spinner", Static)
         w.display = self.running and self.pending is None
         if not w.display:
@@ -231,19 +253,33 @@ class SophieApp(App):
     def markdown(self, text: str) -> None:
         self._mount(Markdown(text))
 
+    def code(self, text: str, lexer: str = "text") -> None:
+        self._mount(Static(Syntax(text, lexer, theme="ansi_dark", word_wrap=True)))
+
+    def set_mode(self, mode: str) -> None:
+        self.mode = mode
+        self._status()
+
     def submit(self, text: str, shown: str | None = None) -> None:
         if self.running:
             self.info("Still working — Esc to interrupt.", "error")
             return
         self._mount(Static(Text(f"> {shown or text}"), classes="user"))
-        self._run({"messages": [HumanMessage(content=self._expand_mentions(text))]})
+        content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
+        self._run({"messages": [HumanMessage(content=content)]})
+
+    def _reset_log(self, then) -> None:
+        """Clear the transcript, then call `then` once Textual has finished removing the old
+        widgets (remove_children is deferred; mounting into the log in the same tick races it)."""
+        self.tool_widgets.clear()
+        self.query_one("#log", VerticalScroll).remove_children()
+        self.call_after_refresh(then)
 
     def new_thread(self) -> None:
         self.thread_id = new_thread_id()
         self.tokens = 0
-        self.query_one("#log", VerticalScroll).remove_children()
-        self._mount(Static(self._banner(), id="banner"))
         self._todos([])
+        self._reset_log(lambda: self._mount(Static(self._banner(), classes="banner")))
 
     def history(self, tid: str) -> list:
         state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
@@ -251,8 +287,10 @@ class SophieApp(App):
 
     def resume(self, tid: str) -> None:
         self.thread_id = tid
-        self.query_one("#log", VerticalScroll).remove_children()
-        self._mount(Static(self._banner(), id="banner"))
+        self._reset_log(lambda: self._replay(tid))
+
+    def _replay(self, tid: str) -> None:
+        self._mount(Static(self._banner(), classes="banner"))
         for m in self.history(tid):
             if isinstance(m, HumanMessage):
                 self._mount(Static(Text(f"> {text_of(m)[:2000]}"), classes="user"))
@@ -285,6 +323,7 @@ class SophieApp(App):
 
     def toggle_mode(self) -> None:
         self.action_cycle_mode()
+        self.info(f"mode: {self.mode}")
 
     # ------------------------------------------------------------------ input
 
@@ -299,7 +338,8 @@ class SophieApp(App):
             name, _, arg = text.partition(" ")
             cmd = self.commands.get(name)
             if cmd is None:
-                self.info(f"unknown command {name} — /help", "error")
+                if not run_skill(self, name[1:], arg.strip()):
+                    self.info(f"unknown command {name} — /help, or /skills", "error")
             else:
                 cmd.run(self, arg.strip())
         elif text.startswith("!"):
@@ -333,9 +373,29 @@ class SophieApp(App):
             self.cancel = True
             self.info("interrupting…", "error")
 
+    def _save_plan(self, req: dict) -> None:
+        plan = next((r.get("args", {}).get("plan", "") for r in req.get("action_requests", [])
+                     if r["name"] == "exit_plan_mode"), "")
+        first = next((ln.strip("# ").strip() for ln in plan.splitlines() if ln.strip()), "plan")
+        slug = re.sub(r"[^a-z0-9]+", "-", first.lower()).strip("-")[:50] or "plan"
+        path = self.agent.settings.plans_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"<!-- thread {self.thread_id} · cwd {self.agent.cwd} -->\n\n{plan}\n", encoding="utf-8")
+        self.info(f"  plan saved → {path}")
+
+    def action_ctrl_c(self) -> None:
+        """Interrupt a running turn; when idle, clear the prompt. Quitting is Ctrl+D or /quit."""
+        if self.running:
+            self.action_interrupt()
+            return
+        prompt = self.query_one("#prompt", Input)
+        if prompt.value:
+            prompt.value = ""
+        else:
+            self.notify("Ctrl+D or /quit to exit", timeout=2)
+
     def action_cycle_mode(self) -> None:
-        self.mode = "auto" if self.mode == "ask" else "ask"
-        self._status()
+        self.set_mode(MODES[(MODES.index(self.mode) + 1) % len(MODES)])
 
     def action_toggle_output(self) -> None:
         if self.tool_widgets:
@@ -359,14 +419,27 @@ class SophieApp(App):
         if self.pending is None:
             return
         n = len(self.pending.get("action_requests", []))
-        if kind == "auto":
+        approving_plan = any(r["name"] == "exit_plan_mode" for r in self.pending.get("action_requests", []))
+        if kind == "auto" and self.mode == "plan" and not approving_plan:
+            kind = "approve"  # in plan mode only an approved plan may leave plan mode
+        elif kind == "auto":
             self.mode, kind = "auto", "approve"
+        elif kind == "approve" and approving_plan:
+            self.mode = "ask"  # the plan is approved: leave plan mode, keep asking before edits
+        if kind == "approve" and approving_plan:
+            self._save_plan(self.pending)
+        self._status()
         if self.approval_widget is not None:
             self.approval_widget.border_subtitle = "approved" if kind == "approve" else "rejected"
         self.pending = None
         self.approval_widget = None
         self.query_one("#prompt", Input).focus()
-        self._run(approve(n) if kind == "approve" else reject(n))
+        if kind == "approve":
+            self._run(approve(n))
+        elif approving_plan:
+            self._run(reject(n, "The user wants to keep planning. Ask what to change, or refine the plan."))
+        else:
+            self._run(reject(n))
 
     # ------------------------------------------------------------------ the run
 
@@ -500,6 +573,11 @@ class SophieApp(App):
             self.info("interrupted")
         elif interrupt:
             n = len(interrupt.get("action_requests", []))
+            names = [r["name"] for r in interrupt.get("action_requests", [])]
+            if self.mode == "plan" and any(name in PLAN_BLOCKED for name in names):
+                self.info(f"  plan mode: refused {', '.join(names)}")
+                self._run(reject(n, PLAN_BLOCKED_MESSAGE))
+                return
             if self.mode == "auto":
                 for r in interrupt.get("action_requests", []):
                     self.info(f"  auto-approved {r['name']}")
@@ -530,14 +608,20 @@ class SophieApp(App):
                 parts.append(Syntax("\n".join(body.splitlines()[:40]), "text", theme="ansi_dark", word_wrap=True))
             elif name == "execute":
                 parts.append(Text(f"$ {args.get('command')}", style="bold"))
+            elif name == "exit_plan_mode":
+                parts.append(Text("Plan", style="bold cyan"))
+                parts.append(RichMarkdown(str(args.get("plan", ""))))
             else:
                 parts.append(Text(f"{name} {json.dumps(args)[:400]}"))
         w = Static(Group(*parts), classes="approval")
-        w.border_title = r"Approve?  \[y] yes  \[n] no  \[a] yes + auto-approve from now on"
+        if any(r["name"] == "exit_plan_mode" for r in req.get("action_requests", [])):
+            w.border_title = r"Approve this plan?  \[y] yes, ask before edits  \[a] yes, auto-approve  \[n] keep planning"
+        else:
+            w.border_title = r"Approve?  \[y] yes  \[n] no  \[a] yes + auto-approve from now on"
         self.approval_widget = w
         self._mount(w)
         self.set_focus(None)
 
 
-def run_tui(agent: Agent, checkpointer, auto_approve: bool = False) -> None:
-    SophieApp(agent, checkpointer, auto_approve=auto_approve).run()
+def run_tui(agent: Agent, checkpointer, auto_approve: bool = False, resume: str | None = None) -> None:
+    SophieApp(agent, checkpointer, auto_approve=auto_approve, resume=resume).run()

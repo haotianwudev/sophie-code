@@ -17,7 +17,8 @@ class ScriptedModel(GenericFakeChatModel):
 
 
 def scripted(*replies: AIMessage) -> ScriptedModel:
-    return ScriptedModel(messages=iter(replies))
+    # Non-streaming: the fake cannot stream tool-call messages, and the TUI streams.
+    return ScriptedModel(messages=iter(replies), disable_streaming=True)
 
 
 @pytest.fixture

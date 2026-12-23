@@ -3,6 +3,58 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.2.0: plan mode, skills, resume, home folder, uv, desktop shortcut
+
+**What changed**
+- **Plan mode** (`/plan [task]`, Shift+Tab: ask → auto → plan).
+  - Research is read-only: edits are refused automatically, and shell commands ask each time.
+  - SOPHIE ends planning with `exit_plan_mode(plan)`. Approving switches to ask (`y`) or auto
+    (`a`); the plan is saved to `plans/`.
+  - `a` on any other approval in plan mode never leaves plan mode.
+- **Skills:** `/skills` lists them, `/skills <name>` shows one, `/<skill-name> [args]` runs one.
+  Sources: personal, then `.agents/skills`, then `.claude/skills`.
+- **Resume:** `/threads` is now `/resume` (the old name stays as an alias). New `sophie -c` and
+  `sophie --resume ID`.
+- **Keys:** Ctrl+C interrupts (or clears the prompt when idle) and never quits; Ctrl+D quits.
+- **Thinking:** shown in full by default; fold with a click or Ctrl+R.
+- **Home folder:** `~/sophie-code-cache` holds `.env` (every setting with its default, plus keys
+  and the server command), `threads.sqlite`, `plans/`, `AGENTS.md`, `skills/`. Precedence is
+  flag > environment > `.env` > default. A legacy `~/.sophie` is moved in.
+- **uv:** `uv.lock` and `.python-version` are committed. The `sophie` launcher runs
+  `uv run --project <repo>` in the repo's own `.venv`, re-synced on each launch. Installers:
+  `scripts/install-windows.ps1` (launcher plus a Desktop shortcut with icon, in Windows Terminal)
+  and `scripts/install.sh`.
+- **Docs:**
+  - DESIGN.md is rewritten as a developer guide with recipes, testing, lessons learned and the
+    definition of done.
+  - New `sophie-code-dev` skill points at it.
+  - `scripts/dev/pilot.py` added for live TUI checks.
+- **Fixes:**
+  - `MODES` clashed with Textual's `App.MODES`.
+  - `DuplicateIds` on `/clear` and `/resume` (deferred `remove_children`).
+  - Timers crashed during shutdown.
+  - `/skills <name>` mangled the frontmatter.
+  - `.env` quoting broke Windows paths.
+
+**Verified**
+- `uv run pytest -q`: 19 passed, and 25 back-to-back full runs passed after the flake fix. New
+  tests cover plan mode end to end, Shift+Tab cycling, Ctrl+C/Ctrl+D, resume, skills discovery and
+  `.env` precedence.
+- Live, Qwen4:
+  - Thinking blocks stay open (3 of 3 expanded).
+  - `/skills`, `/skills greet` and `/greet Sophie` work; the model followed the skill.
+  - `/plan` fixed two bugs: research, then a full plan in the approval box with stats.py untouched,
+    then approve, edits, and 7 new tests passing.
+- The launcher (`uv run` from any folder keeps that folder as the workspace; `--check` ok in 4 s)
+  and the Desktop shortcut (launches SOPHIE from the repo `.venv` in `F:\workspace`).
+
+**Next**
+- Multi-line prompt input (Shift+Enter).
+- Pass Qwen4's thinking back between turns (`preserve_thinking`).
+- A context meter in the status bar.
+- MCP tools as a built-in plugin.
+- CI on GitHub Actions.
+
 ## 2026-12-23 — v0.1.0: standalone repo
 
 **What changed**
@@ -38,6 +90,5 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 - Pass thinking back to Qwen4 between turns (`preserve_thinking`). ChatOpenAI does not send
   `reasoning_content` back today.
 - Context meter in the status bar (tokens used / `num_ctx`).
-- A plan mode (read-only tools until the user approves a plan), as in Claude Code.
 - MCP tools through `langchain-mcp-adapters`, as a built-in plugin.
 - Tests for the TUI through Textual's pilot, and CI on GitHub Actions.
