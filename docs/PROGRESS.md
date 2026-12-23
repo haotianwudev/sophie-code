@@ -3,6 +3,52 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.6.0: talk while it works, MCP, SQLite, package layout
+
+**What changed**
+- **Mid-turn messages:** typing during a turn queues the message. `InboxMiddleware` delivers it
+  before the model's next step (after tool results), and late ones start the next turn. Esc returns
+  queued messages to the prompt.
+- **`/btw <question>`:** a parallel side answer from the conversation, never saved to the thread.
+- **MCP:**
+  - external servers configured as in Claude Code (`mcp.json`, `.mcp.json`, `${VAR}`), stdio, http
+    and sse
+  - persistent sessions on a background loop; `mcp__server__tool` names
+  - approval unless trusted; `/mcp`
+  - a built-in plugin, via the new `BUILTIN` list and `Plugin.ask_before`
+- **SQLite:**
+  - `sql_query`, read-only by construction (mode=ro, query_only, one read statement, row cap,
+    timeout)
+  - `read_document` on SQLite files, with instant `MAX(rowid)` counts
+  - databases can live on any drive
+- **Package layout:** subpackages `core/`, `models/`, `tools/`, `extensions/`, `ui/`.
+  - `models.py`, `tools.py` and `tui.py` are split by job.
+  - All imports are absolute.
+  - `SlashCommand` moved into `extensions`, so plugins never import the UI.
+  - `tests/test_structure.py` enforces the rules (UI is a leaf, absolute imports, documented
+    subpackages).
+- **Fixes:**
+  - stdio MCP servers failed under Textual (stderr had no fileno); their logs now go to `logs/`
+  - MCP results were unwrapped wrongly (content_and_artifact)
+  - transcripts dropped plan-mode text
+  - one-shot runs printed each tool twice after an approval
+
+**Verified**
+- `uv run pytest -q`: 58 passed (new: test_midturn, test_sql, test_mcp, test_structure).
+- Live, Qwen4:
+  - **Mid-turn:** a message typed during an 8 s command was delivered mid-turn, and the answer
+    covered both requests. `/btw` answered in parallel and nothing entered the thread (screenshot
+    checked).
+  - **SQLite:** 12 months of real SPX chains (4.18M rows, 0.39 GB) in `D:\sophie-data`. The schema
+    summary took 0.00 s. A Q1-2021 delta −0.30…−0.20 put spread question matched the ground truth
+    exactly (12,046 / 4.81, 11,321 / 4.38, 13,605 / 6.45), in 45 s.
+  - **MCP:** the stdio fixture server was called from `.mcp.json` (add → 42, shout → SOPHIE!), with
+    its log in `logs/mcp-echo.log`.
+- sophie-pipeline's data plugin still loads against the new layout (3 subagents, no errors).
+
+**Next**
+- See v0.2.0's list. MCP resources and prompts (tools only today); `/mcp reload`.
+
 ## 2026-12-23 — v0.5.0: errors never crash SOPHIE; robustness review
 
 **What changed**

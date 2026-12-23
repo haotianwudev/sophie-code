@@ -1,11 +1,4 @@
-"""Tools SOPHIE has on top of deepagents' built-ins.
-
-deepagents already gives: ls, read_file, write_file, edit_file, glob, grep, execute (shell),
-write_todos, and task (subagents). This module adds what a Claude Code-style agent also reaches for:
-web_search, web_fetch, exit_plan_mode (how plan mode ends; see PLAN_REMINDER in prompts.py), and
-per-session read_document (documents.py) and view_image (asks the session model about a picture).
-Add a tool by appending it to DEFAULT_TOOLS; plugins add more through
-Plugin.tools.
+"""Web tools: web_search (a backend registry) and web_fetch.
 
 web_search backends, first one configured wins (SOPHIE_SEARCH forces one by name):
     tavily      TAVILY_API_KEY      search API built for agents
@@ -18,7 +11,6 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
 from html import unescape
 from html.parser import HTMLParser
 from typing import Callable
@@ -154,76 +146,3 @@ def web_fetch(url: str, max_chars: int = 20000) -> str:
         return f"HTTP {r.status_code}: {kind or 'unknown'} content ({len(r.content)} bytes) is not text"
     cut = f"\n\n[cut at {max_chars} of {len(body)} chars]" if len(body) > max_chars else ""
     return f"HTTP {r.status_code} {r.url}\n\n{body[:max_chars]}{cut}"
-
-
-@tool
-def exit_plan_mode(plan: str) -> str:
-    """Present your plan to the user for approval and leave plan mode. Call this only in plan mode,
-    once you have researched enough to give a concrete plan: the files to change, the changes, and
-    how you will verify them, as Markdown. The user approves it or asks you to keep planning."""
-    return ("The user approved the plan. Plan mode is off: carry it out now, tracking the steps "
-            "with write_todos, and verify the result.")
-
-
-DEFAULT_TOOLS = [web_search, web_fetch, exit_plan_mode]
-
-IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-               ".webp": "image/webp", ".bmp": "image/bmp"}
-MAX_IMAGE_BYTES = 20_000_000
-
-
-def resolve_path(path: str, cwd: Path) -> Path:
-    """A path as the agent writes it: virtual (`/src/a.pdf` = inside the workspace), relative, or a
-    real absolute path (read-only tools may read outside the workspace, e.g. ~/Downloads)."""
-    inside = (cwd / path.lstrip("/\\")).resolve()
-    if inside.exists():
-        return inside
-    real = Path(path).expanduser()
-    return real if real.is_absolute() and real.exists() else inside
-
-
-def make_workspace_tools(cwd: Path, llm) -> list:
-    """Tools bound to this session's workspace and model. Both only read."""
-    from . import documents
-
-    @tool
-    def read_document(path: str, pages: str | None = None, sheet: str | None = None,
-                      rows: int = 30, offset: int = 0) -> str:
-        """Read a document or data file that read_file cannot: PDF (pages="2-5"), Word .docx,
-        PowerPoint .pptx, Excel .xlsx/.xls (sheet= name or index), CSV/TSV, Parquet, JSON, Jupyter
-        .ipynb. Tables come back as shape, columns, types and `rows` rows from `offset`.
-        `path` is a workspace path like /data/x.parquet, or an absolute path."""
-        p = resolve_path(path, cwd)
-        if not p.is_file():
-            return f"error: no file at {path}"
-        return documents.read(p, pages=pages, sheet=sheet, rows=rows, offset=offset)
-
-    @tool
-    def view_image(path: str, question: str = "Describe this image in detail, including any text in it.") -> str:
-        """Look at an image (png, jpg, gif, webp, bmp): screenshots, charts, diagrams, photos.
-        Ask a specific question to get a specific answer. `path` is a workspace path or absolute."""
-        import base64
-
-        from langchain_core.messages import HumanMessage
-
-        p = resolve_path(path, cwd)
-        mime = IMAGE_TYPES.get(p.suffix.lower())
-        if not p.is_file():
-            return f"error: no file at {path}"
-        if mime is None:
-            return f"error: not an image type I can view ({', '.join(IMAGE_TYPES)})"
-        if p.stat().st_size > MAX_IMAGE_BYTES:
-            return "error: image larger than 20 MB"
-        data = base64.b64encode(p.read_bytes()).decode()
-        msg = HumanMessage(content=[
-            {"type": "text", "text": question},
-            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}},
-        ])
-        try:
-            reply = llm.invoke([msg])
-        except Exception as exc:  # noqa: BLE001 - e.g. a text-only model or server without --mmproj
-            return (f"error: the model could not take the image ({exc}). A local llama-server needs "
-                    "--mmproj for vision (see docs/MANUAL.md).")
-        return getattr(reply, "text", None) or str(reply.content)
-
-    return [read_document, view_image]

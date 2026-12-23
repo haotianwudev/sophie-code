@@ -20,14 +20,14 @@ from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from . import __version__
-from .agent import Agent, approve, build_agent, reject
-from .config import Settings, init_home, resolve_home
-from .messages import text_of
-from .models import build_model, check_model, ensure_server
-from . import titles
-from .errors import MAX_RECOVERY, Reporter, is_connection_error, open_report, recovery_prompt
-from .threads import checkpointer_for, new_thread_id, recent_threads
+from sophie_code import __version__
+from sophie_code.core.agent import Agent, approve, build_agent, reject
+from sophie_code.config import Settings, init_home, resolve_home
+from sophie_code.core.messages import text_of
+from sophie_code.models import build_model, check_model, ensure_server
+from sophie_code.core import titles
+from sophie_code.core.errors import MAX_RECOVERY, Reporter, is_connection_error, open_report, recovery_prompt
+from sophie_code.core.threads import checkpointer_for, new_thread_id, recent_threads
 
 
 def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpointer=None) -> int:
@@ -37,10 +37,11 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
     payload = {"messages": [HumanMessage(content=task)]}
     log = (lambda *a: None) if quiet else (lambda s: print(s, file=sys.stderr, flush=True))
     tries = 0
+    seen: set[str] = set()  # resuming after an approval replays the paused message; print it once
     while True:
         interrupt = None
         try:
-            interrupt = _stream_once(agent, payload, cfg, log)
+            interrupt = _stream_once(agent, payload, cfg, log, seen)
         except Exception as exc:  # noqa: BLE001 - report, then let the model find a way on
             path = agent.reporter.report(exc, "one-shot run", task=task[:1500])
             log(f"error: {type(exc).__name__}: {exc}\n  report → {path}")
@@ -58,7 +59,7 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
     return _final(agent, cfg, checkpointer)
 
 
-def _stream_once(agent: Agent, payload, cfg, log):
+def _stream_once(agent: Agent, payload, cfg, log, seen: set[str]):
     interrupt = None
     for ns, mode, data in agent.graph.stream(payload, cfg, stream_mode=["updates", "custom"], subgraphs=True):
         if mode == "custom" and isinstance(data, dict) and "tool" in data:
@@ -72,7 +73,9 @@ def _stream_once(agent: Agent, payload, cfg, log):
                 msgs = upd.get("messages", []) or []
                 for m in getattr(msgs, "value", msgs):
                     for tc in getattr(m, "tool_calls", None) or []:
-                        log(f"● {tc['name']}")
+                        if tc.get("id") not in seen:
+                            seen.add(tc.get("id"))
+                            log(f"● {tc['name']}")
     return interrupt
 
 
@@ -162,7 +165,7 @@ def _main(args) -> int:
         task = args.non_interactive or sys.stdin.read()
         return run_once(agent, task, args.auto_approve, args.quiet, checkpointer)
 
-    from .tui import run_tui
+    from sophie_code.ui.app import run_tui
 
     resume = args.resume
     if args.continue_ and not resume:

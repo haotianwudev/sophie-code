@@ -14,9 +14,9 @@ from __future__ import annotations
 import re
 import time
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 
-from .messages import text_of
+from sophie_code.core.messages import text_of, transcript
 
 FIRST = 1
 EVERY = 4
@@ -81,19 +81,6 @@ def due(cp, thread_id: str, messages: list) -> bool:
     return not manual and turns - at >= EVERY
 
 
-def _conversation(messages: list) -> str:
-    """User turns and the assistant's prose, newest kept when cut; tool traffic left out."""
-    lines = []
-    for m in messages:
-        text = text_of(m).strip()
-        if isinstance(m, HumanMessage) and text:
-            lines.append(f"User: {text.split('<system-reminder>')[0].strip()[:800]}")
-        elif isinstance(m, AIMessage) and text:
-            lines.append(f"Assistant: {text[:400]}")
-    out = "\n".join(lines)
-    return out[-MAX_CHARS:]
-
-
 def clean(raw: str) -> str:
     line = next((ln for ln in raw.strip().splitlines() if ln.strip()), "")
     line = re.sub(r"^(title\s*:\s*)", "", line.strip(), flags=re.I)
@@ -102,7 +89,7 @@ def clean(raw: str) -> str:
 
 
 def summarize(llm, messages: list) -> str:
-    reply = llm.invoke([HumanMessage(content=PROMPT.format(conversation=_conversation(messages)))])
+    reply = llm.invoke([HumanMessage(content=PROMPT.format(conversation=transcript(messages, MAX_CHARS)))])
     return clean(text_of(reply))
 
 

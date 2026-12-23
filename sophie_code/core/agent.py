@@ -20,13 +20,14 @@ from deepagents import create_deep_agent
 from deepagents.backends import CompositeBackend, FilesystemBackend, LocalShellBackend
 from langgraph.types import Command
 
-from .config import Settings, ensure_home_dirs
-from .errors import Reporter, fault_tolerance
-from .models import build_model
-from .plugins import Plugin, PluginContext, load_plugins
-from .prompts import build_prompt
-from .skills import Skill, discover
-from .tools import DEFAULT_TOOLS, make_workspace_tools
+from sophie_code.config import Settings, ensure_home_dirs
+from sophie_code.core.errors import Reporter, fault_tolerance
+from sophie_code.core.midturn import Inbox, InboxMiddleware
+from sophie_code.models import build_model
+from sophie_code.extensions.plugins import Plugin, PluginContext, load_plugins
+from sophie_code.core.prompts import build_prompt
+from sophie_code.extensions.skills import Skill, discover
+from sophie_code.tools import DEFAULT_TOOLS, make_workspace_tools
 
 # Tools that pause for approval in "ask" mode. exit_plan_mode pauses so the user can approve a plan.
 APPROVAL_TOOLS = ("write_file", "edit_file", "execute", "exit_plan_mode")
@@ -54,6 +55,7 @@ class Agent:
     llm: Any = None
     injected_llm: bool = False
     reporter: Any = None
+    inbox: Inbox = field(default_factory=Inbox)
     _title_llm: Any = None
 
     @property
@@ -126,9 +128,10 @@ def build_agent(
     prompt = build_prompt(cwd=cwd, home_route=HOME_ROUTE, shell=shell, extra_sections=extra)
 
     reporter = Reporter(settings, cwd)
+    inbox = Inbox()
     graph = create_deep_agent(
         model=llm,
-        middleware=fault_tolerance(reporter),
+        middleware=[InboxMiddleware(inbox), *fault_tolerance(reporter)],
         tools=[*DEFAULT_TOOLS, *make_workspace_tools(cwd, llm), *(t for p in plugins for t in p.tools)],
         system_prompt=prompt,
         subagents=[s for p in plugins for s in p.subagents],
@@ -136,7 +139,8 @@ def build_agent(
         memory=[f"{HOME_ROUTE}AGENTS.md"] + [f"/{f}" for f in MEMORY_FILES if (cwd / f).is_file()],
         # Only pass skill folders that exist: a missing one logs an error on every turn.
         skills=[virtual for _, folder, virtual in skill_sources(settings, cwd) if folder.is_dir()],
-        interrupt_on={t: True for t in APPROVAL_TOOLS if shell or t != "execute"},
+        interrupt_on={t: True for t in (*APPROVAL_TOOLS, *(n for p in plugins for n in p.ask_before))
+                      if shell or t != "execute"},
         checkpointer=checkpointer,
         name="sophie",
     )
@@ -152,4 +156,5 @@ def build_agent(
         llm=llm,
         injected_llm=injected,
         reporter=reporter,
+        inbox=inbox,
     )

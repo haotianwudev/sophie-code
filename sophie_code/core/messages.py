@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 
 def text_of(msg) -> str:
     t = getattr(msg, "text", None)  # a str property in langchain-core 1.x
@@ -32,3 +34,22 @@ def reasoning_of(msg) -> str:
                     parts.append(block.get("reasoning", "") or "")
         return "".join(parts)
     return ""
+
+
+REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+
+
+def transcript(messages: list, max_chars: int = 6000) -> str:
+    """User turns and the assistant's prose as plain text, newest kept when cut; tool traffic and
+    system reminders left out. Used for titles and /btw."""
+    lines = []
+    for m in messages:
+        text = text_of(m).strip()
+        kind = getattr(m, "type", "")
+        if kind == "human" and text:
+            text = REMINDER.sub("", text).strip()  # what the user said, without SOPHIE's wrappers
+            if text:
+                lines.append(f"User: {text[:800]}")
+        elif kind == "ai" and text:
+            lines.append(f"Assistant: {text[:400]}")
+    return "\n".join(lines)[-max_chars:]

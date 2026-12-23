@@ -1,7 +1,8 @@
 """Plugins: how a project adds its own subagents, tools, prompt and slash commands to SOPHIE
 without SOPHIE knowing about it.
 
-A plugin is a callable `load(ctx: PluginContext) -> Plugin`. It is found two ways:
+A plugin is a callable `load(ctx: PluginContext) -> Plugin | None`. Built-in plugins (BUILTIN: MCP
+servers) load first; others are found two ways:
 
 1. The `sophie_code.plugins` entry point group of any installed package, e.g. in pyproject.toml:
        [project.entry-points."sophie_code.plugins"]
@@ -19,9 +20,22 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any, Callable
 
-from .config import Settings
+from sophie_code.config import Settings
 
 ENTRY_POINT_GROUP = "sophie_code.plugins"
+# Shipped with SOPHIE and always loaded first; a loader may return None when it has nothing to add.
+BUILTIN = ("sophie_code.extensions.mcp:load",)
+
+
+@dataclass(frozen=True)
+class SlashCommand:
+    """A slash command: `run(app, arg)` uses the UI app's public methods (ui/app.py). Defined here, not in
+    the UI, so plugins can declare commands without importing the UI."""
+
+    name: str
+    usage: str
+    help: str
+    run: Callable  # (app, arg: str) -> None
 
 
 @dataclass
@@ -40,9 +54,11 @@ class Plugin:
     tools: list = field(default_factory=list)
     # A Markdown section appended to the system prompt (when and how to use this plugin).
     prompt: str = ""
+    # Tools that must ask for approval in ask and plan modes (e.g. MCP tools with side effects).
+    ask_before: list = field(default_factory=list)
     # Ask SOPHIE to run without the shell, e.g. so point-in-time research cannot read raw files.
     disable_shell: bool = False
-    # Extra slash commands (sophie_code.commands.SlashCommand).
+    # Extra slash commands (SlashCommand, above).
     commands: list = field(default_factory=list)
     # Token or cost counters shown by /tokens.
     usage: Callable[[], dict] | None = None
@@ -58,8 +74,8 @@ def _load_spec(spec: str) -> Callable[[PluginContext], Plugin]:
 
 def discover(settings: Settings, extra: tuple[str, ...] = ()) -> list[tuple[str, Callable]]:
     """(label, loader) pairs, entry points first, de-duplicated by target."""
-    found: list[tuple[str, Callable]] = []
-    seen: set[str] = set()
+    found: list[tuple[str, Callable]] = [(spec, lambda s=spec: _load_spec(s)) for spec in BUILTIN]
+    seen: set[str] = set(BUILTIN)
     if settings.entry_point_plugins:
         for ep in entry_points(group=ENTRY_POINT_GROUP):
             if ep.value in seen:

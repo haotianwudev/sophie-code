@@ -13,10 +13,10 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from sophie_code.agent import build_agent
+from sophie_code.core.agent import build_agent
 from sophie_code.config import Settings
-from sophie_code.threads import checkpointer_for
-from sophie_code.tui import SophieApp, Thinking
+from sophie_code.core.threads import checkpointer_for
+from sophie_code.ui.app import SophieApp, Thinking
 
 
 async def main(a) -> None:

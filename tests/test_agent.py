@@ -1,9 +1,9 @@
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from sophie_code.agent import build_agent, reject
+from sophie_code.core.agent import build_agent, reject
 from sophie_code.cli import run_once
-from sophie_code.plugins import Plugin
+from sophie_code.extensions.plugins import Plugin
 
 from .conftest import scripted
 

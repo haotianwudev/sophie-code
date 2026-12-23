@@ -9,6 +9,8 @@ Keys:    Enter send · Esc / Ctrl+C interrupt · Shift+Tab mode · Ctrl+O last t
          Ctrl+D quit
          While an approval is pending: y approve · n reject · a approve and switch to auto
 Input:   /command (see commands.py) · !shell command · @path attaches that file
+         Typing while SOPHIE works queues the message; it reaches the model before its next step
+         (midturn.py). /btw asks a side question without interrupting.
 
 The graph runs in a worker thread (the sqlite checkpointer is sync-only); every UI change goes back
 through call_from_thread. The app's public methods (info, markdown, code, submit, new_thread,
@@ -38,46 +40,24 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
-from textual.widgets import Collapsible, Input, Markdown, Static
+from textual.widgets import Input, Markdown, Static
 
-from .agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
-from .commands import COMMANDS, run_skill
-from .messages import reasoning_of, text_of
-from . import documents, titles
-from .errors import MAX_RECOVERY, is_connection_error, open_report, recovery_prompt
-from .models import ensure_server
-from .prompts import PLAN_REMINDER
-from .tools import IMAGE_TYPES, resolve_path
-from .threads import new_thread_id
-
-LOGO = r"""
- ███████  ██████  ██████  ██   ██ ██ ███████
- ██      ██    ██ ██   ██ ██   ██ ██ ██
- ███████ ██    ██ ██████  ███████ ██ █████
-      ██ ██    ██ ██      ██   ██ ██ ██
- ███████  ██████  ██      ██   ██ ██ ███████"""
-
-# The spinner's whimsy, Claude Code style: a verb is picked per turn and changes every few seconds.
-VERBS = (
-    "Doodling", "Pondering", "Noodling", "Tinkering", "Mulling", "Brewing", "Percolating",
-    "Sketching", "Musing", "Untangling", "Wrangling", "Conjuring", "Simmering", "Whittling",
-    "Ruminating", "Scheming", "Puzzling", "Spelunking", "Marinating", "Finagling",
+from sophie_code.ui.widgets import (
+    LOGO, MENTION, MODE_LABEL, MODES, SHIMMER, SPIN, THINK_COLOR, TODO_MARK, VERBS, Thinking, ToolCall,
+    short_args,
 )
-SPIN = "·✢✳✶✻✽✻✶✳✢"
-SHIMMER = ("#d97757", "#e08a6d", "#e89e84", "#f0b29b", "#e89e84", "#e08a6d")
 
-# Not App.MODES: Textual uses that name for screen modes.
-MODES = ("ask", "auto", "plan")
-MODE_LABEL = {
-    "ask": "[yellow]ask before edits/shell[/]",
-    "auto": "[green]auto-approve[/]",
-    "plan": "[cyan]⏸ plan mode (read-only)[/]",
-}
-
-THINK_COLOR = "#b4a7d6"  # lavender: thinking is never mistaken for the answer
-MENTION = re.compile(r"@([\w./\\:-]+)")
-TODO_MARK = {"completed": "[green]✔[/]", "in_progress": "[yellow]◐[/]", "pending": "[dim]○[/]"}
-
+from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
+from sophie_code.ui.commands import COMMANDS, run_skill
+from sophie_code.core.messages import reasoning_of, text_of
+from sophie_code.tools import documents
+from sophie_code.core import titles
+from sophie_code.core import midturn
+from sophie_code.core.errors import MAX_RECOVERY, is_connection_error, open_report, recovery_prompt
+from sophie_code.models import ensure_server
+from sophie_code.core.prompts import PLAN_REMINDER
+from sophie_code.tools import IMAGE_TYPES, resolve_path
+from sophie_code.core.threads import new_thread_id
 
 def guarded(phase: str):
     """Errors in a UI handler are reported (errors.py) and the app carries on. Every entry point
@@ -99,49 +79,6 @@ def guarded(phase: str):
     return deco
 
 
-def _short_args(args: dict, limit: int = 90) -> str:
-    if not args:
-        return ""
-    s = str(next(iter(args.values()))) if len(args) == 1 else ", ".join(f"{k}={v!r}" for k, v in args.items())
-    s = s.replace("\n", " ")
-    return s if len(s) <= limit else s[: limit - 1] + "…"
-
-
-class ToolCall(Collapsible):
-    """One tool call: a one-line header, the result folded underneath."""
-
-    def __init__(self, name: str, args: dict) -> None:
-        self.header = f"● {name}({_short_args(args)})"
-        self.body = Static("[dim]running…[/]")
-        super().__init__(self.body, title=self.header, collapsed=True)
-
-    def set_result(self, content: str, error: bool = False) -> None:
-        first = content.strip().splitlines()[0] if content.strip() else "(empty)"
-        self.title = f"{self.header}  {'✗' if error else '⎿'} {first[:70]}"
-        self.body.update(Text(content[:20000]))
-
-
-class Thinking(Collapsible):
-    """The model's reasoning, streamed live in its own colour. It stays open after the model moves
-    on unless the user folds it (click its title, or Ctrl+R for all)."""
-
-    def __init__(self, expanded: bool) -> None:
-        self.started = time.time()
-        self.buf = ""
-        self.body = Static("", classes="thinking")
-        super().__init__(self.body, title="✻ Thinking…", collapsed=False, classes="thinkbox")
-        self.keep_open = expanded
-
-    def add(self, piece: str) -> None:
-        self.buf += piece
-        self.body.update(Text(self.buf[-6000:] if not self.collapsed else self.buf, style=f"italic {THINK_COLOR}"))
-
-    def done(self) -> None:
-        self.title = f"∴ Thought for {max(1, round(time.time() - self.started))}s"
-        self.body.update(Text(self.buf, style=f"italic {THINK_COLOR}"))
-        self.collapsed = not self.keep_open
-
-
 class SophieApp(App):
     TITLE = "SOPHIE"
     CSS = f"""
@@ -154,6 +91,8 @@ class SophieApp(App):
     .sub {{ color: $text-muted; padding-left: 4; }}
     .thinking {{ color: {THINK_COLOR}; text-style: italic; }}
     .thinkbox > CollapsibleTitle {{ color: {THINK_COLOR}; }}
+    .queued {{ margin: 1 0 0 0; color: $text-muted; background: $boost; padding: 0 1; text-style: italic; }}
+    .btw {{ border: dashed $secondary; padding: 0 1; margin: 1 0; }}
     .approval {{ border: round $warning; padding: 0 1; margin: 1 0; }}
     Collapsible {{ border: none; padding: 0; margin: 0; background: transparent; }}
     Collapsible > Contents {{ padding: 0 0 0 4; }}
@@ -201,6 +140,7 @@ class SophieApp(App):
         self.resume_on_start = resume
         self.recover_tries = 0
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
+        self.queued: list[tuple[str, Static]] = []  # mid-turn messages waiting for the model
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
 
     @property
@@ -295,12 +235,47 @@ class SophieApp(App):
 
     def submit(self, text: str, shown: str | None = None) -> None:
         if self.running:
-            self.info("Still working — Esc to interrupt.", "error")
+            self._queue(text)
             return
         self._mount(Static(Text(f"> {shown or text}"), classes="user"))
         self.recover_tries = 0
         content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
         self._run({"messages": [HumanMessage(content=content)]})
+
+    def _queue(self, text: str) -> None:
+        """A message typed mid-turn: it reaches the model before its next step (midturn.py)."""
+        content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
+        w = Static(Text(f"> {text}   ⧗ queued · reaches SOPHIE at its next step"), classes="queued")
+        self._mount(w)
+        self.queued.append((text, w))
+        self.agent.inbox.put(content)
+
+    @guarded("ui")
+    def _delivered(self, n: int) -> None:
+        for text, w in self.queued[:n]:
+            w.update(Text(f"> {text}   ✓ delivered mid-turn"))
+            w.set_classes("user")
+        self.queued = self.queued[n:]
+
+    def btw(self, question: str) -> None:
+        """/btw: a side question answered from the conversation so far, in parallel, not saved."""
+        self._mount(Static(Text(f"> /btw {question}"), classes="user"))
+        self._btw_worker(question, self.thread_id)
+
+    @work(thread=True, group="btw", exit_on_error=False)
+    def _btw_worker(self, question: str, tid: str) -> None:
+        try:
+            answer = midturn.btw(self.agent.title_llm, self.history(tid), question)
+        except Exception as exc:  # noqa: BLE001
+            self.call_from_thread(self.report_error, exc, "btw")
+            return
+        self.call_from_thread(self._show_btw, answer)
+
+    @guarded("ui")
+    def _show_btw(self, answer: str) -> None:
+        w = Static(Group(Text("btw", style="bold"), RichMarkdown(answer)), classes="btw")
+        w.border_subtitle = "side answer · not added to the conversation"
+        self._mount(w)
 
     def _reset_log(self, then) -> None:
         """Clear the transcript, then call `then` once Textual has finished removing the old
@@ -349,7 +324,7 @@ class SophieApp(App):
                 if text_of(m).strip():
                     self._mount(Markdown(text_of(m)))
                 for tc in m.tool_calls or []:
-                    self.info(f"  ● {tc['name']}({escape(_short_args(tc['args']))})")
+                    self.info(f"  ● {tc['name']}({escape(short_args(tc['args']))})")
         state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
         self._todos(state.values.get("todos", []))
         self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
@@ -575,6 +550,8 @@ class SophieApp(App):
                 elif mode == "custom":
                     if isinstance(data, dict) and "tool" in data:
                         self.call_from_thread(self._sub_step, data)
+                    elif isinstance(data, dict) and "midturn_delivered" in data:
+                        self.call_from_thread(self._delivered, data["midturn_delivered"])
                 elif mode == "updates":
                     for node, upd in (data or {}).items():
                         if node == "__interrupt__":
@@ -684,7 +661,7 @@ class SophieApp(App):
         try:
             msgs = self.history(self.thread_id)
             last_user = next((text_of(m) for m in reversed(msgs) if isinstance(m, HumanMessage)), "")
-            calls = [f"{tc['name']}({_short_args(tc['args'], 120)})" for m in msgs[-12:]
+            calls = [f"{tc['name']}({short_args(tc['args'], 120)})" for m in msgs[-12:]
                      if isinstance(m, AIMessage) for tc in (m.tool_calls or [])]
             ctx["last_user"] = last_user[:1500]
             ctx["recent_tools"] = "\n".join(calls[-8:]) or "-"
@@ -749,6 +726,7 @@ class SophieApp(App):
             return
         if self.cancel:
             self.info("interrupted")
+            self._unqueue_to_prompt()
         elif interrupt:
             n = len(interrupt.get("action_requests", []))
             names = [r["name"] for r in interrupt.get("action_requests", [])]
@@ -764,11 +742,35 @@ class SophieApp(App):
             self._ask(interrupt)
         else:
             self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
+            if len(self.agent.inbox):  # typed after the model's last step: they start the next turn
+                self._run_queued()
+                return
             self.retitle()
             last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
             if last is not None and not text_of(last).strip() and not last.tool_calls:
                 self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")
         self._status()
+
+    def _run_queued(self) -> None:
+        items = self.agent.inbox.drain()
+        for text, w in self.queued:
+            w.update(Text(f"> {text}"))
+            w.set_classes("user")
+        self.queued = []
+        self.recover_tries = 0
+        self._run({"messages": [HumanMessage(content=c) for c in items]})
+
+    def _unqueue_to_prompt(self) -> None:
+        """After Esc, undelivered messages go back into the prompt to edit, not into a new turn."""
+        self.agent.inbox.drain()
+        if not self.queued:
+            return
+        prompt = self.query_one("#prompt", Input)
+        prompt.value = "\n".join([t for t, _ in self.queued] + ([prompt.value] if prompt.value else []))
+        for _, w in self.queued:
+            w.remove()
+        self.queued = []
+        self.info("  queued messages moved back to the prompt")
 
     def _ask(self, req: dict) -> None:
         self.pending = req

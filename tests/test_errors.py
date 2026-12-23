@@ -8,12 +8,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 
-from sophie_code import errors
-from sophie_code.agent import build_agent
+from sophie_code.core import errors
+from sophie_code.core.agent import build_agent
 from sophie_code.cli import run_once
-from sophie_code.commands import COMMANDS, command
-from sophie_code.plugins import Plugin
-from sophie_code.tui import SophieApp
+from sophie_code.ui.commands import COMMANDS, command
+from sophie_code.extensions.plugins import Plugin
+from sophie_code.ui.app import SophieApp
 
 from .conftest import ScriptedModel, scripted
 

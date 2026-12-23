@@ -208,6 +208,20 @@ def _excel(path: Path, o: Options) -> str:
     return _cut("\n\n".join(parts), o.max_chars, "pass sheet= to read one sheet")
 
 
+# ---------------------------------------------------------------------------- databases
+
+@reader(".db", ".sqlite", ".sqlite3", ".db3")
+def _sqlite(path: Path, o: Options) -> str:
+    """Tables, columns, indexes and a sample row; query it with sql_query (tools/sql.py)."""
+    from sophie_code.tools.sql import describe
+
+    with path.open("rb") as f:
+        head = f.read(16)
+    if not head.startswith(b"SQLite format 3"):
+        return f"{path.name} is not a SQLite database"
+    return _cut(describe(path) + "\n\nQuery it with sql_query.", o.max_chars, "fewer tables shown")
+
+
 # ---------------------------------------------------------------------------- entry point
 
 def supported(path: Path) -> bool:

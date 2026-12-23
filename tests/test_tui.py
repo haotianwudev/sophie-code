@@ -5,8 +5,8 @@ import asyncio
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from sophie_code.agent import build_agent
-from sophie_code.tui import SophieApp
+from sophie_code.core.agent import build_agent
+from sophie_code.ui.app import SophieApp
 
 from .conftest import scripted
 

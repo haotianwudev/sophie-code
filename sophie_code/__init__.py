@@ -1,8 +1,8 @@
 """SOPHIE: a light terminal coding agent on LangChain deepagents."""
 
-from .agent import Agent, build_agent
-from .config import Settings
-from .plugins import Plugin, PluginContext
+from sophie_code.core.agent import Agent, build_agent
+from sophie_code.config import Settings
+from sophie_code.extensions.plugins import Plugin, PluginContext
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __all__ = ["Agent", "Plugin", "PluginContext", "Settings", "build_agent", "__version__"]

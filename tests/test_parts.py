@@ -1,11 +1,11 @@
 from langchain_core.messages import AIMessage, AIMessageChunk
 
-from sophie_code.commands import COMMANDS, help_markdown
+from sophie_code.ui.commands import COMMANDS, help_markdown
 from sophie_code.config import Settings
-from sophie_code.messages import reasoning_of, text_of
+from sophie_code.core.messages import reasoning_of, text_of
 from sophie_code.models import build_model, resolve
-from sophie_code.plugins import PluginContext, load_plugins
-from sophie_code.tools import html_to_text
+from sophie_code.extensions.plugins import PluginContext, load_plugins
+from sophie_code.tools.web import html_to_text
 
 
 def test_llamacpp_is_default_and_declares_context(monkeypatch):
@@ -58,7 +58,7 @@ def test_html_to_text():
 
 
 def test_skill_discovery_priority_and_prompt(tmp_path):
-    from sophie_code.skills import discover, run_prompt
+    from sophie_code.extensions.skills import discover, run_prompt
 
     def make(root, folder, name, desc):
         d = root / folder

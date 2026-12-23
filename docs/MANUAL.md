@@ -110,6 +110,15 @@ bug for even-length lists in stats.py".
 - `/rename <title>` sets your own, and SOPHIE then leaves it alone. Titles are written in the
   background with thinking off, so they never slow a turn.
 
+**Talking while SOPHIE works**, as in Claude Code:
+- **Type and press Enter at any time.** Mid-turn, the message is queued ("⧗ queued"). SOPHIE reads it
+  before its next step, often while a command is still running, and adjusts course ("✓ delivered
+  mid-turn"). If the turn ends first, the message starts the next turn. After Esc, queued messages
+  come back into the prompt so you can edit them.
+- **`/btw <question>`** asks a quick side question, such as "/btw which file are you editing?".
+  SOPHIE answers from the conversation so far, in a separate box, without interrupting the task, and
+  the side answer is not added to the conversation.
+
 ## 6. Modes
 
 Shift+Tab cycles the modes. The current one shows at the left of the status bar.
@@ -135,6 +144,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | Key | Action |
 |---|---|
 | Enter | send |
+| Enter while SOPHIE works | queue a message; it reaches SOPHIE before its next step |
 | Esc, **Ctrl+C** | interrupt the current turn; Esc on a pending approval says no; when idle, Ctrl+C clears the prompt. Ctrl+C never exits. |
 | **Ctrl+D** | quit |
 | Shift+Tab | cycle modes: ask → auto → plan |
@@ -153,6 +163,8 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | `/mode` | cycle modes (same as Shift+Tab) |
 | `/skills`, `/skills <name>` | list skills, or show one |
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
+| `/btw <question>` | side question answered from the conversation, without interrupting |
+| `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
 | `/model [name [provider]]` | show or switch the model mid-session |
 | `/think [on/off]` | show or switch thinking |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
@@ -202,7 +214,43 @@ changes a file.
 - Hosted vision models (Claude, GPT-4o class) work as they are.
 - `curl http://127.0.0.1:8080/props` shows `"vision": true` when it is on.
 
-## 10. When something goes wrong
+## 10. SQLite databases
+
+SOPHIE reads SQLite natively, e.g. option chains for a backtest:
+- **`read_document`** on a `.db`/`.sqlite`/`.sqlite3` file summarises every table: row count,
+  columns, indexes and a sample row. This is instant even for multi-GB tables.
+- **`sql_query`** runs your SQL, or SQL the model writes, read-only. SOPHIE cannot change the
+  database even by mistake: it is opened read-only, one statement per call, up to 200 rows back,
+  stopped after 60 s.
+
+Just ask: "In D:\sophie-data\spx_options_2021.sqlite, what was the average bid-ask spread of puts
+with delta −0.30 to −0.20 by month?" The database can live anywhere, including another drive for big
+files. SOPHIE aggregates in SQL instead of pulling rows.
+
+## 11. MCP servers
+
+SOPHIE calls external [MCP](https://modelcontextprotocol.io) servers, configured exactly like Claude
+Code:
+
+```json
+// ~/sophie-code-cache/mcp.json (every project)  or  <project>/.mcp.json (this project)
+{"mcpServers": {
+  "files":  {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]},
+  "github": {"type": "http", "url": "https://api.githubcopilot.com/mcp/", "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"}},
+  "notes":  {"command": "uvx", "args": ["my-notes-mcp"], "env": {"NOTES_DIR": "~/notes"}, "trust": true}
+}}
+```
+
+- **Types:** stdio (a `command`), `http` or `sse` (a `url`).
+- **Variables:** `${VAR}` is filled from your environment or `.env`.
+- **Turning one off:** add `"disabled": true`.
+- **Tool names:** `mcp__<server>__<tool>`.
+- **Approvals:** MCP tools ask before running in ask and plan modes, because they can change things
+  outside your machine. `"trust": true` skips that for a server you trust.
+- **Checking:** `/mcp` shows what loaded and what failed. A broken server never stops SOPHIE. Each
+  stdio server's log is in `~/sophie-code-cache/logs/mcp-<server>.log`.
+
+## 12. When something goes wrong
 
 SOPHIE never crashes on an error.
 1. It writes a debug report to `~/sophie-code-cache/errors/<time>-<Error>.txt` and opens it in your
@@ -218,7 +266,7 @@ SOPHIE never crashes on an error.
 Set `SOPHIE_OPEN_ERRORS=0` in `.env` to keep saving reports without opening them. Attach a report
 when you file a bug.
 
-## 11. Skills, memory, web
+## 13. Skills, memory, web
 
 - **Skills.** A skill is a folder holding a `SKILL.md` that starts with frontmatter:
 
@@ -240,7 +288,7 @@ when you file a bug.
     use those instead, or force one with `SOPHIE_SEARCH`.
   - `web_fetch` reads a page as plain text.
 
-## 12. Plugins
+## 14. Plugins
 
 A plugin adds subagents, tools, prompt text and slash commands from another package:
 
@@ -267,7 +315,7 @@ Run `sophie` in an environment where both packages are installed, or pass
 `--plugin my_pkg.sophie_plugin:load`. Use `ctx.llm` to share the session's model. A plugin that
 fails to load shows under `/plugins`; it never stops SOPHIE.
 
-## 13. Troubleshooting
+## 15. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -280,4 +328,6 @@ fails to load shows under `/plugins`; it never stops SOPHIE.
 | "reading this needs `pandas`" (or pypdf, …) | Install the docs extra: rerun the installer, or `uv sync --all-extras` |
 | "finish or interrupt the current turn before …" | `/clear`, `/resume` and `/model` wait until the turn is done; press Esc first |
 | An error report opened | Read its first lines (error, phase, server). SOPHIE has already tried to continue; attach the file to a bug report |
+| An MCP server shows ✗ under `/mcp` | Read the error and `~/sophie-code-cache/logs/mcp-<server>.log`; check the command runs on its own |
+| `sql_query` says "read-only" | It only reads: use SELECT/WITH/PRAGMA/EXPLAIN, one statement per call |
 | `sophie` not found | `~/.local/bin` is not on PATH; rerun the installer |

@@ -71,7 +71,7 @@ class Reporter:
         return self.settings.home / "errors"
 
     def _server(self) -> str:
-        from .models import LLAMACPP_URL, resolve
+        from sophie_code.models import LLAMACPP_URL, resolve
 
         p = resolve(self.settings.provider)
         if p is None or p.name != "llamacpp":

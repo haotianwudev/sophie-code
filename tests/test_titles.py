@@ -2,10 +2,10 @@ import asyncio
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from sophie_code import titles
-from sophie_code.agent import build_agent
-from sophie_code.threads import checkpointer_for
-from sophie_code.tui import SophieApp
+from sophie_code.core import titles
+from sophie_code.core.agent import build_agent
+from sophie_code.core.threads import checkpointer_for
+from sophie_code.ui.app import SophieApp
 
 from .conftest import scripted
 

@@ -55,51 +55,80 @@ uv add <pkg> / uv lock --upgrade     # dependencies: always through uv, commit u
 ## 3. Architecture
 
 ```
-┌─ TERMINAL ────────────────────────────────────────────────────────────────────┐
-│  cli.py      flags · one-shot (-n, piped) · --check · -c/--resume · home init │
-│  tui.py      SophieApp (Textual): transcript · thinking · tool rows ·         │
-│              approvals · todos · spinner · status · modes (ask/auto/plan)     │
-│  commands.py slash-command registry; /<skill> dispatch                        │
-└───────────────┬───────────────────────────────────────────────────────────────┘
-                │ graph.stream(updates | messages | custom, subgraphs=True)
-                │ Command(resume={"decisions": [...]}) after an approval
-┌─ AGENT ───────┴─ agent.py · build_agent(settings, cwd, as_of, checkpointer) ──┐
-│  model ....... models.build_model: provider registry                         │
-│  tools ....... deepagents built-ins + tools.DEFAULT_TOOLS + plugin tools     │
-│  prompt ...... prompts.build_prompt: sections + plugin sections              │
-│  backend ..... CompositeBackend:  /  workspace (shell or files only)         │
-│                                   /~sophie/  SOPHIE_HOME (memory, skills)    │
-│  subagents ... general-purpose (deepagents) + plugin subagents               │
-│  approvals ... interrupt_on: write_file, edit_file, execute, exit_plan_mode  │
-└───────────────┬───────────────────────────────────────────────────────────────┘
-                │ plugins.load_plugins(PluginContext(settings, llm, cwd, as_of))
-┌─ PLUGINS ─────┴─ entry point "sophie_code.plugins" · --plugin · SOPHIE_PLUGINS
-│  Plugin(subagents, tools, prompt, commands, disable_shell, usage, banner)    │
-└───────────────────────────────────────────────────────────────────────────────┘
+sophie_code/
+  cli.py  config.py            entry point (flags, one-shot, --check, -c/--resume) · Settings, home, .env
+  core/                        the agent itself
+    agent.py                   build_agent: model + backend + tools + plugins + middleware + approvals
+    prompts.py                 system prompt from sections; PLAN_REMINDER
+    messages.py                text, thinking and transcripts out of any provider's messages
+    threads.py  titles.py      sqlite checkpointer, thread ids · conversation titles
+    midturn.py                 Inbox + InboxMiddleware (mid-turn messages) · /btw side answers
+    errors.py                  reports, transient(), fault_tolerance middleware, recovery_prompt
+  models/                      chat models
+    registry.py                Provider, @register, resolve, build_model, check_model
+    providers.py               llamacpp (default), ollama, deepseek; SAMPLING; reasoning-keeping ChatOpenAI
+    server.py                  ensure_server (SOPHIE_SERVER_CMD autostart)
+  tools/                       tools on top of deepagents' built-ins
+    web.py  plan.py            web_search (+ backend registry), web_fetch · exit_plan_mode
+    files.py  sql.py           read_document, view_image · sql_query (per session: workspace + model)
+    documents.py               the reader registry behind read_document (PDF … Parquet, SQLite)
+  extensions/                  ways to extend SOPHIE without editing it
+    plugins.py                 Plugin, PluginContext, SlashCommand, discovery (BUILTIN, entry points, specs)
+    skills.py  mcp.py          SKILL.md discovery · MCP servers (a built-in plugin)
+  ui/                          the terminal UI (the only place Textual is imported)
+    app.py  widgets.py         SophieApp · ToolCall, Thinking, spinner words and colours, mode labels
+    commands.py                slash-command registry
 ```
 
-Dependencies point one way: `cli`/`tui` → `commands` → `agent` → `models`/`tools`/`plugins`/
-`prompts`/`skills` → `config`. Nothing below the UI imports Textual. The one-shot runner and the
-TUI share `agent.py`.
+```
+  ui/app.py ──graph.stream(updates|messages|custom)──►  core/agent.py: create_deep_agent(
+  cli.py    ◄──Command(resume=decisions)──────────────     model      models.build_model(settings)
+                                                          tools      deepagents built-ins + tools.DEFAULT_TOOLS
+                                                                     + make_workspace_tools(cwd, llm) + plugin tools
+                                                          middleware InboxMiddleware + fault_tolerance(reporter)
+                                                          backend    / workspace · /~sophie/ SOPHIE_HOME
+                                                          subagents  general-purpose + plugin subagents
+                                                          interrupt  APPROVAL_TOOLS + Plugin.ask_before)
+                                                            ▲
+                         extensions.load_plugins(PluginContext(settings, llm, cwd, as_of))
+                         BUILTIN (mcp) · entry points "sophie_code.plugins" · --plugin · SOPHIE_PLUGINS
+```
+
+**Dependency rules** (enforced by `tests/test_structure.py`):
+- `ui/` is a leaf. Nothing else imports Textual or `sophie_code.ui`, except `cli.py`, which starts the app.
+- Imports inside the package are absolute (`from sophie_code.core.agent import …`).
+- Every subpackage's `__init__.py` says what the subpackage is for.
+- Plugins declare commands with `extensions.plugins.SlashCommand`, so they never import the UI.
+
+The public API (`from sophie_code import Agent, Plugin, PluginContext, Settings, build_agent`) is what
+plugins such as sophie-pipeline's data plugin use. Keep it stable.
 
 ### Modules
 
 | Module | Job | Extension point |
 |---|---|---|
-| `config.py` | `Settings` (env defaults, `with_` for CLI overrides); `SOPHIE_HOME`; `.env` template, `init_home`, legacy `~/.sophie` move | add a field + an `ENV_TEMPLATE` line |
-| `models.py` | provider registry; `ChatOpenAICompatible` (keeps `reasoning_content`); `SAMPLING` presets; `check_model`; `ensure_server` | `@register("name", local=True)`; `SAMPLING["family"]` |
-| `tools.py` | `web_search` (backend registry), `web_fetch`, `exit_plan_mode`; per-session `read_document` and `view_image` (`make_workspace_tools(cwd, llm)`); `resolve_path` | append to `DEFAULT_TOOLS`, or to `make_workspace_tools` if a tool needs the workspace or model; `@search_backend` |
-| `documents.py` | readers for PDF, docx, pptx, xlsx/xls, csv/tsv, parquet, json, ipynb; tables summarised, text cut at `max_chars` | `@reader(".ext")` |
-| `prompts.py` | system prompt from sections; `PLAN_REMINDER` | add a section |
-| `skills.py` | discover `SKILL.md` folders (personal > `.agents/skills` > `.claude/skills`) | a new source in `agent.skill_sources` |
-| `plugins.py` | `Plugin`, `PluginContext`, discovery and loading | entry point `sophie_code.plugins` |
-| `agent.py` | assembles the deep agent; `approve`/`reject`; plan-mode policy (`PLAN_BLOCKED`) | `APPROVAL_TOOLS`, `MEMORY_FILES`, `SKILL_DIRS` |
-| `errors.py` | debug reports (`Reporter`), `open_report`, `transient`, `fault_tolerance` (LangChain's ModelRetry/ToolError/ToolRetry middleware wired to reports), `recovery_prompt`, `MAX_RECOVERY` | `TRANSIENT` names; the middleware list |
-| `messages.py` | text and thinking out of any provider's messages | new provider formats |
-| `threads.py` | sqlite checkpointer, thread ids, recent threads | |
-| `titles.py` | conversation titles: a `sophie_titles` table in threads.sqlite; due after turn `FIRST`, then every `EVERY` turns; manual titles stick | `FIRST`, `EVERY`, `PROMPT` |
-| `commands.py` | slash commands as a registry; `run_skill` | `@command("/name", ...)`, `Plugin.commands` |
-| `tui.py` | the Textual app; public methods for commands | |
+| `config.py` | `Settings` (env defaults, `with_` for CLI overrides); `SOPHIE_HOME`; `.env` template, `init_home`, `ensure_home_dirs`, legacy `~/.sophie` move | a field + an `ENV_TEMPLATE` line |
+| `core/agent.py` | assembles the deep agent; `approve`/`reject`; plan-mode policy (`PLAN_BLOCKED`) | `APPROVAL_TOOLS`, `MEMORY_FILES`, `SKILL_DIRS` |
+| `core/prompts.py` | system prompt from sections; `PLAN_REMINDER` | add a section |
+| `core/messages.py` | `text_of`, `reasoning_of` (any provider), `transcript` (for titles and /btw) | new provider formats |
+| `core/threads.py` | sqlite checkpointer, thread ids, recent threads | |
+| `core/titles.py` | conversation titles in a `sophie_titles` table; due at turn `FIRST`, then every `EVERY` turns; manual titles stick | `FIRST`, `EVERY`, `PROMPT` |
+| `core/midturn.py` | `Inbox` and `InboxMiddleware`: mid-turn messages reach the model before its next step; `btw()` | `MIDTURN_TEMPLATE`, `BTW_SYSTEM` |
+| `core/errors.py` | `Reporter`, `open_report`, `transient`, `fault_tolerance`, `recovery_prompt`, `MAX_RECOVERY` | `TRANSIENT` names; the middleware list |
+| `models/registry.py` | `Provider`, `register`, `resolve`, `build_model`, `check_model` | `@register("name", local=True)` |
+| `models/providers.py` | llamacpp, ollama, deepseek; `ChatOpenAICompatible` keeps `reasoning_content`; `SAMPLING` | a provider; `SAMPLING["family"]` |
+| `models/server.py` | `ensure_server`: start `SOPHIE_SERVER_CMD` when the local server is down | |
+| `tools/web.py` | `web_search` (backend registry), `web_fetch` | `@search_backend("name", env=…)` |
+| `tools/plan.py` | `exit_plan_mode` | |
+| `tools/files.py` | `read_document`, `view_image`, `resolve_path` | a session tool in `make_file_tools` |
+| `tools/sql.py` | `sql_query` (read-only SQLite), `describe` (schema summary) | |
+| `tools/documents.py` | readers: PDF, docx, pptx, xlsx/xls, csv/tsv, parquet, json, ipynb, SQLite | `@reader(".ext")` |
+| `extensions/plugins.py` | `Plugin`, `PluginContext`, `SlashCommand`, `BUILTIN`, discovery and loading | entry point `sophie_code.plugins`; `BUILTIN` |
+| `extensions/skills.py` | `SKILL.md` discovery (personal > `.agents/skills` > `.claude/skills`) | a source in `core.agent.skill_sources` |
+| `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
+| `ui/app.py` | `SophieApp`: input, streaming, approvals, modes, errors, mid-turn queue; public methods for commands | |
+| `ui/widgets.py` | `ToolCall`, `Thinking`, spinner words and colours, `MODES`/`MODE_LABEL` | a widget; a mode label |
+| `ui/commands.py` | slash commands as a registry; `run_skill` | `@command("/name", …)`, `Plugin.commands` |
 | `cli.py` | `sophie` entry point | flags |
 
 ## 4. How things work
@@ -140,7 +169,33 @@ first:
 All workers use `exit_on_error=False`. `/clear`, `/resume` and `/model` are refused while a turn
 runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI thread.
 
-**Modes** (`MODES` in tui.py; Shift+Tab cycles them, `/plan` toggles plan):
+**Talking while it works** (`core/midturn.py`, as in Claude Code):
+- **A message typed during a turn** is queued (`Inbox`). `InboxMiddleware.before_model` delivers it
+  before the model's next step, which always comes after tool results, so it never splits a tool call
+  from its result. It is wrapped in `MIDTURN_TEMPLATE`, and the UI marks it "✓ delivered mid-turn".
+- **A message that arrives after the model's last step** starts the next turn (`_finish` →
+  `_run_queued`). After Esc, undelivered messages go back into the prompt instead.
+- **`/btw <question>`** answers from `transcript()` of the conversation, with `title_llm`, in its own
+  worker, in parallel with the turn. It has no tools and is never written to the thread.
+
+**SQLite** (`tools/sql.py`):
+- `sql_query` opens the file with `mode=ro` plus `PRAGMA query_only`, accepts one
+  SELECT/WITH/PRAGMA/EXPLAIN/VALUES statement, caps rows (200, at most 2000), and interrupts after 60 s.
+- `describe` (also `read_document` on a `.db`/`.sqlite` file) counts rows with `MAX(rowid)`, which is
+  instant at any size, instead of `COUNT(*)`.
+- Databases can live anywhere, e.g. a big one on another drive: read-only tools accept absolute paths.
+
+**MCP** (`extensions/mcp.py`, a built-in plugin):
+- Config comes from `SOPHIE_HOME/mcp.json` and `<project>/.mcp.json`, in Claude Code's format, with
+  `${VAR}` expanded.
+- Each server gets one session on a background asyncio loop, kept for the process and reused across
+  `/model` rebuilds. Stdio servers are opened with the `mcp` client directly, with stderr going to
+  `SOPHIE_HOME/logs/mcp-<server>.log`.
+- Tools are named `mcp__<server>__<tool>` and wrapped so the synchronous graph can call them.
+- They ask for approval (`Plugin.ask_before`) unless the server has `"trust": true`. A failing
+  server is listed under `/mcp`, and the others still load.
+
+**Modes** (`MODES` in ui/widgets.py; Shift+Tab cycles them, `/plan` toggles plan):
 
 | Mode | write/edit | execute | how it ends |
 |---|---|---|---|
@@ -180,15 +235,17 @@ runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI t
 
 | To add | Do |
 |---|---|
-| a model provider | `@register("name", local=?)` in models.py returning a `BaseChatModel`; keep its thinking in `additional_kwargs["reasoning_content"]` or content blocks (`messages.reasoning_of` reads both); add a test in `test_parts.py`; a MANUAL §6 row |
-| a tool | a `@tool` in tools.py, appended to `DEFAULT_TOOLS`. If it changes the machine, add it to `APPROVAL_TOOLS` (and to `PLAN_BLOCKED` if plan mode must refuse it), and render it in `tui._ask`. |
-| a file format | `@reader(".ext")` in documents.py returning text sized for a model (summarise tables, cut long text with a hint); its library goes in the `docs` extra and is loaded with `_need(module, package)`; a test in `test_documents.py` that builds a sample file |
-| a search backend | `@search_backend("name", env="KEY")` returning `[(title, url, snippet)]` |
-| a slash command | `@command("/name", "<args>", "help")` in commands.py, using only the app's public methods (`info`, `markdown`, `code`, `submit`, `new_thread`, `resume`, `history`, `rebuild`, `set_mode`, `toggle_mode`). Add it to the help test and MANUAL §5. |
-| a key | a `Binding` in `SophieApp.BINDINGS` plus `action_*`; list it in the help line in commands.py, the tui.py docstring, and MANUAL §5 |
-| a setting | a `Settings` field, an `ENV_TEMPLATE` entry, a CLI flag if needed, MANUAL §9 |
-| a mode | `MODES`/`MODE_LABEL` in tui.py; its policy in `_finish` and `action_decide` |
-| domain agents | a plugin in the domain's own package (see MANUAL §10), never in this repo |
+| a model provider | `@register("name", local=?)` in `models/providers.py` (or a new module imported by `models/__init__.py`) returning a `BaseChatModel`. Keep its thinking in `additional_kwargs["reasoning_content"]` or content blocks, which `core.messages.reasoning_of` reads. Add a test in `test_parts.py` and a MANUAL models row. |
+| a tool | A session-independent `@tool` goes in a module under `tools/`, appended to `DEFAULT_TOOLS` in `tools/__init__.py`. One that needs the workspace or model goes in a `make_*_tools(cwd, …)` factory called from `make_workspace_tools`. If it changes the machine, add it to `APPROVAL_TOOLS` (and to `PLAN_BLOCKED` if plan mode must refuse it), and render it in `ui/app.py:_ask`. |
+| a file format | `@reader(".ext")` in `tools/documents.py` returning text sized for a model: summarise tables, read big files in windows, cut long text with a hint. Its library goes in the `docs` extra, loaded with `_need(module, package)`. A test in `test_documents.py` builds a sample file. |
+| a search backend | `@search_backend("name", env="KEY")` in `tools/web.py` returning `[(title, url, snippet)]` |
+| an MCP transport | a branch in `extensions/mcp.py:connection()` mapping Claude Code's config to a langchain-mcp-adapters connection |
+| a slash command | `@command("/name", "<args>", "help")` in `ui/commands.py`, using only the app's public methods: `info`, `markdown`, `code`, `submit`, `new_thread`, `resume`, `history`, `rebuild`, `rename`, `retitle`, `btw`, `set_mode`, `toggle_mode`, `report_error`. A plugin returns `SlashCommand`s instead. Add it to the help test and the MANUAL commands table. |
+| a key | a `Binding` in `SophieApp.BINDINGS` plus an `@guarded("key")` `action_*`; list it in the help line in `ui/commands.py`, the `ui/app.py` docstring and the MANUAL keys table |
+| a setting | a `Settings` field, an `ENV_TEMPLATE` entry, a CLI flag if needed, the MANUAL |
+| a mode | `MODES`/`MODE_LABEL` in `ui/widgets.py`; its policy in `ui/app.py:_finish` and `action_decide` |
+| a subpackage | a folder with an `__init__.py` docstring saying what it is for; absolute imports; keep `ui/` a leaf (`test_structure.py` checks all three) |
+| domain agents | a plugin in the domain's own package (see the MANUAL), never in this repo |
 
 ## 6. Testing
 
@@ -209,6 +266,12 @@ runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI t
   - a startup failure writes a report
   - a transient error is retried in place
   - connection errors are recognised through the cause chain
+- `test_midturn.py`: mid-turn delivery after a tool result, a late message starting the next turn,
+  Esc returning queued messages, `/btw` leaving the thread untouched.
+- `test_sql.py`: aggregates, writes impossible (even `WITH … DELETE`), row caps, schema summary.
+- `test_mcp.py`: a real stdio server (`tests/fixtures/echo_mcp.py`), config merging and `${VAR}`,
+  approvals, trust, a broken server, `/mcp`.
+- `test_structure.py`: `ui/` is a leaf, imports are absolute, every subpackage documents its job.
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.
 
@@ -228,6 +291,9 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 
 | Symptom | Cause | Rule |
 |---|---|---|
+| Every stdio MCP server fails with `UnsupportedOperation: fileno` | the stdio client sends the server's stderr to `sys.stderr`, which has no file descriptor under Textual or pytest | open stdio sessions with `errlog=` a log file (`McpHub._open_stdio`) |
+| MCP tool fails: "content_and_artifact … two-tuple" | `ainvoke` unwraps the adapter's `(content, artifact)` result to content only | call the adapter tool's `coroutine` directly in the sync wrapper |
+| Schema summary hangs on a big SQLite table | `COUNT(*)` scans the whole table | `MAX(rowid)` (approximate only after deletes); exact counts on request through `sql_query` |
 | The app never becomes ready, no error shown | a method named `_context` on the App replaced Textual's `MessagePump._context()`, so no message was ever processed | `test_app_does_not_shadow_textual_names` fails on any new name that clashes with `App`; rename it, or add it to the allowlist if the override is deliberate |
 | The app hangs after an error was "handled" | overriding `_handle_exception` to swallow errors: Textual has already stopped the failing widget's message loop | catch at SOPHIE's own entry points (`@guarded`); `_handle_exception` only reports, then exits |
 | `UnicodeEncodeError: 'gbk'` in a script run with `python -I` | isolated mode ignores `PYTHONIOENCODING` | call `sys.stdout.reconfigure(encoding="utf-8")` in the script |
@@ -236,7 +302,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | `DuplicateIds` after `/clear` or resume | `remove_children()` is deferred; mounting into the log in the same tick races it | clear with `_reset_log(then)`, which remounts in `call_after_refresh` |
 | Flaky `NoMatches '#spinner'` in tests | interval timers fire while the app shuts down | timers check `self.query(...)` before `query_one` |
 | `No generations found in stream` in tests | `GenericFakeChatModel` cannot stream tool calls | `disable_streaming=True` on the fake |
-| Thinking never shows with llama.cpp | `ChatOpenAI` drops `reasoning_content` | use `ChatOpenAICompatible` (models.py) |
+| Thinking never shows with llama.cpp | `ChatOpenAI` drops `reasoning_content` | use `ChatOpenAICompatible` (models/providers.py) |
 | Answer is empty, thinking has it | thinking models (qwen3.5) end with the answer in their reasoning | the UI flags it; `/think off` |
 | Server truncates context silently | deepagents assumes 170k tokens | declare `num_ctx` as `max_input_tokens` |
 | `ModuleNotFoundError` after adding a dependency | the `uv tool install` copy does not follow the lock | `sophie` runs through `uv run --project`, which syncs |

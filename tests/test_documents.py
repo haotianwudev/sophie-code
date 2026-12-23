@@ -5,8 +5,8 @@ import json
 import pytest
 from langchain_core.messages import AIMessage
 
-from sophie_code import documents
-from sophie_code.tools import make_workspace_tools
+from sophie_code.tools import documents
+from sophie_code.tools.files import make_file_tools
 
 from .conftest import scripted
 
@@ -108,7 +108,7 @@ def test_view_image_sends_the_picture_to_the_model(tmp_path):
             return super()._generate(messages, *a, **k)
 
     llm = Recorder(messages=iter([AIMessage(content="A rising line chart.")]), disable_streaming=True)
-    read_document, view_image = make_workspace_tools(tmp_path, llm)
+    read_document, view_image = make_file_tools(tmp_path, llm)
     assert view_image.invoke({"path": "/chart.png", "question": "What trend?"}) == "A rising line chart."
     blocks = seen[0][0].content
     assert blocks[0] == {"type": "text", "text": "What trend?"}

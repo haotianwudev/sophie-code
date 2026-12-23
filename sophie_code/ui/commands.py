@@ -11,21 +11,12 @@ Plugins add theirs through Plugin.commands (a list of SlashCommand).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable
 
-from . import titles
-from .messages import text_of
-from .skills import body, run_prompt
-from .threads import recent_threads
-
-
-@dataclass(frozen=True)
-class SlashCommand:
-    name: str
-    usage: str
-    help: str
-    run: Callable  # (app, arg: str) -> None
+from sophie_code.core import titles
+from sophie_code.extensions.plugins import SlashCommand
+from sophie_code.core.messages import text_of
+from sophie_code.extensions.skills import body, run_prompt
+from sophie_code.core.threads import recent_threads
 
 
 COMMANDS: dict[str, SlashCommand] = {}
@@ -88,6 +79,14 @@ def _resume(app, arg):
         lines.append(f"{i:>2}. {label} · {turns} turn{'s' if turns != 1 else ''} · `{tid}`")
     app.markdown("\n".join(lines) or "_no conversations yet_")
     app.info("  /resume <n> to resume one")
+
+
+@command("/btw", "<question>", "side question answered from the conversation, without interrupting")
+def _btw(app, arg):
+    if not arg:
+        app.info("/btw <question> — e.g. /btw which file are you editing?")
+        return
+    app.btw(arg)
 
 
 @command("/rename", "[title]", "name this conversation; with no title, summarise it now")
@@ -191,6 +190,13 @@ def _plugins(app, arg):
     lines = [f"- **{p.name}**: {len(p.subagents)} subagents, {len(p.tools)} tools" for p in a.plugins]
     lines += [f"- ✗ {e}" for e in a.plugin_errors]
     app.markdown("\n".join(lines) or "_no plugins_")
+
+
+@command("/mcp", "[tools|server]", "MCP servers, their tools and errors")
+def _mcp(app, arg):
+    # Replaced by the MCP plugin's own /mcp when servers are configured (see mcp.py).
+    app.markdown("_no MCP servers configured_ — add them to `~/sophie-code-cache/mcp.json` or the "
+                 "project's `.mcp.json`, in Claude Code's format (see the manual)")
 
 
 @command("/tokens", "", "token usage")
