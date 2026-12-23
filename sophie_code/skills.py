@@ -5,7 +5,7 @@ the model read the body when it needs it. This module is the same discovery for 
 `/skills` lists them, and `/<skill-name> [args]` asks the agent to follow one now.
 
 Sources, in priority order (a name found earlier wins):
-    ~/.sophie/skills/        personal, in every project     (virtual path /~sophie/skills/)
+    ~/sophie-code-cache/skills/  personal, in every project    (virtual path /~sophie/skills/)
     <project>/.agents/skills/                                (virtual path /.agents/skills/)
     <project>/.claude/skills/                                (virtual path /.claude/skills/)
 """

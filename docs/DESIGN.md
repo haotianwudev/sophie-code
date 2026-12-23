@@ -38,7 +38,7 @@ tools, shell, todos, subagents, summarisation, memory and skills. SOPHIE adds:
 |---|---|
 | Repo | `F:\workspace\sophie-code` → github.com/haotianwudev/sophie-code (public) |
 | Python env | the repo's own `.venv`, managed by **uv** from `uv.lock` (Python from `.python-version`) |
-| `sophie` command | `~/.local/bin/sophie.cmd` → `uv run --project <repo> sophie`. uv re-syncs `.venv` from the lock on every launch, so a new dependency never breaks the command. |
+| `sophie` command | `~/.local/bin/sophie.cmd` → `uv run --project <repo> python -m sophie_code` (written by `scripts/install-windows.ps1` / `install.sh`). uv re-syncs `.venv` from the lock on every launch, so a new dependency never breaks the command. |
 | Desktop shortcut | `scripts/install-shortcut.ps1`: Windows Terminal → `sophie` in a chosen folder |
 | User data | `~/sophie-code-cache/` (`SOPHIE_HOME`): `.env`, `threads.sqlite`, `plans/`, `AGENTS.md`, `skills/`, `sophie.ico` |
 | Local model | Qwen4-35B-A3B UD-IQ3_S GGUF via llama.cpp on :8080. The start command lives in `.env` as `SOPHIE_SERVER_CMD`, and SOPHIE starts it when it is down. |
@@ -197,6 +197,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | Answer is empty, thinking has it | thinking models (qwen3.5) end with the answer in their reasoning | the UI flags it; `/think off` |
 | Server truncates context silently | deepagents assumes 170k tokens | declare `num_ctx` as `max_input_tokens` |
 | `ModuleNotFoundError` after adding a dependency | the `uv tool install` copy does not follow the lock | `sophie` runs through `uv run --project`, which syncs |
+| `failed to remove … Scripts/sophie.exe … used by another process` on sync | an open SOPHIE window holds the `sophie.exe` wrapper while uv reinstalls the package | the launcher runs `python -m sophie_code`, never the exe |
 | Windows paths broken in `.env` | python-dotenv expands backslash escapes in double quotes | single-quote such values |
 | `UnicodeEncodeError: 'gbk'` printing | Windows console code page | `PYTHONIOENCODING=utf-8` for scripts; cli reconfigures stdout |
 | `a` in plan mode let edits through | the auto key on a command approval switched to auto | in plan mode, only an approved plan leaves plan mode |

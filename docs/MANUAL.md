@@ -15,8 +15,8 @@ sh scripts/install.sh                                                           
 The installer does three things:
 
 1. Syncs the repo's own `.venv` from `uv.lock`.
-2. Puts a `sophie` launcher in `~/.local/bin`. It runs `uv run --project <repo> sophie`, so the venv
-   re-syncs from the lock on every launch.
+2. Puts a `sophie` launcher in `~/.local/bin`. It runs `uv run --project <repo> python -m sophie_code`,
+   so the venv re-syncs from the lock on every launch, even while another SOPHIE window is open.
 3. On Windows, adds a **SOPHIE shortcut to the Desktop**, which opens SOPHIE in Windows Terminal in
    the `-StartIn` folder.
 

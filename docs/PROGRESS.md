@@ -36,7 +36,11 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   - `/skills <name>` mangled the frontmatter.
   - `.env` quoting broke Windows paths.
 
+- The launcher runs `python -m sophie_code`, not the `sophie.exe` wrapper. An open SOPHIE window held
+  the exe and blocked uv from re-syncing the package; now updates install while SOPHIE is open.
+
 **Verified**
+- With SOPHIE open from the Desktop shortcut, `uv sync --reinstall-package sophie-code` succeeds.
 - `uv run pytest -q`: 19 passed, and 25 back-to-back full runs passed after the flake fix. New
   tests cover plan mode end to end, Shift+Tab cycling, Ctrl+C/Ctrl+D, resume, skills discovery and
   `.env` precedence.

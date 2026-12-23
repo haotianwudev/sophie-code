@@ -23,7 +23,7 @@ $launcher = Join-Path $bin "sophie.cmd"
 Set-Content -Path $launcher -Encoding ascii -Value @(
     "@echo off",
     "rem SOPHIE: runs in its own uv-managed venv (the repo .venv, synced from uv.lock on each launch).",
-    "uv run --project `"$repo`" --all-extras --quiet sophie %*"
+    "uv run --project `"$repo`" --all-extras --quiet python -m sophie_code %*"
 )
 if (-not (($env:PATH -split ";") -contains $bin)) {
     Write-Host "Add $bin to PATH to run sophie from any terminal." -ForegroundColor Yellow

@@ -147,7 +147,7 @@ def _skills(app, arg):
             app.code(body(skill), "markdown")
         return
     if not skills:
-        app.markdown("_no skills yet_ — add a folder with a `SKILL.md` to `~/.sophie/skills/`, "
+        app.markdown("_no skills yet_ — add a folder with a `SKILL.md` to `~/sophie-code-cache/skills/`, "
                      "or to the project's `.agents/skills/` or `.claude/skills/`")
         return
     lines = [f"**Skills** ({len(skills)}) · `/skills <name>` to read one · `/<name> [args]` to run it", ""]
