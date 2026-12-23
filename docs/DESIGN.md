@@ -1,7 +1,7 @@
 # SOPHIE — design
 
 SOPHIE is a light terminal coding agent. It copies the loop and look of Deep Agents Code (`dcode`)
-and Claude Code at a much smaller size: about 1,000 lines of Python on top of LangChain
+and Claude Code at a much smaller size: about 1,600 lines of Python on top of LangChain
 `deepagents`, which provides the agent loop, file tools, shell, todos, subagents, summarisation,
 memory and skills. SOPHIE adds a terminal UI, model providers tuned for local models, web tools,
 approvals, threads, and a plugin seam.

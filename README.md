@@ -2,7 +2,7 @@
 
 SOPHIE is a small, local-first coding agent for the terminal, built on LangChain
 [deepagents](https://github.com/langchain-ai/deepagents). It follows the look and loop of Deep Agents
-Code (`dcode`) and Claude Code, but it is small enough to read in one sitting (about 1,000 lines).
+Code (`dcode`) and Claude Code, but it is small enough to read in one sitting (about 1,600 lines).
 It runs on a local model by default: Qwen4 served by llama.cpp.
 
 ```
