@@ -103,6 +103,13 @@ git diff | sophie -q -n "review this diff"                              # piped 
  ask before edits/shell · qwen4 · sophie-20261223-1622-e68f · 28,336 tok
 ```
 
+**Titles.** Like Claude Code, SOPHIE names each conversation with a short summary, such as "Fix median
+bug for even-length lists in stats.py".
+- It writes the title after your first message and refreshes it every 4 turns as the topic moves.
+- The title shows in the status bar, the terminal window title and `/resume`.
+- `/rename <title>` sets your own, and SOPHIE then leaves it alone. Titles are written in the
+  background with thinking off, so they never slow a turn.
+
 ## 6. Modes
 
 Shift+Tab cycles the modes. The current one shows at the left of the status bar.
@@ -140,7 +147,8 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 |---|---|
 | `/help` | commands and keys |
 | `/clear` | start a new conversation |
-| `/resume`, `/resume <n or id>` | list recent conversations, or resume one (`/threads` also works) |
+| `/resume`, `/resume <n or id>` | list recent conversations by title, or resume one (`/threads` also works) |
+| `/rename [title]` | name this conversation; with no title, SOPHIE summarises it now |
 | `/plan [task]` | plan mode (§6) |
 | `/mode` | cycle modes (same as Shift+Tab) |
 | `/skills`, `/skills <name>` | list skills, or show one |

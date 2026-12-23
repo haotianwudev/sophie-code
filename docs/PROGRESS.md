@@ -3,6 +3,27 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.4.0: conversation titles
+
+**What changed**
+- SOPHIE summarises each conversation into a short title (titles.py), as Claude Code does.
+  - It is written after the first turn and refreshed every 4 turns, in a background worker, by the
+    session model with thinking off.
+  - Titles are stored in a `sophie_titles` table in threads.sqlite.
+- Titles show in `/resume`, the status bar, the terminal window title and the "resumed …" line.
+- `/rename <title>` sets a manual title, which auto-titling never overwrites; `/rename` alone
+  summarises now. One-shot runs (`-n`) get titles too.
+
+**Verified**
+- `uv run pytest -q`: 29 passed. New tests cover when a title is due, manual titles sticking,
+  cleanup, and the TUI titling after turn one, including the window title.
+- Live, Qwen4: after a one-turn bug fix the title "Fix median bug for even-length lists in
+  stats.py" arrived 1.2 s after the turn. It showed in the status bar, the window title and
+  `/resume` (screenshot checked).
+
+**Next**
+- See v0.2.0's list.
+
 ## 2026-12-23 — v0.3.0: documents, data files and vision
 
 **What changed**

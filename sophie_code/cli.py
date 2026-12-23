@@ -25,10 +25,11 @@ from .agent import Agent, approve, build_agent, reject
 from .config import Settings, init_home, resolve_home
 from .messages import text_of
 from .models import build_model, check_model, ensure_server
+from . import titles
 from .threads import checkpointer_for, new_thread_id, recent_threads
 
 
-def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool) -> int:
+def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpointer=None) -> int:
     """Run one task on a fresh thread and print the final answer. Gated tools (edits, shell) are
     rejected unless auto_approve."""
     cfg = {"configurable": {"thread_id": new_thread_id()}, "recursion_limit": 300}
@@ -54,6 +55,11 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool) -> int:
         n = len(interrupt.get("action_requests", []))
         payload = approve(n) if auto_approve else reject(n, "Non-interactive run: edits and shell are not approved.")
     msgs = agent.graph.get_state(cfg).values.get("messages", [])
+    if checkpointer is not None:
+        try:
+            titles.update(checkpointer, agent.title_llm, cfg["configurable"]["thread_id"], msgs)
+        except Exception:  # noqa: BLE001 - a title is never worth failing a run
+            pass
     final = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), None)
     print(text_of(final) if final else "")
     return 0 if final else 1
@@ -113,7 +119,7 @@ def main(argv=None) -> int:
         print(f"warning: {err}", file=sys.stderr)
     if args.non_interactive or not sys.stdin.isatty():
         task = args.non_interactive or sys.stdin.read()
-        return run_once(agent, task, args.auto_approve, args.quiet)
+        return run_once(agent, task, args.auto_approve, args.quiet, checkpointer)
 
     from .tui import run_tui
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from . import titles
 from .messages import text_of
 from .skills import body, run_prompt
 from .threads import recent_threads
@@ -80,10 +81,22 @@ def _resume(app, arg):
     lines = []
     for i, tid in enumerate(ids, 1):
         msgs = app.history(tid)
-        first = next((text_of(m) for m in msgs if m.type == "human"), "")
-        lines.append(f"{i:>2}. `{tid}` — {first[:70].replace(chr(10), ' ')} ({len(msgs)} msgs)")
+        named = titles.get(app.checkpointer, tid)
+        first = next((text_of(m) for m in msgs if m.type == "human"), "").split("<system-reminder>")[0]
+        label = f"**{named[0]}**" if named else first[:70].replace(chr(10), " ")
+        turns = titles.user_turns(msgs)
+        lines.append(f"{i:>2}. {label} · {turns} turn{'s' if turns != 1 else ''} · `{tid}`")
     app.markdown("\n".join(lines) or "_no conversations yet_")
     app.info("  /resume <n> to resume one")
+
+
+@command("/rename", "[title]", "name this conversation; with no title, summarise it now")
+def _rename(app, arg):
+    if arg:
+        app.rename(arg.strip()[:80])
+    else:
+        app.info("summarising the conversation…")
+        app.retitle(force=True)
 
 
 @command("/model", "[name [provider]]", "show or switch the model")

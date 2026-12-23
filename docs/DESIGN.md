@@ -96,6 +96,7 @@ TUI share `agent.py`.
 | `agent.py` | assembles the deep agent; `approve`/`reject`; plan-mode policy (`PLAN_BLOCKED`) | `APPROVAL_TOOLS`, `MEMORY_FILES`, `SKILL_DIRS` |
 | `messages.py` | text and thinking out of any provider's messages | new provider formats |
 | `threads.py` | sqlite checkpointer, thread ids, recent threads | |
+| `titles.py` | conversation titles: a `sophie_titles` table in threads.sqlite; due after turn `FIRST`, then every `EVERY` turns; manual titles stick | `FIRST`, `EVERY`, `PROMPT` |
 | `commands.py` | slash commands as a registry; `run_skill` | `@command("/name", ...)`, `Plugin.commands` |
 | `tui.py` | the Textual app; public methods for commands | |
 | `cli.py` | `sophie` entry point | flags |
@@ -115,7 +116,9 @@ TUI share `agent.py`.
    - plan mode with a blocked tool: auto-reject with `PLAN_BLOCKED_MESSAGE`
    - auto mode: approve
    - otherwise `_ask`, which shows a diff, a file preview, a command, or the plan
-5. Finish. A final AI message with no text and no tool call is flagged; it is a thinking model that
+5. Finish. `retitle()` (a background worker in its own group) writes or refreshes the title when one
+   is due, using `agent.title_llm`, which is the session model with thinking off. One-shot runs title
+   synchronously. A final AI message with no text and no tool call is flagged; it is a thinking model that
    kept its answer in its reasoning.
 
 **Modes** (`MODES` in tui.py; Shift+Tab cycles them, `/plan` toggles plan):
@@ -179,6 +182,7 @@ TUI share `agent.py`.
 - `test_parts.py` covers providers, reasoning, plugins, skills, help, `.env`.
 - `test_documents.py` builds a sample of every format (a PDF is written by hand) and checks each
   reader. It also checks `view_image` with a model that records what it was sent.
+- `test_titles.py`: when a title is due, cleanup, and the TUI titling a conversation after turn one.
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.
 
@@ -199,6 +203,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | Symptom | Cause | Rule |
 |---|---|---|
 | `AttributeError: 'tuple' object has no attribute 'items'` at import | a class attribute named `MODES` on the App: Textual uses `App.MODES` for screen modes | never name App attributes after Textual's (`MODES`, `SCREENS`, `BINDINGS`, `CSS`, `TITLE` …); module constants are safer |
+| The terminal window title changed or went blank | an attribute named `title` on the App: that is Textual's window title | conversation title is `conv_title`; the window title is set on purpose in `_show_title` |
 | `DuplicateIds` after `/clear` or resume | `remove_children()` is deferred; mounting into the log in the same tick races it | clear with `_reset_log(then)`, which remounts in `call_after_refresh` |
 | Flaky `NoMatches '#spinner'` in tests | interval timers fire while the app shuts down | timers check `self.query(...)` before `query_one` |
 | `No generations found in stream` in tests | `GenericFakeChatModel` cannot stream tool calls | `disable_streaming=True` on the fake |

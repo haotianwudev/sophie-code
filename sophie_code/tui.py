@@ -38,7 +38,7 @@ from textual.widgets import Collapsible, Input, Markdown, Static
 from .agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
 from .commands import COMMANDS, run_skill
 from .messages import reasoning_of, text_of
-from . import documents
+from . import documents, titles
 from .prompts import PLAN_REMINDER
 from .tools import IMAGE_TYPES, resolve_path
 from .threads import new_thread_id
@@ -172,6 +172,7 @@ class SophieApp(App):
         self.thinking: Thinking | None = None
         self.thought_this_message = False
         self.resume_on_start = resume
+        self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
 
     @property
     def commands(self) -> dict:
@@ -220,8 +221,9 @@ class SophieApp(App):
         if not self.query("#status"):  # timers can fire while the app shuts down
             return
         mode = MODE_LABEL[self.mode]
+        name = escape(self.conv_title) if self.conv_title else self.thread_id
         self.query_one("#status", Static).update(
-            f"{mode}  ·  {self.agent.settings.model}  ·  {self.thread_id}  ·  {self.tokens:,} tok"
+            f"{mode}  ·  {self.agent.settings.model}  ·  {name}  ·  {self.tokens:,} tok"
         )
 
     def _spin(self) -> None:
@@ -279,6 +281,7 @@ class SophieApp(App):
 
     def new_thread(self) -> None:
         self.thread_id = new_thread_id()
+        self._show_title("")
         self.tokens = 0
         self._todos([])
         self._reset_log(lambda: self._mount(Static(self._banner(), classes="banner")))
@@ -289,6 +292,8 @@ class SophieApp(App):
 
     def resume(self, tid: str) -> None:
         self.thread_id = tid
+        current = titles.get(self.checkpointer, tid)
+        self._show_title(current[0] if current else "")
         self._reset_log(lambda: self._replay(tid))
 
     def _replay(self, tid: str) -> None:
@@ -304,7 +309,7 @@ class SophieApp(App):
                     self.info(f"  ● {tc['name']}({escape(_short_args(tc['args']))})")
         state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
         self._todos(state.values.get("todos", []))
-        self.info(f"resumed {tid}")
+        self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
         self._status()
 
     def rebuild(self, **changes) -> None:
@@ -322,6 +327,30 @@ class SophieApp(App):
         s = self.agent.settings
         self.info(f"model → {s.provider}/{s.model} · thinking {'on' if s.think else 'off'}")
         self._status()
+
+    @work(thread=True, group="titles", exclusive=True)
+    def retitle(self, force: bool = False) -> None:
+        """Summarise the conversation into its title when one is due (titles.py), off the UI thread."""
+        tid = self.thread_id
+        try:
+            title = titles.update(self.checkpointer, self.agent.title_llm, tid, self.history(tid), force=force)
+        except Exception as exc:  # noqa: BLE001 - a title is never worth an error mid-conversation
+            if force:
+                self.call_from_thread(self.info, f"could not write a title: {escape(str(exc))}", "error")
+            return
+        if title and tid == self.thread_id:
+            self.call_from_thread(self._show_title, title)
+
+    def _show_title(self, title: str) -> None:
+        self.conv_title = title
+        self.title = f"SOPHIE · {title}" if title else "SOPHIE"  # the terminal window title
+        self._status()
+
+    def rename(self, title: str) -> None:
+        titles.set_title(self.checkpointer, self.thread_id, title,
+                         titles.user_turns(self.history(self.thread_id)), manual=True)
+        self._show_title(title)
+        self.info(f"renamed → {escape(title)}")
 
     def toggle_mode(self) -> None:
         self.action_cycle_mode()
@@ -595,6 +624,7 @@ class SophieApp(App):
                 return
             self._ask(interrupt)
         else:
+            self.retitle()
             last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
             if last is not None and not text_of(last).strip() and not last.tool_calls:
                 self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")

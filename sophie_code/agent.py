@@ -50,6 +50,16 @@ class Agent:
     plugins: list[Plugin] = field(default_factory=list)
     plugin_errors: list[str] = field(default_factory=list)
     plugin_specs: tuple[str, ...] = ()
+    llm: Any = None
+    injected_llm: bool = False
+    _title_llm: Any = None
+
+    @property
+    def title_llm(self):
+        """The same model with thinking off, for short side calls like conversation titles."""
+        if self._title_llm is None:
+            self._title_llm = self.llm if self.injected_llm else build_model(self.settings.with_(think=False))
+        return self._title_llm
 
     @property
     def subagents(self) -> list[str]:
@@ -100,7 +110,8 @@ def build_agent(
     settings = settings or Settings()
     cwd = (cwd or Path.cwd()).resolve()
     _ensure_home(settings)
-    llm = llm if llm is not None else build_model(settings)
+    injected = llm is not None
+    llm = llm if injected else build_model(settings)
 
     plugins, errors = load_plugins(PluginContext(settings, llm, cwd, as_of), plugin_specs)
     # Point-in-time sessions drop the shell too: a shell could read raw data past the as_of date.
@@ -142,4 +153,6 @@ def build_agent(
         plugins=plugins,
         plugin_errors=errors,
         plugin_specs=plugin_specs,
+        llm=llm,
+        injected_llm=injected,
     )
