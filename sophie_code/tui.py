@@ -1,0 +1,543 @@
+"""SOPHIE terminal UI: a light Textual app in the style of Deep Agents Code and Claude Code.
+
+Layout:  banner · transcript (thinking, answers, tool rows, approvals) · todo panel ·
+         spinner ("✻ Doodling… 12s") · prompt · status bar
+Keys:    Enter send · Esc interrupt · Shift+Tab approval mode (ask/auto) · Ctrl+O last tool output ·
+         Ctrl+R thinking · Ctrl+T subagent steps · Ctrl+D / Ctrl+C quit
+         While an approval is pending: y approve · n reject · a approve and switch to auto
+Input:   /command (see commands.py) · !shell command · @path attaches that file
+
+The graph runs in a worker thread (the sqlite checkpointer is sync-only); every UI change goes back
+through call_from_thread. The app's public methods (info, markdown, submit, new_thread, resume,
+history, rebuild, toggle_mode) are what slash commands use.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+import subprocess
+import time
+
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
+from rich.console import Group
+from rich.markup import escape
+from rich.syntax import Syntax
+from rich.text import Text
+from textual import work
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import VerticalScroll
+from textual.widgets import Collapsible, Input, Markdown, Static
+
+from .agent import Agent, approve, build_agent, reject
+from .commands import COMMANDS
+from .messages import reasoning_of, text_of
+from .threads import new_thread_id
+
+LOGO = r"""
+ ███████  ██████  ██████  ██   ██ ██ ███████
+ ██      ██    ██ ██   ██ ██   ██ ██ ██
+ ███████ ██    ██ ██████  ███████ ██ █████
+      ██ ██    ██ ██      ██   ██ ██ ██
+ ███████  ██████  ██      ██   ██ ██ ███████"""
+
+# The spinner's whimsy, Claude Code style: a verb is picked per turn and changes every few seconds.
+VERBS = (
+    "Doodling", "Pondering", "Noodling", "Tinkering", "Mulling", "Brewing", "Percolating",
+    "Sketching", "Musing", "Untangling", "Wrangling", "Conjuring", "Simmering", "Whittling",
+    "Ruminating", "Scheming", "Puzzling", "Spelunking", "Marinating", "Finagling",
+)
+SPIN = "·✢✳✶✻✽✻✶✳✢"
+SHIMMER = ("#d97757", "#e08a6d", "#e89e84", "#f0b29b", "#e89e84", "#e08a6d")
+
+THINK_COLOR = "#b4a7d6"  # lavender: thinking is never mistaken for the answer
+MENTION = re.compile(r"@([\w./\\:-]+)")
+TODO_MARK = {"completed": "[green]✔[/]", "in_progress": "[yellow]◐[/]", "pending": "[dim]○[/]"}
+
+
+def _short_args(args: dict, limit: int = 90) -> str:
+    if not args:
+        return ""
+    s = str(next(iter(args.values()))) if len(args) == 1 else ", ".join(f"{k}={v!r}" for k, v in args.items())
+    s = s.replace("\n", " ")
+    return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+class ToolCall(Collapsible):
+    """One tool call: a one-line header, the result folded underneath."""
+
+    def __init__(self, name: str, args: dict) -> None:
+        self.header = f"● {name}({_short_args(args)})"
+        self.body = Static("[dim]running…[/]")
+        super().__init__(self.body, title=self.header, collapsed=True)
+
+    def set_result(self, content: str, error: bool = False) -> None:
+        first = content.strip().splitlines()[0] if content.strip() else "(empty)"
+        self.title = f"{self.header}  {'✗' if error else '⎿'} {first[:70]}"
+        self.body.update(Text(content[:20000]))
+
+
+class Thinking(Collapsible):
+    """The model's reasoning, streamed live in its own colour, folded once the model moves on."""
+
+    def __init__(self, expanded: bool) -> None:
+        self.started = time.time()
+        self.buf = ""
+        self.body = Static("", classes="thinking")
+        super().__init__(self.body, title="✻ Thinking…", collapsed=False, classes="thinkbox")
+        self.keep_open = expanded
+
+    def add(self, piece: str) -> None:
+        self.buf += piece
+        self.body.update(Text(self.buf[-6000:] if not self.collapsed else self.buf, style=f"italic {THINK_COLOR}"))
+
+    def done(self) -> None:
+        self.title = f"∴ Thought for {max(1, round(time.time() - self.started))}s"
+        self.body.update(Text(self.buf, style=f"italic {THINK_COLOR}"))
+        self.collapsed = not self.keep_open
+
+
+class SophieApp(App):
+    TITLE = "SOPHIE"
+    CSS = f"""
+    Screen {{ background: $surface; }}
+    #log {{ height: 1fr; padding: 0 1; scrollbar-size-vertical: 1; }}
+    #banner {{ color: $accent; padding: 0 1; }}
+    .user {{ margin: 1 0 0 0; color: $text; background: $boost; padding: 0 1; }}
+    .info {{ color: $text-muted; }}
+    .error {{ color: $error; }}
+    .sub {{ color: $text-muted; padding-left: 4; }}
+    .thinking {{ color: {THINK_COLOR}; text-style: italic; }}
+    .thinkbox > CollapsibleTitle {{ color: {THINK_COLOR}; }}
+    .approval {{ border: round $warning; padding: 0 1; margin: 1 0; }}
+    Collapsible {{ border: none; padding: 0; margin: 0; background: transparent; }}
+    Collapsible > Contents {{ padding: 0 0 0 4; }}
+    #todos {{ display: none; border: round $primary; padding: 0 1; margin: 0 1; max-height: 12; }}
+    #spinner {{ display: none; height: 1; padding: 0 2; }}
+    #prompt {{ margin: 0 1; border: round $accent; }}
+    #status {{ height: 1; padding: 0 1; color: $text-muted; background: $panel; }}
+    """
+    BINDINGS = [
+        Binding("escape", "interrupt", "Interrupt", priority=True),
+        Binding("shift+tab", "cycle_mode", "Approval mode", priority=True),
+        Binding("ctrl+o", "toggle_output", "Tool output", priority=True),
+        Binding("ctrl+r", "toggle_thinking", "Thinking", priority=True),
+        Binding("ctrl+t", "toggle_sub", "Subagent steps", priority=True),
+        Binding("ctrl+d", "quit", "Quit", priority=True),
+        Binding("ctrl+c", "quit", "Quit", priority=True),
+        Binding("y", "decide('approve')", show=False),
+        Binding("n", "decide('reject')", show=False),
+        Binding("a", "decide('auto')", show=False),
+    ]
+
+    def __init__(self, agent: Agent, checkpointer, auto_approve: bool = False) -> None:
+        super().__init__()
+        self.agent = agent
+        self.checkpointer = checkpointer
+        self.thread_id = new_thread_id()
+        self.mode = "auto" if auto_approve else "ask"
+        self.running = False
+        self.cancel = False
+        self.pending: dict | None = None
+        self.approval_widget: Static | None = None
+        self.tokens = 0
+        self.live_chars = 0
+        self.show_sub = True
+        self.show_thinking = False
+        self.started = 0.0
+        self.verb = VERBS[0]
+        self.tool_widgets: dict[str, ToolCall] = {}
+        self.seen_ids: set[str] = set()
+        self.answer: Markdown | None = None
+        self.answer_buf = ""
+        self.answer_flush = 0.0
+        self.thinking: Thinking | None = None
+        self.thought_this_message = False
+
+    @property
+    def commands(self) -> dict:
+        extra = {c.name: c for p in self.agent.plugins for c in p.commands}
+        return {**COMMANDS, **extra}
+
+    # ------------------------------------------------------------------ layout
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(id="log"):
+            yield Static(self._banner(), id="banner")
+        yield Static(id="todos")
+        yield Static(id="spinner")
+        yield Input(placeholder="Ask SOPHIE…  (/help for commands)", id="prompt")
+        yield Static(id="status")
+
+    def on_mount(self) -> None:
+        self.query_one("#prompt", Input).focus()
+        self.set_interval(1, self._status)
+        self.set_interval(0.12, self._spin)
+        self._status()
+        for err in self.agent.plugin_errors:
+            self.info(escape(err), "error")
+
+    def _banner(self) -> str:
+        a, s = self.agent, self.agent.settings
+        lines = [
+            f"[bold]{LOGO}[/]",
+            "",
+            f"  [b]cwd[/]     {escape(str(a.cwd))}",
+            f"  [b]model[/]   {s.provider}/{s.model}  [dim](thinking {'on' if s.think else 'off'})[/]",
+        ]
+        for p in a.plugins:
+            lines.append(f"  [b]plugin[/]  {escape(p.banner or p.name)}")
+        if a.as_of:
+            lines.append(f"  [b yellow]as_of   {a.as_of}  (point-in-time, shell off)[/]")
+        elif not a.shell:
+            lines.append("  [b yellow]shell off[/]")
+        lines.append("\n  [dim]/help for commands · Shift+Tab approval mode · Esc interrupt[/]")
+        return "\n".join(lines)
+
+    def _status(self) -> None:
+        mode = "[green]auto-approve[/]" if self.mode == "auto" else "[yellow]ask before edits/shell[/]"
+        self.query_one("#status", Static).update(
+            f"{mode}  ·  {self.agent.settings.model}  ·  {self.thread_id}  ·  {self.tokens:,} tok"
+        )
+
+    def _spin(self) -> None:
+        w = self.query_one("#spinner", Static)
+        w.display = self.running and self.pending is None
+        if not w.display:
+            return
+        elapsed = time.time() - self.started
+        if int(elapsed) % 6 == 0 and int(elapsed) and random.random() < 0.15:
+            self.verb = random.choice(VERBS)
+        verb = "Thinking" if self.thinking is not None else self.verb
+        tick = int(elapsed / 0.12)
+        line = Text(f"{SPIN[tick % len(SPIN)]} ", style=SHIMMER[0])
+        for i, ch in enumerate(f"{verb}…"):
+            line.append(ch, style=f"bold {SHIMMER[(i - tick) % len(SHIMMER)]}")
+        line.append(f"  ({elapsed:.0f}s · ↓ {self.live_chars // 4:,} tokens · esc to interrupt)", style="dim")
+        w.update(line)
+
+    def _mount(self, widget) -> None:
+        log = self.query_one("#log", VerticalScroll)
+        log.mount(widget)
+        log.scroll_end(animate=False)
+
+    # ------------------------------------------------------------------ public API (for commands)
+
+    def info(self, text: str, cls: str = "info") -> None:
+        self._mount(Static(text, classes=cls))
+
+    def markdown(self, text: str) -> None:
+        self._mount(Markdown(text))
+
+    def submit(self, text: str, shown: str | None = None) -> None:
+        if self.running:
+            self.info("Still working — Esc to interrupt.", "error")
+            return
+        self._mount(Static(Text(f"> {shown or text}"), classes="user"))
+        self._run({"messages": [HumanMessage(content=self._expand_mentions(text))]})
+
+    def new_thread(self) -> None:
+        self.thread_id = new_thread_id()
+        self.tokens = 0
+        self.query_one("#log", VerticalScroll).remove_children()
+        self._mount(Static(self._banner(), id="banner"))
+        self._todos([])
+
+    def history(self, tid: str) -> list:
+        state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
+        return list(state.values.get("messages", []))
+
+    def resume(self, tid: str) -> None:
+        self.thread_id = tid
+        self.query_one("#log", VerticalScroll).remove_children()
+        self._mount(Static(self._banner(), id="banner"))
+        for m in self.history(tid):
+            if isinstance(m, HumanMessage):
+                self._mount(Static(Text(f"> {text_of(m)[:2000]}"), classes="user"))
+            elif isinstance(m, AIMessage):
+                self._replay_thinking(m)
+                if text_of(m).strip():
+                    self._mount(Markdown(text_of(m)))
+                for tc in m.tool_calls or []:
+                    self.info(f"  ● {tc['name']}({escape(_short_args(tc['args']))})")
+        state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
+        self._todos(state.values.get("todos", []))
+        self.info(f"resumed {tid}")
+        self._status()
+
+    def rebuild(self, **changes) -> None:
+        try:
+            self.agent = build_agent(
+                self.agent.settings.with_(**changes),
+                cwd=self.agent.cwd,
+                as_of=self.agent.as_of,
+                checkpointer=self.checkpointer,
+                plugin_specs=self.agent.plugin_specs,
+            )
+        except Exception as exc:  # noqa: BLE001 - show any build failure to the user
+            self.info(f"could not rebuild: {escape(str(exc))}", "error")
+            return
+        s = self.agent.settings
+        self.info(f"model → {s.provider}/{s.model} · thinking {'on' if s.think else 'off'}")
+        self._status()
+
+    def toggle_mode(self) -> None:
+        self.action_cycle_mode()
+
+    # ------------------------------------------------------------------ input
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        text = event.value.strip()
+        event.input.value = ""
+        if not text:
+            return
+        if self.pending is not None:
+            self.info("Answer the approval first: y / n / a", "error")
+        elif text.startswith("/"):
+            name, _, arg = text.partition(" ")
+            cmd = self.commands.get(name)
+            if cmd is None:
+                self.info(f"unknown command {name} — /help", "error")
+            else:
+                cmd.run(self, arg.strip())
+        elif text.startswith("!"):
+            self._shell(text[1:].strip())
+        else:
+            self.submit(text)
+
+    def _expand_mentions(self, text: str) -> str:
+        attached = []
+        for m in MENTION.finditer(text):
+            p = (self.agent.cwd / m.group(1)).resolve()
+            if p.is_file() and p.stat().st_size < 200_000:
+                body = p.read_text(encoding="utf-8", errors="replace")
+                attached.append(f'<file path="{m.group(1)}">\n{body}\n</file>')
+                self.info(f"  attached {m.group(1)}")
+        return text + ("\n\n" + "\n\n".join(attached) if attached else "")
+
+    def _shell(self, cmd: str) -> None:
+        self._mount(Static(Text(f"! {cmd}"), classes="user"))
+        try:
+            r = subprocess.run(cmd, shell=True, cwd=self.agent.cwd, capture_output=True, text=True, timeout=120)
+            out = (r.stdout + r.stderr).strip() or f"(exit {r.returncode})"
+        except subprocess.TimeoutExpired:
+            out = "(timed out after 120s)"
+        self._mount(Static(Text(out[:20000]), classes="info"))
+
+    # ------------------------------------------------------------------ actions
+
+    def action_interrupt(self) -> None:
+        if self.running:
+            self.cancel = True
+            self.info("interrupting…", "error")
+
+    def action_cycle_mode(self) -> None:
+        self.mode = "auto" if self.mode == "ask" else "ask"
+        self._status()
+
+    def action_toggle_output(self) -> None:
+        if self.tool_widgets:
+            w = list(self.tool_widgets.values())[-1]
+            w.collapsed = not w.collapsed
+
+    def action_toggle_thinking(self) -> None:
+        self.show_thinking = not self.show_thinking
+        for w in self.query(Thinking):
+            w.keep_open = self.show_thinking
+            if w is not self.thinking:
+                w.collapsed = not self.show_thinking
+
+    def action_toggle_sub(self) -> None:
+        self.show_sub = not self.show_sub
+        for w in self.query(".sub"):
+            w.display = self.show_sub
+
+    def action_decide(self, kind: str) -> None:
+        # Only reachable while the prompt is unfocused (see _ask); typing y/n/a goes to the Input.
+        if self.pending is None:
+            return
+        n = len(self.pending.get("action_requests", []))
+        if kind == "auto":
+            self.mode, kind = "auto", "approve"
+        if self.approval_widget is not None:
+            self.approval_widget.border_subtitle = "approved" if kind == "approve" else "rejected"
+        self.pending = None
+        self.approval_widget = None
+        self.query_one("#prompt", Input).focus()
+        self._run(approve(n) if kind == "approve" else reject(n))
+
+    # ------------------------------------------------------------------ the run
+
+    def _run(self, payload) -> None:
+        self.running, self.cancel, self.started = True, False, time.time()
+        self.live_chars = 0
+        self.verb = random.choice(VERBS)
+        self._worker(payload)
+
+    @work(thread=True, exclusive=True)
+    def _worker(self, payload) -> None:
+        cfg = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 300}
+        interrupt = None
+        try:
+            for ns, mode, data in self.agent.graph.stream(
+                payload, cfg, stream_mode=["updates", "messages", "custom"], subgraphs=True
+            ):
+                if self.cancel:
+                    break
+                if mode == "messages":
+                    chunk, meta = data
+                    if not ns and isinstance(chunk, AIMessageChunk) and meta.get("langgraph_node") == "model":
+                        thought, piece = reasoning_of(chunk), text_of(chunk)
+                        if thought or piece:
+                            self.call_from_thread(self._stream, thought, piece)
+                elif mode == "custom":
+                    if isinstance(data, dict) and "tool" in data:
+                        self.call_from_thread(self._sub_step, data)
+                elif mode == "updates":
+                    for node, upd in (data or {}).items():
+                        if node == "__interrupt__":
+                            interrupt = upd[0].value if upd else None
+                        elif not ns and isinstance(upd, dict):
+                            self.call_from_thread(self._apply_update, upd)
+        except Exception as exc:  # noqa: BLE001 - surface any model/tool failure in the UI
+            self.call_from_thread(self.info, f"error: {escape(str(exc))}", "error")
+        self.call_from_thread(self._finish, interrupt)
+
+    def _stream(self, thought: str, piece: str) -> None:
+        self.live_chars += len(thought) + len(piece)
+        if thought:
+            if self.thinking is None:
+                self.thinking = Thinking(self.show_thinking)
+                self.thought_this_message = True
+                self._mount(self.thinking)
+            self.thinking.add(thought)
+            self.query_one("#log", VerticalScroll).scroll_end(animate=False)
+        if piece:
+            self._end_thinking()
+            if self.answer is None:
+                self.answer_buf = ""
+                self.answer = Markdown("")
+                self._mount(self.answer)
+            self.answer_buf += piece
+            if time.time() - self.answer_flush > 0.08:
+                self.answer_flush = time.time()
+                self.answer.update(self.answer_buf)
+                self.query_one("#log", VerticalScroll).scroll_end(animate=False)
+
+    def _end_thinking(self) -> None:
+        if self.thinking is not None:
+            self.thinking.done()
+            self.thinking = None
+
+    def _replay_thinking(self, m: AIMessage) -> None:
+        thought = reasoning_of(m)
+        if thought:
+            w = Thinking(self.show_thinking)
+            self._mount(w)
+            w.add(thought)
+            w.done()
+            w.title = "∴ Thought"
+
+    def _apply_update(self, upd: dict) -> None:
+        msgs = upd.get("messages", []) or []
+        msgs = getattr(msgs, "value", msgs)
+        for m in msgs if isinstance(msgs, list) else [msgs]:
+            # Resuming from an approval re-emits the paused AIMessage; draw each message once.
+            if isinstance(m, AIMessage) and m.id and m.id in self.seen_ids:
+                continue
+            if isinstance(m, AIMessage):
+                if m.id:
+                    self.seen_ids.add(m.id)
+                self._end_thinking()
+                if not self.thought_this_message:  # a non-streaming model: show its thinking now
+                    self._replay_thinking(m)
+                self.thought_this_message = False
+                text = text_of(m)
+                if self.answer is not None:
+                    self.answer.update(text or self.answer_buf)
+                elif text.strip():
+                    self._mount(Markdown(text))
+                self.answer = None
+                usage = getattr(m, "usage_metadata", None) or {}
+                self.tokens += usage.get("total_tokens", 0)
+                for tc in m.tool_calls or []:
+                    if tc["name"] == "write_todos":
+                        continue
+                    w = ToolCall(tc["name"], tc["args"])
+                    self.tool_widgets[tc["id"]] = w
+                    self._mount(w)
+            elif isinstance(m, ToolMessage):
+                w = self.tool_widgets.get(m.tool_call_id)
+                if w is not None:
+                    w.set_result(text_of(m), error=getattr(m, "status", "") == "error")
+        if "todos" in upd:
+            self._todos(upd["todos"] or [])
+        self._status()
+
+    def _sub_step(self, data: dict) -> None:
+        w = Static(Text(f"⎿ {data.get('subagent', 'subagent')} · {data['tool']}  {str(data.get('args', ''))[:100]}"), classes="sub")
+        w.display = self.show_sub
+        self._mount(w)
+
+    def _todos(self, todos: list) -> None:
+        panel = self.query_one("#todos", Static)
+        if not todos:
+            panel.display = False
+            return
+        done = sum(t.get("status") == "completed" for t in todos)
+        lines = [f"[b]Todos[/] [dim]{done}/{len(todos)}[/]"]
+        lines += [f"{TODO_MARK.get(t.get('status'), '○')} {escape(t.get('content', ''))}" for t in todos]
+        panel.update("\n".join(lines))
+        panel.display = True
+
+    def _finish(self, interrupt) -> None:
+        self.running = False
+        self._end_thinking()
+        self.answer = None
+        if self.cancel:
+            self.info("interrupted")
+        elif interrupt:
+            n = len(interrupt.get("action_requests", []))
+            if self.mode == "auto":
+                for r in interrupt.get("action_requests", []):
+                    self.info(f"  auto-approved {r['name']}")
+                self._run(approve(n))
+                return
+            self._ask(interrupt)
+        else:
+            last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
+            if last is not None and not text_of(last).strip() and not last.tool_calls:
+                self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")
+        self._status()
+
+    def _ask(self, req: dict) -> None:
+        self.pending = req
+        parts = []
+        for r in req.get("action_requests", []):
+            name, args = r["name"], r.get("args", {})
+            if name == "edit_file":
+                diff = "\n".join(
+                    [f"--- {args.get('file_path')}"]
+                    + [f"-{line}" for line in str(args.get("old_string", "")).splitlines()]
+                    + [f"+{line}" for line in str(args.get("new_string", "")).splitlines()]
+                )
+                parts.append(Syntax(diff, "diff", theme="ansi_dark", word_wrap=True))
+            elif name == "write_file":
+                body = str(args.get("content", ""))
+                parts.append(Text(f"write {args.get('file_path')} ({len(body.splitlines())} lines)", style="bold"))
+                parts.append(Syntax("\n".join(body.splitlines()[:40]), "text", theme="ansi_dark", word_wrap=True))
+            elif name == "execute":
+                parts.append(Text(f"$ {args.get('command')}", style="bold"))
+            else:
+                parts.append(Text(f"{name} {json.dumps(args)[:400]}"))
+        w = Static(Group(*parts), classes="approval")
+        w.border_title = r"Approve?  \[y] yes  \[n] no  \[a] yes + auto-approve from now on"
+        self.approval_widget = w
+        self._mount(w)
+        self.set_focus(None)
+
+
+def run_tui(agent: Agent, checkpointer, auto_approve: bool = False) -> None:
+    SophieApp(agent, checkpointer, auto_approve=auto_approve).run()

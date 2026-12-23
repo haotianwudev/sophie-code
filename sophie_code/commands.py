@@ -1,0 +1,148 @@
+"""Slash commands, as a registry. Each command is a function `(app, arg) -> None` that uses the
+app's small public API (info, markdown, submit, new_thread, resume, rebuild, toggle_mode).
+
+Add one with:
+
+    @command("/name", "<args>", "what it does")
+    def _name(app, arg): ...
+
+Plugins add theirs through Plugin.commands (a list of SlashCommand).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from .messages import text_of
+from .threads import recent_threads
+
+
+@dataclass(frozen=True)
+class SlashCommand:
+    name: str
+    usage: str
+    help: str
+    run: Callable  # (app, arg: str) -> None
+
+
+COMMANDS: dict[str, SlashCommand] = {}
+
+
+def command(name: str, usage: str = "", help: str = "", aliases: tuple[str, ...] = ()):
+    def deco(fn):
+        cmd = SlashCommand(name, usage, help, fn)
+        for n in (name, *aliases):
+            COMMANDS[n] = cmd
+        return fn
+
+    return deco
+
+
+def help_markdown(commands: dict[str, SlashCommand]) -> str:
+    seen, lines = set(), ["**Commands**"]
+    for cmd in commands.values():
+        if cmd.name in seen:
+            continue
+        seen.add(cmd.name)
+        lines.append(f"- `{cmd.name}{(' ' + cmd.usage) if cmd.usage else ''}` {cmd.help}")
+    lines += [
+        "- `!<cmd>` run a shell command yourself · `@path` attach a file",
+        "",
+        "**Keys** Enter send · Esc interrupt · Shift+Tab approval mode · Ctrl+O last tool output · "
+        "Ctrl+R thinking · Ctrl+T subagent steps · Ctrl+D quit",
+    ]
+    return "\n".join(lines)
+
+
+INIT_PROMPT = """Explore this project and write (or improve) an `AGENTS.md` at its root for future coding agents: what the project is, how it is laid out, how to install, build, test and run it (exact commands), and conventions you can see in the code. Keep it short and factual; verify commands exist before listing them."""
+
+
+@command("/help", "", "this list")
+def _help(app, arg):
+    app.markdown(help_markdown(app.commands))
+
+
+@command("/clear", "", "start a new thread")
+def _clear(app, arg):
+    app.new_thread()
+
+
+@command("/threads", "[n|id]", "list recent threads, or resume one")
+def _threads(app, arg):
+    ids = recent_threads(app.checkpointer)
+    if arg:
+        tid = ids[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(ids) else arg
+        app.resume(tid)
+        return
+    lines = []
+    for i, tid in enumerate(ids, 1):
+        msgs = app.history(tid)
+        first = next((text_of(m) for m in msgs if m.type == "human"), "")
+        lines.append(f"{i:>2}. `{tid}` — {first[:70].replace(chr(10), ' ')} ({len(msgs)} msgs)")
+    app.markdown("\n".join(lines) or "_no threads yet_")
+    app.info("  /threads <n> to resume")
+
+
+@command("/model", "[name [provider]]", "show or switch the model")
+def _model(app, arg):
+    s = app.agent.settings
+    if not arg:
+        app.info(f"model: {s.provider}/{s.model}")
+        return
+    name, _, provider = arg.partition(" ")
+    app.rebuild(model=name, provider=provider.strip() or None)
+
+
+@command("/think", "[on|off]", "show or switch the model's thinking")
+def _think(app, arg):
+    if arg not in ("on", "off"):
+        app.info(f"thinking: {'on' if app.agent.settings.think else 'off'}  (/think on|off)")
+        return
+    app.rebuild(think=arg == "on")
+
+
+@command("/mode", "", "toggle approvals: ask / auto")
+def _mode(app, arg):
+    app.toggle_mode()
+
+
+@command("/init", "", "write an AGENTS.md for this project")
+def _init(app, arg):
+    app.submit(INIT_PROMPT, shown="/init")
+
+
+@command("/remember", "[text]", "add to long-term memory")
+def _remember(app, arg):
+    mem = app.agent.settings.memory_file
+    if arg:
+        with open(mem, "a", encoding="utf-8") as f:
+            f.write(f"- {arg}\n")
+        app.info(f"remembered → {mem}")
+    else:
+        app.submit("Save what you learned in this conversation that will matter in future sessions to your memory file.", shown="/remember")
+
+
+@command("/agents", "", "list subagents")
+def _agents(app, arg):
+    names = ["general-purpose (built in)", *app.agent.subagents]
+    app.markdown("\n".join(f"- `{n}`" for n in names))
+
+
+@command("/plugins", "", "list loaded plugins and load errors")
+def _plugins(app, arg):
+    a = app.agent
+    lines = [f"- **{p.name}**: {len(p.subagents)} subagents, {len(p.tools)} tools" for p in a.plugins]
+    lines += [f"- ✗ {e}" for e in a.plugin_errors]
+    app.markdown("\n".join(lines) or "_no plugins_")
+
+
+@command("/tokens", "", "token usage")
+def _tokens(app, arg):
+    extra = app.agent.usage()
+    app.info(f"this thread: {app.tokens:,} tokens" + (f" · plugins: {extra}" if extra else ""))
+
+
+@command("/quit", "", "exit", aliases=("/exit",))
+def _quit(app, arg):
+    app.exit()

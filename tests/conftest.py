@@ -1,0 +1,34 @@
+"""A scripted chat model, so the real deepagents graph runs offline in tests."""
+
+from __future__ import annotations
+
+import pytest
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+
+from sophie_code.config import Settings
+
+
+class ScriptedModel(GenericFakeChatModel):
+    """Replies with the given AIMessages in order; accepts tools like a real model."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+def scripted(*replies: AIMessage) -> ScriptedModel:
+    return ScriptedModel(messages=iter(replies))
+
+
+@pytest.fixture
+def settings(tmp_path, monkeypatch):
+    monkeypatch.delenv("SOPHIE_PLUGINS", raising=False)
+    return Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=())
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "hello.py").write_text("print('hi')\n", encoding="utf-8")
+    return ws
