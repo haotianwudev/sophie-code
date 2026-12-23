@@ -3,6 +3,50 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.5.0: errors never crash SOPHIE; robustness review
+
+**What changed**
+- **Error reports:** every error writes `errors/<time>-<Type>.txt` (metadata plus full traceback)
+  and opens it, rate-limited; `SOPHIE_OPEN_ERRORS=0` only saves.
+- **Recovery layers** (DESIGN §4):
+  - LangChain's own ModelRetry, ToolError and ToolRetry middleware, wired to reports, in the order
+    the deepagents docs prescribe. They replace a custom wrapper whose name clashed with theirs.
+  - A turn-level recovery: report, restart the server if it is down, then a recovery turn, at most
+    2 in a row.
+  - `@guarded` UI entry points and `exit_on_error=False` workers.
+  - Reports for startup failures.
+- **Review fixes:**
+  - `/clear`, `/resume` and `/model` are refused mid-turn.
+  - `!cmd` runs off the UI thread.
+  - Esc rejects a pending approval.
+  - The recovery budget resets on each user message.
+  - The TUI opens even when the model server is down.
+  - The startup handler falls back to a printed traceback if the report fails.
+  - One home-folder function, no longer duplicated in agent.py.
+  - Parquet and CSV are read in windows (metadata row counts, row-group skipping), never whole.
+- **Root cause of a hang:**
+  - The TUI's `_context` helper shadowed Textual's `MessagePump._context`, which froze startup.
+  - A new test fails on any App attribute that clashes with Textual's.
+  - Swallowing errors in `_handle_exception` also hangs, so that hook only reports and exits.
+
+**Verified**
+- `uv run pytest -q`: 39 passed. New tests cover:
+  - a raising tool, a failed turn that recovers, a raising command, a startup failure
+  - a transient retry, connection-error detection
+  - Parquet windows across row groups
+  - the Textual-name guard (it caught `_context` when reintroduced)
+  - mid-turn switching refused
+- Parquet on real data (spx_eod_202112, 419k rows) and on a synthetic 5M-row file: offset 4.2M in
+  0.34 s at +76 MB; the last row and out-of-range offsets are right.
+- Live, Qwen4: llama-server was killed mid-session.
+  - The turn failed with `OpenAIConnectionError` and a report was written: server unreachable,
+    full cause chain.
+  - SOPHIE restarted the server with `SOPHIE_SERVER_CMD`, then ran a recovery turn.
+  - The model fixed the bug and verified it; the app stayed open (screenshot checked).
+
+**Next**
+- See v0.2.0's list.
+
 ## 2026-12-23 — v0.4.0: conversation titles
 
 **What changed**

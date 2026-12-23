@@ -101,3 +101,33 @@ def test_resume_on_start_replays_the_conversation(settings, workspace):
 
     tid, contents = asyncio.run(go())
     assert tid == "t-old" and contents == ["first question", "first answer"]
+
+
+def test_app_does_not_shadow_textual_names():
+    """Three bugs so far came from naming an attribute like one of Textual's (MODES, title, _context).
+    Every name SophieApp defines that App already has must be a deliberate override listed here."""
+    from textual.app import App
+
+    class Empty(App):  # what Textual's metaclass adds to any subclass on its own
+        pass
+
+    deliberate = {"__init__", "TITLE", "CSS", "BINDINGS", "compose", "on_mount", "_handle_exception"}
+    generated = set(vars(Empty))
+    clashes = {n for n in vars(SophieApp) if hasattr(App, n)} - generated - deliberate
+    assert not clashes, f"rename these, Textual already uses them: {sorted(clashes)}"
+
+
+def test_busy_turn_blocks_switching_conversation(settings, workspace):
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="x")))
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def go():
+        async with app.run_test() as pilot:
+            before = app.thread_id
+            app.running = True
+            app.new_thread()
+            await pilot.pause(0.05)
+            app.running = False
+            return before == app.thread_id
+
+    assert asyncio.run(go())

@@ -20,7 +20,8 @@ from deepagents import create_deep_agent
 from deepagents.backends import CompositeBackend, FilesystemBackend, LocalShellBackend
 from langgraph.types import Command
 
-from .config import Settings
+from .config import Settings, ensure_home_dirs
+from .errors import Reporter, fault_tolerance
 from .models import build_model
 from .plugins import Plugin, PluginContext, load_plugins
 from .prompts import build_prompt
@@ -52,6 +53,7 @@ class Agent:
     plugin_specs: tuple[str, ...] = ()
     llm: Any = None
     injected_llm: bool = False
+    reporter: Any = None
     _title_llm: Any = None
 
     @property
@@ -90,14 +92,6 @@ def skill_sources(settings: Settings, cwd: Path) -> list[tuple[str, Path, str]]:
     ]
 
 
-def _ensure_home(settings: Settings) -> None:
-    settings.home.mkdir(parents=True, exist_ok=True)
-    (settings.home / "skills").mkdir(exist_ok=True)
-    settings.plans_dir.mkdir(exist_ok=True)
-    if not settings.memory_file.exists():
-        settings.memory_file.write_text("# SOPHIE memory\n\n", encoding="utf-8")
-
-
 def build_agent(
     settings: Settings | None = None,
     *,
@@ -109,7 +103,7 @@ def build_agent(
 ) -> Agent:
     settings = settings or Settings()
     cwd = (cwd or Path.cwd()).resolve()
-    _ensure_home(settings)
+    ensure_home_dirs(settings.home)
     injected = llm is not None
     llm = llm if injected else build_model(settings)
 
@@ -131,8 +125,10 @@ def build_agent(
         extra.append(f"## Point-in-time mode\nas_of={as_of}. Use only data up to that date; the shell is off.")
     prompt = build_prompt(cwd=cwd, home_route=HOME_ROUTE, shell=shell, extra_sections=extra)
 
+    reporter = Reporter(settings, cwd)
     graph = create_deep_agent(
         model=llm,
+        middleware=fault_tolerance(reporter),
         tools=[*DEFAULT_TOOLS, *make_workspace_tools(cwd, llm), *(t for p in plugins for t in p.tools)],
         system_prompt=prompt,
         subagents=[s for p in plugins for s in p.subagents],
@@ -155,4 +151,5 @@ def build_agent(
         plugin_specs=plugin_specs,
         llm=llm,
         injected_llm=injected,
+        reporter=reporter,
     )

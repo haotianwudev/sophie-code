@@ -115,3 +115,12 @@ def test_view_image_sends_the_picture_to_the_model(tmp_path):
     assert blocks[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert "not an image" in view_image.invoke({"path": "/x.txt"}) or "no file" in view_image.invoke({"path": "/x.txt"})
     assert "no file" in read_document.invoke({"path": "/missing.pdf"})
+
+
+def test_parquet_window_across_row_groups_without_loading_everything(tmp_path):
+    pd = pytest.importorskip("pandas")
+    pd.DataFrame({"i": range(10_000)}).to_parquet(tmp_path / "rg.parquet", row_group_size=1_000)
+    text = documents.read(tmp_path / "rg.parquet", rows=3, offset=4_998)
+    assert "10,000 rows" in text and "rows 4998-5000" in text
+    assert [ln.split()[1] for ln in text.splitlines()[-3:]] == ["4998", "4999", "5000"]
+    assert "no rows in range" in documents.read(tmp_path / "rg.parquet", offset=20_000)

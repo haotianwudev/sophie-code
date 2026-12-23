@@ -135,7 +135,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | Key | Action |
 |---|---|
 | Enter | send |
-| Esc, **Ctrl+C** | interrupt the current turn; when idle, Ctrl+C clears the prompt. Ctrl+C never exits. |
+| Esc, **Ctrl+C** | interrupt the current turn; Esc on a pending approval says no; when idle, Ctrl+C clears the prompt. Ctrl+C never exits. |
 | **Ctrl+D** | quit |
 | Shift+Tab | cycle modes: ask → auto → plan |
 | y / n / a | answer a pending approval |
@@ -202,7 +202,23 @@ changes a file.
 - Hosted vision models (Claude, GPT-4o class) work as they are.
 - `curl http://127.0.0.1:8080/props` shows `"vision": true` when it is on.
 
-## 10. Skills, memory, web
+## 10. When something goes wrong
+
+SOPHIE never crashes on an error.
+1. It writes a debug report to `~/sophie-code-cache/errors/<time>-<Error>.txt` and opens it in your
+   editor. The report holds the error, where it happened, the model and server status, versions,
+   the conversation, your last message, the recent tool calls and the full traceback.
+2. Then it continues:
+   - A failing **tool** is reported to the model, which tries another way in the same turn.
+   - A **network blip** or timeout is retried quietly, twice.
+   - A failed **turn** is reported, and SOPHIE asks the model to find a way to continue, up to twice
+     in a row. If the local model server died, SOPHIE first restarts it with `SOPHIE_SERVER_CMD`.
+   - An error in a **command** or the screen is reported, and SOPHIE stays open.
+
+Set `SOPHIE_OPEN_ERRORS=0` in `.env` to keep saving reports without opening them. Attach a report
+when you file a bug.
+
+## 11. Skills, memory, web
 
 - **Skills.** A skill is a folder holding a `SKILL.md` that starts with frontmatter:
 
@@ -224,7 +240,7 @@ changes a file.
     use those instead, or force one with `SOPHIE_SEARCH`.
   - `web_fetch` reads a page as plain text.
 
-## 11. Plugins
+## 12. Plugins
 
 A plugin adds subagents, tools, prompt text and slash commands from another package:
 
@@ -251,7 +267,7 @@ Run `sophie` in an environment where both packages are installed, or pass
 `--plugin my_pkg.sophie_plugin:load`. Use `ctx.llm` to share the session's model. A plugin that
 fails to load shows under `/plugins`; it never stops SOPHIE.
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -262,4 +278,6 @@ fails to load shows under `/plugins`; it never stops SOPHIE.
 | A setting in `.env` is ignored | A real environment variable with the same name overrides it; Windows paths need single quotes |
 | "the model could not take the image" | The model has no vision: start llama-server with `--mmproj`, or switch to a vision model |
 | "reading this needs `pandas`" (or pypdf, …) | Install the docs extra: rerun the installer, or `uv sync --all-extras` |
+| "finish or interrupt the current turn before …" | `/clear`, `/resume` and `/model` wait until the turn is done; press Esc first |
+| An error report opened | Read its first lines (error, phase, server). SOPHIE has already tried to continue; attach the file to a bug report |
 | `sophie` not found | `~/.local/bin` is not on PATH; rerun the installer |

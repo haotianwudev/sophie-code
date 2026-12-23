@@ -94,6 +94,7 @@ TUI share `agent.py`.
 | `skills.py` | discover `SKILL.md` folders (personal > `.agents/skills` > `.claude/skills`) | a new source in `agent.skill_sources` |
 | `plugins.py` | `Plugin`, `PluginContext`, discovery and loading | entry point `sophie_code.plugins` |
 | `agent.py` | assembles the deep agent; `approve`/`reject`; plan-mode policy (`PLAN_BLOCKED`) | `APPROVAL_TOOLS`, `MEMORY_FILES`, `SKILL_DIRS` |
+| `errors.py` | debug reports (`Reporter`), `open_report`, `transient`, `fault_tolerance` (LangChain's ModelRetry/ToolError/ToolRetry middleware wired to reports), `recovery_prompt`, `MAX_RECOVERY` | `TRANSIENT` names; the middleware list |
 | `messages.py` | text and thinking out of any provider's messages | new provider formats |
 | `threads.py` | sqlite checkpointer, thread ids, recent threads | |
 | `titles.py` | conversation titles: a `sophie_titles` table in threads.sqlite; due after turn `FIRST`, then every `EVERY` turns; manual titles stick | `FIRST`, `EVERY`, `PROMPT` |
@@ -120,6 +121,24 @@ TUI share `agent.py`.
    is due, using `agent.title_llm`, which is the session model with thinking off. One-shot runs title
    synchronously. A final AI message with no text and no tool call is flagged; it is a thinking model that
    kept its answer in its reasoning.
+
+**Errors never end SOPHIE.** Each one writes `SOPHIE_HOME/errors/<time>-<Type>.txt` (error, phase,
+model, server status, versions, conversation, last message, recent tools, full traceback), opens it
+(at most once per 30 s; `SOPHIE_OPEN_ERRORS=0` only saves), and SOPHIE carries on. Layers, innermost
+first:
+
+| Layer | Catches | Then |
+|---|---|---|
+| `ToolRetryMiddleware` | transient errors in `web_search`/`web_fetch` | retries twice, then raises to the next layer |
+| `ToolErrorMiddleware` | any tool exception | report, and an error `ToolMessage` the model acts on; the turn goes on |
+| `ModelRetryMiddleware` | transient model errors (timeouts, connection, 429/5xx) | retries twice with backoff; then raises to the turn (`on_failure="error"`) |
+| turn (`tui._worker`, `cli.run_once`) | anything the graph raises | report. If the server is down, `ensure_server` restarts it. Then a recovery turn (`recovery_prompt`), at most `MAX_RECOVERY`=2 in a row, reset by a clean finish or a new user message. |
+| `@guarded` UI entry points | errors in input, keys, commands, worker→UI callbacks | report; the app carries on |
+| `SophieApp._handle_exception` | anything else in Textual | report, then exit cleanly (Textual has already stopped that widget's message loop) |
+| `cli.main` | startup | report, exit code 1; falls back to a printed traceback if even the report fails |
+
+All workers use `exit_on_error=False`. `/clear`, `/resume` and `/model` are refused while a turn
+runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI thread.
 
 **Modes** (`MODES` in tui.py; Shift+Tab cycles them, `/plan` toggles plan):
 
@@ -183,6 +202,13 @@ TUI share `agent.py`.
 - `test_documents.py` builds a sample of every format (a PDF is written by hand) and checks each
   reader. It also checks `view_image` with a model that records what it was sent.
 - `test_titles.py`: when a title is due, cleanup, and the TUI titling a conversation after turn one.
+- `test_errors.py`:
+  - a raising tool becomes an error result
+  - a failed turn gets a report and recovers
+  - a raising command keeps the app alive
+  - a startup failure writes a report
+  - a transient error is retried in place
+  - connection errors are recognised through the cause chain
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.
 
@@ -202,6 +228,9 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 
 | Symptom | Cause | Rule |
 |---|---|---|
+| The app never becomes ready, no error shown | a method named `_context` on the App replaced Textual's `MessagePump._context()`, so no message was ever processed | `test_app_does_not_shadow_textual_names` fails on any new name that clashes with `App`; rename it, or add it to the allowlist if the override is deliberate |
+| The app hangs after an error was "handled" | overriding `_handle_exception` to swallow errors: Textual has already stopped the failing widget's message loop | catch at SOPHIE's own entry points (`@guarded`); `_handle_exception` only reports, then exits |
+| `UnicodeEncodeError: 'gbk'` in a script run with `python -I` | isolated mode ignores `PYTHONIOENCODING` | call `sys.stdout.reconfigure(encoding="utf-8")` in the script |
 | `AttributeError: 'tuple' object has no attribute 'items'` at import | a class attribute named `MODES` on the App: Textual uses `App.MODES` for screen modes | never name App attributes after Textual's (`MODES`, `SCREENS`, `BINDINGS`, `CSS`, `TITLE` …); module constants are safer |
 | The terminal window title changed or went blank | an attribute named `title` on the App: that is Textual's window title | conversation title is `conv_title`; the window title is set on purpose in `_show_title` |
 | `DuplicateIds` after `/clear` or resume | `remove_children()` is deferred; mounting into the log in the same tick races it | clear with `_reset_log(then)`, which remounts in `call_after_refresh` |
@@ -239,6 +268,12 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 - **Plan mode as a tool plus a UI policy**, as in Claude Code, not a separate agent:
   `exit_plan_mode` reuses the approval flow, and the reminder rides on the user message so the
   system prompt stays cacheable.
+- **LangChain's fault-tolerance middleware, not a custom wrapper.** The deepagents docs prescribe the
+  order (ToolError outside ToolRetry with `on_failure="error"`). SOPHIE supplies only the report
+  callback and a `transient` classifier, and model retries escalate to the turn-level recovery.
+- **Big tables are read in windows.** Parquet takes its row count and schema from metadata and
+  skips whole row groups before the offset. CSV counts lines and reads only the requested rows. A
+  5M-row file reads a window in 0.3 s at about +76 MB.
 - **Sampling in the client, per model family**, so existing server scripts work unchanged.
 - **One home folder** (`~/sophie-code-cache`) for everything the user owns: settings, data, plans.
 - **uv for Python packages**: a lock file, a standalone `.venv`, `uv run` at launch.

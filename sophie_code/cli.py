@@ -26,6 +26,7 @@ from .config import Settings, init_home, resolve_home
 from .messages import text_of
 from .models import build_model, check_model, ensure_server
 from . import titles
+from .errors import MAX_RECOVERY, Reporter, is_connection_error, open_report, recovery_prompt
 from .threads import checkpointer_for, new_thread_id, recent_threads
 
 
@@ -35,25 +36,47 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
     cfg = {"configurable": {"thread_id": new_thread_id()}, "recursion_limit": 300}
     payload = {"messages": [HumanMessage(content=task)]}
     log = (lambda *a: None) if quiet else (lambda s: print(s, file=sys.stderr, flush=True))
+    tries = 0
     while True:
         interrupt = None
-        for ns, mode, data in agent.graph.stream(payload, cfg, stream_mode=["updates", "custom"], subgraphs=True):
-            if mode == "custom" and isinstance(data, dict) and "tool" in data:
-                log(f"  ⎿ {data.get('subagent', 'subagent')} · {data['tool']}")
-            if mode != "updates":
-                continue
-            for node, upd in (data or {}).items():
-                if node == "__interrupt__":
-                    interrupt = upd[0].value
-                elif not ns and isinstance(upd, dict):
-                    msgs = upd.get("messages", []) or []
-                    for m in getattr(msgs, "value", msgs):
-                        for tc in getattr(m, "tool_calls", None) or []:
-                            log(f"● {tc['name']}")
+        try:
+            interrupt = _stream_once(agent, payload, cfg, log)
+        except Exception as exc:  # noqa: BLE001 - report, then let the model find a way on
+            path = agent.reporter.report(exc, "one-shot run", task=task[:1500])
+            log(f"error: {type(exc).__name__}: {exc}\n  report → {path}")
+            open_report(path)
+            if tries >= MAX_RECOVERY or (is_connection_error(exc) and not ensure_server(agent.settings, say=log)):
+                return 1
+            tries += 1
+            log(f"↻ asking the model to find a way to continue ({tries}/{MAX_RECOVERY})")
+            payload = {"messages": [HumanMessage(content=recovery_prompt(exc, path))]}
+            continue
         if not interrupt:
             break
         n = len(interrupt.get("action_requests", []))
         payload = approve(n) if auto_approve else reject(n, "Non-interactive run: edits and shell are not approved.")
+    return _final(agent, cfg, checkpointer)
+
+
+def _stream_once(agent: Agent, payload, cfg, log):
+    interrupt = None
+    for ns, mode, data in agent.graph.stream(payload, cfg, stream_mode=["updates", "custom"], subgraphs=True):
+        if mode == "custom" and isinstance(data, dict) and "tool" in data:
+            log(f"  ⎿ {data.get('subagent', 'subagent')} · {data['tool']}")
+        if mode != "updates":
+            continue
+        for node, upd in (data or {}).items():
+            if node == "__interrupt__":
+                interrupt = upd[0].value
+            elif not ns and isinstance(upd, dict):
+                msgs = upd.get("messages", []) or []
+                for m in getattr(msgs, "value", msgs):
+                    for tc in getattr(m, "tool_calls", None) or []:
+                        log(f"● {tc['name']}")
+    return interrupt
+
+
+def _final(agent: Agent, cfg, checkpointer) -> int:
     msgs = agent.graph.get_state(cfg).values.get("messages", [])
     if checkpointer is not None:
         try:
@@ -89,6 +112,23 @@ def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args(argv)
+    try:
+        return _main(args)
+    except KeyboardInterrupt:
+        return 130
+    except Exception as exc:  # noqa: BLE001 - even startup failures get a report, not a bare traceback
+        try:
+            path = Reporter(Settings(), Path(args.cwd or Path.cwd())).report(exc, "startup", argv=" ".join(sys.argv[1:]))
+            print(f"SOPHIE could not start: {type(exc).__name__}: {exc}\n  report → {path}", file=sys.stderr)
+            open_report(path)
+        except Exception:  # noqa: BLE001 - not even a report could be written: show the traceback
+            import traceback
+
+            traceback.print_exc()
+        return 1
+
+
+def _main(args) -> int:
     if args.as_of:
         date.fromisoformat(args.as_of)  # fail early on a bad date
     init_home(resolve_home())  # before Settings(): its defaults read the .env just loaded
@@ -100,8 +140,9 @@ def main(argv=None) -> int:
         entry_point_plugins=False if args.no_plugins else None,
     )
     say = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
-    if not ensure_server(settings, say=say):
-        return 2
+    one_shot = bool(args.non_interactive) or not sys.stdin.isatty()
+    if not ensure_server(settings, say=say) and (args.check or one_shot):
+        return 2  # the UI still opens without a model: /model can switch to one that is up
     if args.check:
         ok, msg = check_model(build_model(settings))
         print(f"{settings.provider}/{settings.model}: {msg}")
@@ -117,7 +158,7 @@ def main(argv=None) -> int:
     )
     for err in agent.plugin_errors:
         print(f"warning: {err}", file=sys.stderr)
-    if args.non_interactive or not sys.stdin.isatty():
+    if one_shot:
         task = args.non_interactive or sys.stdin.read()
         return run_once(agent, task, args.auto_approve, args.quiet, checkpointer)
 

@@ -142,19 +142,54 @@ def _describe_frame(df, o: Options, title: str) -> str:
                 f"columns: {dtypes}\n\n{shown}:\n{rows.to_string()}")
 
 
+def _describe_window(window, total_rows: int, o: Options, title: str) -> str:
+    """Like _describe_frame for a table read only partly: `window` holds rows offset..offset+rows."""
+    pd = _need("pandas", "pandas")
+    with pd.option_context("display.max_columns", 50, "display.width", 200, "display.max_colwidth", 60):
+        dtypes = ", ".join(f"{c}: {t}" for c, t in window.dtypes.astype(str).items())
+        shown = (f"rows {o.offset}-{o.offset + len(window) - 1}" if len(window) else "no rows in range")
+        window = window.set_axis(range(o.offset, o.offset + len(window)))
+        return (f"{title}: {total_rows:,} rows x {window.shape[1]} columns\n"
+                f"columns: {dtypes}\n\n{shown}:\n{window.to_string()}")
+
+
 @reader(".csv", ".tsv")
 def _csv(path: Path, o: Options) -> str:
+    """Reads only the rows it shows; the row count comes from counting lines, so a multi-GB file
+    is never held in memory."""
     pd = _need("pandas", "pandas")
-    df = pd.read_csv(path, sep="\t" if path.suffix.lower() == ".tsv" else ",")
-    return _cut(_describe_frame(df, o, "CSV"), o.max_chars, "pass fewer rows")
+    with path.open("rb") as f:
+        total = max(0, sum(chunk.count(b"\n") for chunk in iter(lambda: f.read(1 << 20), b"")) - 1)
+    window = pd.read_csv(path, sep="\t" if path.suffix.lower() == ".tsv" else ",",
+                         skiprows=range(1, o.offset + 1), nrows=o.rows)
+    return _cut(_describe_window(window, total, o, "CSV"), o.max_chars, "pass fewer rows")
 
 
 @reader(".parquet", ".pq")
 def _parquet(path: Path, o: Options) -> str:
-    pd = _need("pandas", "pandas")
-    _need("pyarrow", "pyarrow")
-    df = pd.read_parquet(path)
-    return _cut(_describe_frame(df, o, "Parquet"), o.max_chars, "pass fewer rows")
+    """Row count and schema from the file's metadata; only the batches covering the requested rows
+    are read, so a multi-GB option-chain archive is never loaded whole."""
+    _need("pandas", "pandas")
+    pq = _need("pyarrow.parquet", "pyarrow")
+    pa = _need("pyarrow", "pyarrow")
+    pf = pq.ParquetFile(path)
+    total = pf.metadata.num_rows
+    # Skip whole row groups before the offset using their row counts in the metadata.
+    first, seen = 0, 0
+    while first < pf.num_row_groups and seen + pf.metadata.row_group(first).num_rows <= o.offset:
+        seen += pf.metadata.row_group(first).num_rows
+        first += 1
+    batches = []
+    for batch in pf.iter_batches(batch_size=max(1024, o.rows), row_groups=range(first, pf.num_row_groups)):
+        end = seen + batch.num_rows
+        if end > o.offset:
+            batches.append(batch.slice(max(0, o.offset - seen)))
+            if sum(b.num_rows for b in batches) >= o.rows:
+                break
+        seen = end
+    table = pa.Table.from_batches(batches, schema=pf.schema_arrow) if batches else pf.schema_arrow.empty_table()
+    window = table.slice(0, o.rows).to_pandas()
+    return _cut(_describe_window(window, total, o, "Parquet"), o.max_chars, "pass fewer rows")
 
 
 @reader(".xlsx", ".xlsm", ".xls")

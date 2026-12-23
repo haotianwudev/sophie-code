@@ -11,16 +11,21 @@ Keys:    Enter send · Esc / Ctrl+C interrupt · Shift+Tab mode · Ctrl+O last t
 Input:   /command (see commands.py) · !shell command · @path attaches that file
 
 The graph runs in a worker thread (the sqlite checkpointer is sync-only); every UI change goes back
-through call_from_thread. The app's public methods (info, markdown, submit, new_thread, resume,
-history, rebuild, toggle_mode) are what slash commands use.
+through call_from_thread. The app's public methods (info, markdown, code, submit, new_thread,
+resume, history, rebuild, rename, retitle, set_mode, toggle_mode, report_error) are what slash
+commands use. Every entry point is @guarded: errors are reported (errors.py) and the app carries on.
+Never name an attribute like one of Textual's App/MessagePump names (MODES, title, _context, …);
+test_app_does_not_shadow_textual_names enforces it.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import random
 import re
 import subprocess
+import sys
 import time
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
@@ -39,6 +44,8 @@ from .agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_age
 from .commands import COMMANDS, run_skill
 from .messages import reasoning_of, text_of
 from . import documents, titles
+from .errors import MAX_RECOVERY, is_connection_error, open_report, recovery_prompt
+from .models import ensure_server
 from .prompts import PLAN_REMINDER
 from .tools import IMAGE_TYPES, resolve_path
 from .threads import new_thread_id
@@ -70,6 +77,26 @@ MODE_LABEL = {
 THINK_COLOR = "#b4a7d6"  # lavender: thinking is never mistaken for the answer
 MENTION = re.compile(r"@([\w./\\:-]+)")
 TODO_MARK = {"completed": "[green]✔[/]", "in_progress": "[yellow]◐[/]", "pending": "[dim]○[/]"}
+
+
+def guarded(phase: str):
+    """Errors in a UI handler are reported (errors.py) and the app carries on. Every entry point
+    SOPHIE owns is guarded: input, key actions, and the callbacks workers send to the UI thread.
+    (Textual's own last-resort hook stops the failing widget's message loop, so it cannot be the
+    safety net; see SophieApp._handle_exception.)"""
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(self, *args, **kwargs):
+            try:
+                return fn(self, *args, **kwargs)
+            except Exception as exc:  # noqa: BLE001 - report, never crash
+                self.report_error(exc, phase)
+                if phase == "ui" and getattr(self, "running", False) is False:
+                    self._status()
+        return wrapper
+
+    return deco
 
 
 def _short_args(args: dict, limit: int = 90) -> str:
@@ -172,6 +199,8 @@ class SophieApp(App):
         self.thinking: Thinking | None = None
         self.thought_this_message = False
         self.resume_on_start = resume
+        self.recover_tries = 0
+        self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
 
     @property
@@ -269,6 +298,7 @@ class SophieApp(App):
             self.info("Still working — Esc to interrupt.", "error")
             return
         self._mount(Static(Text(f"> {shown or text}"), classes="user"))
+        self.recover_tries = 0
         content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
         self._run({"messages": [HumanMessage(content=content)]})
 
@@ -279,7 +309,17 @@ class SophieApp(App):
         self.query_one("#log", VerticalScroll).remove_children()
         self.call_after_refresh(then)
 
+    def _busy(self, what: str) -> bool:
+        """True (and says so) while a turn runs or waits for approval: switching the conversation or
+        model then would point the running stream at the wrong thread."""
+        if self.running or self.pending is not None:
+            self.info(f"finish or interrupt the current turn (Esc) before {what}", "error")
+            return True
+        return False
+
     def new_thread(self) -> None:
+        if self._busy("starting a new conversation"):
+            return
         self.thread_id = new_thread_id()
         self._show_title("")
         self.tokens = 0
@@ -291,11 +331,14 @@ class SophieApp(App):
         return list(state.values.get("messages", []))
 
     def resume(self, tid: str) -> None:
+        if self._busy("resuming another conversation"):
+            return
         self.thread_id = tid
         current = titles.get(self.checkpointer, tid)
         self._show_title(current[0] if current else "")
         self._reset_log(lambda: self._replay(tid))
 
+    @guarded("ui")
     def _replay(self, tid: str) -> None:
         self._mount(Static(self._banner(), classes="banner"))
         for m in self.history(tid):
@@ -313,6 +356,8 @@ class SophieApp(App):
         self._status()
 
     def rebuild(self, **changes) -> None:
+        if self._busy("switching the model"):
+            return
         try:
             self.agent = build_agent(
                 self.agent.settings.with_(**changes),
@@ -328,7 +373,7 @@ class SophieApp(App):
         self.info(f"model → {s.provider}/{s.model} · thinking {'on' if s.think else 'off'}")
         self._status()
 
-    @work(thread=True, group="titles", exclusive=True)
+    @work(thread=True, group="titles", exclusive=True, exit_on_error=False)
     def retitle(self, force: bool = False) -> None:
         """Summarise the conversation into its title when one is due (titles.py), off the UI thread."""
         tid = self.thread_id
@@ -341,6 +386,7 @@ class SophieApp(App):
         if title and tid == self.thread_id:
             self.call_from_thread(self._show_title, title)
 
+    @guarded("ui")
     def _show_title(self, title: str) -> None:
         self.conv_title = title
         self.title = f"SOPHIE · {title}" if title else "SOPHIE"  # the terminal window title
@@ -358,6 +404,7 @@ class SophieApp(App):
 
     # ------------------------------------------------------------------ input
 
+    @guarded("input")
     def on_input_submitted(self, event: Input.Submitted) -> None:
         text = event.value.strip()
         event.input.value = ""
@@ -372,7 +419,10 @@ class SophieApp(App):
                 if not run_skill(self, name[1:], arg.strip()):
                     self.info(f"unknown command {name} — /help, or /skills", "error")
             else:
-                cmd.run(self, arg.strip())
+                try:
+                    cmd.run(self, arg.strip())
+                except Exception as exc:  # noqa: BLE001 - a broken command never ends the session
+                    self.report_error(exc, f"command {name}")
         elif text.startswith("!"):
             self._shell(text[1:].strip())
         else:
@@ -398,16 +448,28 @@ class SophieApp(App):
 
     def _shell(self, cmd: str) -> None:
         self._mount(Static(Text(f"! {cmd}"), classes="user"))
+        self._shell_worker(cmd)
+
+    @work(thread=True, group="shell", exit_on_error=False)
+    def _shell_worker(self, cmd: str) -> None:
+        """`!cmd` runs off the UI thread, so a slow command never freezes the screen."""
         try:
-            r = subprocess.run(cmd, shell=True, cwd=self.agent.cwd, capture_output=True, text=True, timeout=120)
+            r = subprocess.run(cmd, shell=True, cwd=self.agent.cwd, capture_output=True, text=True,
+                               timeout=120, encoding="utf-8", errors="replace")
             out = (r.stdout + r.stderr).strip() or f"(exit {r.returncode})"
         except subprocess.TimeoutExpired:
             out = "(timed out after 120s)"
-        self._mount(Static(Text(out[:20000]), classes="info"))
+        except OSError as exc:
+            out = f"(could not run: {exc})"
+        self.call_from_thread(self._mount, Static(Text(out[:20000]), classes="info"))
 
     # ------------------------------------------------------------------ actions
 
+    @guarded("key")
     def action_interrupt(self) -> None:
+        if self.pending is not None:  # as in Claude Code, Esc on an approval says no
+            self.action_decide("reject")
+            return
         if self.running:
             self.cancel = True
             self.info("interrupting…", "error")
@@ -422,6 +484,7 @@ class SophieApp(App):
         path.write_text(f"<!-- thread {self.thread_id} · cwd {self.agent.cwd} -->\n\n{plan}\n", encoding="utf-8")
         self.info(f"  plan saved → {path}")
 
+    @guarded("key")
     def action_ctrl_c(self) -> None:
         """Interrupt a running turn; when idle, clear the prompt. Quitting is Ctrl+D or /quit."""
         if self.running:
@@ -433,14 +496,17 @@ class SophieApp(App):
         else:
             self.notify("Ctrl+D or /quit to exit", timeout=2)
 
+    @guarded("key")
     def action_cycle_mode(self) -> None:
         self.set_mode(MODES[(MODES.index(self.mode) + 1) % len(MODES)])
 
+    @guarded("key")
     def action_toggle_output(self) -> None:
         if self.tool_widgets:
             w = list(self.tool_widgets.values())[-1]
             w.collapsed = not w.collapsed
 
+    @guarded("key")
     def action_toggle_thinking(self) -> None:
         self.show_thinking = not self.show_thinking
         for w in self.query(Thinking):
@@ -448,11 +514,13 @@ class SophieApp(App):
             if w is not self.thinking:
                 w.collapsed = not self.show_thinking
 
+    @guarded("key")
     def action_toggle_sub(self) -> None:
         self.show_sub = not self.show_sub
         for w in self.query(".sub"):
             w.display = self.show_sub
 
+    @guarded("key")
     def action_decide(self, kind: str) -> None:
         # Only reachable while the prompt is unfocused (see _ask); typing y/n/a goes to the Input.
         if self.pending is None:
@@ -488,7 +556,7 @@ class SophieApp(App):
         self.verb = random.choice(VERBS)
         self._worker(payload)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, exit_on_error=False)
     def _worker(self, payload) -> None:
         cfg = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 300}
         interrupt = None
@@ -513,10 +581,12 @@ class SophieApp(App):
                             interrupt = upd[0].value if upd else None
                         elif not ns and isinstance(upd, dict):
                             self.call_from_thread(self._apply_update, upd)
-        except Exception as exc:  # noqa: BLE001 - surface any model/tool failure in the UI
-            self.call_from_thread(self.info, f"error: {escape(str(exc))}", "error")
-        self.call_from_thread(self._finish, interrupt)
+        except Exception as exc:  # noqa: BLE001 - never crash: report it, then let the model recover
+            self.call_from_thread(self._run_failed, exc)
+        finally:
+            self.call_from_thread(self._finish, interrupt)
 
+    @guarded("ui")
     def _stream(self, thought: str, piece: str) -> None:
         self.live_chars += len(thought) + len(piece)
         if thought:
@@ -552,6 +622,7 @@ class SophieApp(App):
             w.done()
             w.title = "∴ Thought"
 
+    @guarded("ui")
     def _apply_update(self, upd: dict) -> None:
         msgs = upd.get("messages", []) or []
         msgs = getattr(msgs, "value", msgs)
@@ -588,6 +659,7 @@ class SophieApp(App):
             self._todos(upd["todos"] or [])
         self._status()
 
+    @guarded("ui")
     def _sub_step(self, data: dict) -> None:
         w = Static(Text(f"⎿ {data.get('subagent', 'subagent')} · {data['tool']}  {str(data.get('args', ''))[:100]}"), classes="sub")
         w.display = self.show_sub
@@ -604,10 +676,77 @@ class SophieApp(App):
         panel.update("\n".join(lines))
         panel.display = True
 
+    # ------------------------------------------------------------------ errors
+
+    def _error_context(self) -> dict:
+        """Conversation metadata for an error report."""
+        ctx = {"thread": self.thread_id, "title": self.conv_title or "-", "mode": self.mode}
+        try:
+            msgs = self.history(self.thread_id)
+            last_user = next((text_of(m) for m in reversed(msgs) if isinstance(m, HumanMessage)), "")
+            calls = [f"{tc['name']}({_short_args(tc['args'], 120)})" for m in msgs[-12:]
+                     if isinstance(m, AIMessage) for tc in (m.tool_calls or [])]
+            ctx["last_user"] = last_user[:1500]
+            ctx["recent_tools"] = "\n".join(calls[-8:]) or "-"
+        except Exception as exc:  # noqa: BLE001 - the report must not fail for want of context
+            ctx["context_error"] = repr(exc)
+        return ctx
+
+    def report_error(self, exc: BaseException, phase: str):
+        """Write and open a debug report, tell the user where it is; never raises."""
+        try:
+            path = self.agent.reporter.report(exc, phase, **self._error_context())
+        except Exception:  # noqa: BLE001
+            path = None
+        try:
+            self.info(f"error ({phase}): {escape(type(exc).__name__)}: {escape(str(exc)[:300])}"
+                      + (f"\n  report → {escape(str(path))}" if path else ""), "error")
+        except Exception:  # noqa: BLE001 - the screen itself may be what failed
+            self.notify(f"error ({phase}): {exc}" + (f" — report: {path}" if path else ""), severity="error")
+        if path:
+            open_report(path)
+        return path
+
+    def _run_failed(self, exc: BaseException) -> None:
+        self.failed = (exc, self.report_error(exc, "run"))
+
+    @work(thread=True, group="recover", exclusive=True, exit_on_error=False)
+    def _recover(self, exc: BaseException, path) -> None:
+        if is_connection_error(exc):
+            self.call_from_thread(self.info, "  the model server is unreachable — trying to (re)start it…")
+            if not ensure_server(self.agent.settings, say=lambda m: self.call_from_thread(self.info, f"  {escape(m)}")):
+                self.call_from_thread(self.info, "  could not reach the model; fix the server and ask again", "error")
+                return
+        self.call_from_thread(self.info, f"  ↻ asking the model to find a way to continue ({self.recover_tries}/{MAX_RECOVERY})")
+        self.call_from_thread(self._run, {"messages": [HumanMessage(content=recovery_prompt(exc, path))]})
+
+    def _handle_exception(self, error: Exception) -> None:
+        """Textual's last-resort hook, for an exception outside SOPHIE's guarded entry points. Textual
+        has already stopped the failing widget's message loop, so carrying on would hang: write the
+        report, then let Textual exit. (Everything SOPHIE owns is @guarded and never gets here.)"""
+        try:
+            path = self.agent.reporter.report(error, "fatal ui", **self._error_context())
+            open_report(path)
+            print(f"SOPHIE stopped on an unexpected UI error; report → {path}", file=sys.stderr)
+        except Exception:  # noqa: BLE001
+            pass
+        super()._handle_exception(error)
+
+    @guarded("ui")
     def _finish(self, interrupt) -> None:
         self.running = False
         self._end_thinking()
         self.answer = None
+        if self.failed is not None:
+            exc, path = self.failed
+            self.failed = None
+            if not self.cancel and self.recover_tries < MAX_RECOVERY:
+                self.recover_tries += 1
+                self._recover(exc, path)
+            else:
+                self.info("  stopped retrying; tell SOPHIE how to proceed", "error")
+            self._status()
+            return
         if self.cancel:
             self.info("interrupted")
         elif interrupt:
@@ -624,6 +763,7 @@ class SophieApp(App):
                 return
             self._ask(interrupt)
         else:
+            self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
             self.retitle()
             last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
             if last is not None and not text_of(last).strip() and not last.tool_calls:

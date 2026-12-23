@@ -52,6 +52,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_EXECUTE_TIMEOUT", "300", "seconds before a shell command is killed"),
         ("SOPHIE_PLUGINS", "", "extra plugins, comma separated module:attr"),
         ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
+        ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
     ]),
     ("API keys (only the providers you use)", [
         ("DEEPSEEK_API_KEY", "", ""),
@@ -86,13 +87,21 @@ def _move_legacy(home: Path) -> None:
         LEGACY_HOME.rmdir()
 
 
+def ensure_home_dirs(home: Path) -> None:
+    """The folders and memory file every session needs; safe to call repeatedly."""
+    for sub in ("", "skills", "plans", "errors"):
+        (home / sub).mkdir(parents=True, exist_ok=True)
+    memory = home / "AGENTS.md"
+    if not memory.exists():
+        memory.write_text("# SOPHIE memory\n\n", encoding="utf-8")
+
+
 def init_home(home: Path) -> Path:
     """Create SOPHIE_HOME and its .env on first run (moving a legacy ~/.sophie in), then load the
     .env into the process environment without overriding what is already set. Returns the .env path."""
     if home == DEFAULT_HOME and LEGACY_HOME.is_dir() and not (home / "threads.sqlite").exists():
         _move_legacy(home)
-    for sub in ("", "skills", "plans"):
-        (home / sub).mkdir(parents=True, exist_ok=True)
+    ensure_home_dirs(home)
     env_file = home / ".env"
     if not env_file.exists():
         lines = ["# SOPHIE settings. Real environment variables and CLI flags override these.", ""]
