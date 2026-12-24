@@ -1,11 +1,12 @@
 """The built-in project plugin: active only when Settings.project names a project.
 
 Adds a prompt section (what the project is, which skills to read first, where the work stands,
-how to save progress) and three tools:
+how to save progress, the NotebookLM bundle's state) and four tools:
 
     project_progress    append an entry to PROGRESS.md (summary, done, next, notes; thread id added)
     project_update      change the description or the default skills
     project_skill_save  write a skill into the project's skills/ folder (asks first)
+    project_bundle      compile bundle.md for NotebookLM; its reply says what to do next (summarize there)
 """
 
 from __future__ import annotations
@@ -52,6 +53,13 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
             lines.append("Earlier: " + "; ".join(f"{e.when[:10]} {e.summary}" for e in reversed(earlier)))
     else:
         lines.append("\nNo progress saved yet: this is the project's first session.")
+    from sophie_code.projects.bundle import bundle_status
+
+    b = bundle_status(settings.home, slug)
+    if b:
+        lines.append(f"\nResearch bundle (for Google NotebookLM): `/~sophie/projects/{slug}/bundle.md`, compiled {b['compiled']}"
+                     + (" — out of date (newer progress or runs): refresh it with `project_bundle` before uploading."
+                        if b["stale"] else "."))
     lines += ["", "### Working in a project",
               "- At the start of a conversation, use the latest progress (above) and the default skills to "
               "pick up where the work stopped: say what is next and do that one step (or the step the user "
@@ -63,7 +71,10 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
               "Never invent results; point to run ids, files and commits instead of copying numbers.",
               "- Know-how worth reusing in this project goes into a skill with `project_skill_save`; add it to "
               "the defaults with `project_update(add_skills=[...])` if every session needs it.",
-              "- Backtests and sweeps run now are tagged with this project automatically."]
+              "- Backtests and sweeps run now are tagged with this project automatically.",
+              "- NotebookLM: when the user wants this research in NotebookLM, summarized or critiqued there, "
+              "`project_bundle` compiles it (skills, progress, tagged runs) into bundle.md; add that as a source "
+              "(nlm_list, nlm_use, nlm_add_source), then nlm_ask NotebookLM for a summary and report it back."]
     return "\n".join(lines)
 
 
@@ -126,7 +137,24 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
             out += " (already a default skill)"
         return out
 
-    return [project_progress, project_update, project_skill_save]
+    @tool
+    def project_bundle() -> str:
+        """Compile this project into one bundle.md for Google NotebookLM: description, skills, the
+        progress log and the tagged backtest runs (comparison, specs, red flags, sample trades). Use it
+        when the user wants the research in NotebookLM or summarized there; the reply says the next steps
+        (add it as a source, then ask NotebookLM for a summary)."""
+        from sophie_code.projects.bundle import build_bundle
+
+        try:
+            path, stats = build_bundle(settings.home, slug)
+        except (ProjectError, OSError, ImportError) as exc:
+            return f"Error: {exc}"
+        from sophie_code.projects.bundle import notebooklm_next
+
+        return (f"Compiled {path} ({stats['runs']} runs, {stats['skills']} skills, {stats['progress_entries']} "
+                f"progress entries, {stats['bytes']:,} bytes). {notebooklm_next(str(path))}")
+
+    return [project_progress, project_update, project_skill_save, project_bundle]
 
 
 def load(ctx: PluginContext) -> Plugin | None:

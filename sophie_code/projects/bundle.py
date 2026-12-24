@@ -24,6 +24,21 @@ MAX_COMPARED = 8    # runs in the side-by-side table
 BUNDLE = "bundle.md"
 
 
+def notebooklm_next(path: str, nlm_loaded: bool = True) -> str:
+    """What to do with a fresh bundle: it exists for NotebookLM, and the point is NotebookLM's summary.
+    Shared by /project bundle's note to the model, the project_bundle tool and the project prompt."""
+    if not nlm_loaded:
+        return ("This bundle is made for Google NotebookLM, but the NotebookLM tools are not loaded (the "
+                "`notebooklm` CLI is missing): suggest the user uploads it at notebooklm.google.com and asks there "
+                "for a summary of the findings, the risks (overfitting, few trades) and open questions.")
+    return ("This bundle is made for Google NotebookLM. Next: ask the user whether to put it in NotebookLM and "
+            "have NotebookLM summarize it. If yes: nlm_list to find the project's notebook (ask which one, or "
+            "nlm_create one named after the project), nlm_use with its full id, nlm_add_source "
+            f"`{path}`, then nlm_ask for a summary: the main findings, what the backtests do and do not "
+            "support, risks (overfitting, few trades, closed-trade equity) and open questions. Report "
+            "NotebookLM's summary to the user and save it with project_progress.")
+
+
 def bundle_status(home: Path, slug: str) -> dict | None:
     """The bundle's file, size, when it was compiled, and whether the project changed since (a newer
     progress entry, project update or tagged run): what the viewer shows. None when there is none."""

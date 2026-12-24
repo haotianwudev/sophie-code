@@ -1,0 +1,28 @@
+---
+path: extensions/plugins
+title: "Plugins and extension points"
+field: extensions
+type: component
+date: 2026-12-24
+summary: "How plugins add tools, prompt sections, commands and subagents, which plugins are built in, and the other registries."
+labels: ["SOPHIE"]
+topics: ["plugins", "BUILTIN", "entry points", "registries"]
+related: [architecture/overview, extensions/wikis, extensions/notebooklm]
+---
+
+## Overview
+A plugin is `load(ctx: PluginContext) -> Plugin | None` (`extensions/plugins.py`). A `Plugin` brings tools,
+`ask_before` names (approval), a prompt section, slash commands, subagents, a status segment and a banner.
+
+## Built in (`BUILTIN`)
+MCP servers, the user's wiki, SOPHIE's own wiki (`selfwiki`), the viewer, NotebookLM (when its CLI is
+installed), quant, and projects (when one is open). Others come from the `sophie_code.plugins` entry point,
+`--plugin` or `SOPHIE_PLUGINS`; a broken one is reported, never fatal.
+
+## Other registries
+Providers (`@register`), search backends (`@search_backend`), commands (`@command`), document readers
+(`@reader`), backtest engines (`quant/engines`).
+
+## Related
+- [[extensions/wikis|The two wikis]]
+- [[extensions/notebooklm|NotebookLM tools]]

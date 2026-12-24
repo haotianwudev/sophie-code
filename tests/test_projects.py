@@ -589,4 +589,71 @@ def test_research_bundle_runs_staleness_panel_and_command(tmp_path, monkeypatch)
     COMMANDS["/project"].run(FakeApp(None), "bundle")
     assert "open a project first" in msgs[-1]
     COMMANDS["/project"].run(FakeApp("alpha"), "bundle")
-    assert "Research bundle built" in msgs[-1] and "nlm_add_source" in msgs[-1]
+    assert "Research bundle built" in msgs[-1] and "summarize it" in msgs[-1]
+
+
+def test_command_notes_reach_the_model_with_the_next_message(settings, workspace):
+    from langchain_core.messages import HumanMessage
+
+    llm = scripted(AIMessage(content="Got it: the bundle is ready."), AIMessage(content="title"))
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
+    app = SophieApp(agent, agent.graph.checkpointer)
+    shown = []
+
+    async def go():
+        async with app.run_test(size=(110, 40)) as pilot:
+            app.tell_model("/project bundle compiled the research bundle `x/bundle.md`. Next: offer NotebookLM.")
+            app.query_one("#prompt").value = "what next?"
+            await pilot.press("enter")
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if not app.running:
+                    break
+            assert app.model_notes == []                       # delivered once
+            app.resume(app.thread_id)                          # the replay keeps the note off screen
+            await pilot.pause(0.3)
+            shown.extend(str(w.render()) for w in app.query(".user"))
+
+    asyncio.run(go())
+    human = [m for m in app.history(app.thread_id) if isinstance(m, HumanMessage)][0]
+    assert human.content.startswith("<system-reminder>Since your last turn the user ran these SOPHIE commands")
+    assert "x/bundle.md" in human.content and human.content.rstrip().endswith("what next?")
+    assert any("what next?" in s for s in shown) and not any("system-reminder" in s for s in shown)
+
+
+def test_bundle_note_prompt_and_tool(tmp_path, settings, workspace):
+    from sophie_code.ui.commands import COMMANDS
+
+    home = settings.home
+    store = ProjectStore(home)
+    store.create("alpha", folder=workspace)
+    store.add_progress("alpha", "set up")
+    notes, msgs = [], []
+
+    class FakeApp:
+        def __init__(self):
+            self.agent = type("A", (), {"settings": type("S", (), {"home": home, "project": "alpha"})(),
+                                        "cwd": workspace, "plugins": [type("P", (), {"name": "notebooklm"})()]})()
+            self.checkpointer = None
+
+        def info(self, t, *a):
+            msgs.append(t)
+
+        markdown = info
+
+        def background(self, fn, then):
+            then(fn())
+
+        def tell_model(self, note):
+            notes.append(note)
+
+    COMMANDS["/project"].run(FakeApp(), "bundle")
+    assert len(notes) == 1 and "bundle.md" in notes[0] and "nlm_add_source" in notes[0] and "nlm_list" in notes[0]
+    assert "made for Google NotebookLM" in notes[0] and "nlm_ask for a summary" in notes[0]
+    # the project prompt knows the bundle; the model can compile one itself
+    prompt = project_plugin.build_prompt(store, "alpha", settings, workspace)
+    assert "Research bundle (for Google NotebookLM): `/~sophie/projects/alpha/bundle.md`" in prompt
+    assert "project_bundle" in prompt and "nlm_ask NotebookLM for a summary" in prompt
+    tools = {t.name: t for t in project_plugin.make_tools(store, "alpha", settings, workspace)}
+    out = tools["project_bundle"].invoke({})
+    assert out.startswith("Compiled ") and "nlm_add_source" in out and "summarize" in out

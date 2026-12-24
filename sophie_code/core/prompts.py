@@ -67,3 +67,15 @@ def build_prompt(*, cwd: Path, home_route: str, shell: bool, extra_sections: lis
         STYLE.format(home=home_route),
     ]
     return "\n\n".join(s.strip() for s in sections if s and s.strip())
+
+
+def command_notes(notes: list[str]) -> str:
+    """What the user did with SOPHIE's slash commands since the model's last turn, put in front of their
+    next message: commands run outside the conversation, so without this the model never knows."""
+    if not notes:
+        return ""
+    items = "\n".join(f"- {n}" for n in notes)
+    return ("<system-reminder>Since your last turn the user ran these SOPHIE commands themselves (this is "
+            f"what happened; you did not run them):\n{items}\nTake them into account: if one suggests a "
+            "next step, offer it or do it if the user's message asks. Do not repeat this list back."
+            "</system-reminder>\n\n")

@@ -502,6 +502,14 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   `viewer_sql`, e.g. "show me puts by month in the viewer". **Runs** and **Projects** tabs too.
   Standalone: `uv run python -m sophie_code.extensions.viewer --cwd <folder> [--port N] [--db file]`.
 
+### Asking SOPHIE about herself
+
+SOPHIE has her own wiki (`docs/sophie-wiki/` in the repo, separate from yours): how each part works,
+from commands and models to the viewer's research panel and the NotebookLM workflow. Ask her anything
+about SOPHIE ("what are the parts of the research panel?", "how does the helper model save tokens?",
+"what happens after /project bundle?") and she answers from those pages, citing them; DESIGN.md and
+MANUAL.md hold the full detail.
+
 ## 15. Using SOPHIE from your phone (Telegram)
 
 No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge using outbound polling:

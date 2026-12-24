@@ -1,0 +1,20 @@
+# Wiki Log
+
+## [2026-12-24] init | SOPHIE wiki: SOPHIE: overview and architecture
+## [2026-12-24] init | SOPHIE wiki: A turn, start to finish (and when it fails)
+## [2026-12-24] init | SOPHIE wiki: Settings and the home folder
+## [2026-12-24] init | SOPHIE wiki: Commands, numbered picks and notes to the model
+## [2026-12-24] init | SOPHIE wiki: Model providers and context windows
+## [2026-12-24] init | SOPHIE wiki: The helper model: side calls on a free model
+## [2026-12-24] init | SOPHIE wiki: Choosing a model (/model)
+## [2026-12-24] init | SOPHIE wiki: Projects, progress and auto-save
+## [2026-12-24] init | SOPHIE wiki: The research bundle and NotebookLM
+## [2026-12-24] init | SOPHIE wiki: The viewer: tabs, settings and safety
+## [2026-12-24] init | SOPHIE wiki: The research panel (Projects tab), part by part
+## [2026-12-24] init | SOPHIE wiki: The Runs and Data tabs
+## [2026-12-24] init | SOPHIE wiki: Quant research: datasets, engines, runs
+## [2026-12-24] init | SOPHIE wiki: Plugins and extension points
+## [2026-12-24] init | SOPHIE wiki: The two wikis: the user's and SOPHIE's own
+## [2026-12-24] init | SOPHIE wiki: NotebookLM tools
+## [2026-12-24] init | SOPHIE wiki: Telegram: SOPHIE from the phone
+## [2026-12-24] update | viewer/research-panel: which API feeds each part

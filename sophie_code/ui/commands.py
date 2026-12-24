@@ -160,6 +160,12 @@ def _reload(app, arg):
     app.reload()
 
 
+def tell(app, note: str) -> None:
+    """Leave the model a note about what a command did (ui/app.py tell_model); test fakes may lack it."""
+    if hasattr(app, "tell_model"):
+        app.tell_model(note)
+
+
 def _tokens_short(n: int | None) -> str:
     if not n:
         return "?"
@@ -377,6 +383,8 @@ def _viewer(app, arg):
         app.info(f"could not start viewer: {exc}")
         return
     label = "reusing" if reused else "started"
+    tell(app, f"/viewer: the user opened SOPHIE's local viewer at {url} (Wiki, Data, Runs, Projects tabs); "
+              "viewer_sql shows a query there.")
     app.markdown(
         f"**SOPHIE Viewer {label}:** [{url}]({url})\n"
         f"- Wiki: [{server.url}/]({server.url}/) · SQLite: [{server.url}/sqlite]({server.url}/sqlite)"
@@ -443,15 +451,20 @@ def _project(app, arg):
         if not active:
             app.info("open a project first: /project <name>")
             return
-        from sophie_code.projects.bundle import build_bundle
+        from sophie_code.projects.bundle import build_bundle, notebooklm_next
 
         def done(result) -> None:
             path, stats = result
+            has_nlm = any(p.name == "notebooklm" for p in getattr(a, "plugins", []))
+            tell(app, f"/project bundle compiled the research bundle `{path}` ({stats['runs']} runs, "
+                      f"{stats['skills']} skills, {stats['progress_entries']} progress entries, {stats['bytes']:,} "
+                      f"bytes). {notebooklm_next(str(path), has_nlm)}")
             app.markdown(
                 f"**Research bundle built:** `{path}` "
                 f"({stats['runs']} runs, {stats['skills']} skills, {stats['progress_entries']} progress entries, "
                 f"{stats['bytes']:,} bytes)\n"
-                "- Upload it to NotebookLM: ask SOPHIE to add it as a source (`nlm_add_source`)."
+                "- Made for NotebookLM: say \"put it in NotebookLM and summarize it\" and SOPHIE adds it as a "
+                "source and brings back NotebookLM's summary."
             )
 
         app.info("compiling the research bundle…")
@@ -481,6 +494,7 @@ def _project(app, arg):
             def delete() -> None:
                 where = store.delete(target.slug)
                 app.project_listing = None  # the numbers moved
+                tell(app, f"/project delete: the user deleted project {target.name} (moved to {where}).")
                 app.info(f"deleted project {target.name}; its folder moved to {where} (move it back to undo, "
                          "delete it to free the space)")
 
@@ -490,6 +504,7 @@ def _project(app, arg):
                 delete()
             return
         store.update(target.slug, archived=key == "archive")
+        tell(app, f"/project {key}: the user {key}d project {target.name}.")
         app.info(f"{key}d project {target.name}" + (" (hidden from /project list; /project list all shows it, "
                                                     "opening it unarchives it)" if key == "archive" else ""))
     else:

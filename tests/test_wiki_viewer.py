@@ -182,3 +182,34 @@ def test_dns_rebinding_hosts_are_refused_and_page_is_local_first(tmp_path):
     assert "fonts.googleapis.com" not in html
     assert html.count('integrity="sha384-') == 2
     assert "(https?:|mailto:)" in html  # only web and mail links become clickable
+
+
+def test_sophies_own_wiki_is_separate_read_only_and_answers_design_questions(settings, workspace):
+    from sophie_code.extensions import selfwiki
+    from sophie_code.extensions.plugins import PluginContext
+
+    plugin = selfwiki.load(PluginContext(settings, None, workspace, None))
+    assert plugin is not None and plugin.name == "selfwiki" and plugin.ask_before == []
+    names = {t.name for t in plugin.tools}
+    assert {"sophie_wiki_search", "sophie_wiki_search_sections", "sophie_wiki_read", "sophie_wiki_outline"} <= names
+    assert not any("write" in n or "rebuild" in n or "append" in n for n in names)        # read-only
+    assert not any(n.startswith("wiki_") for n in names)                                    # never the user's tools
+    assert all(t.description.startswith("SOPHIE's own wiki") for t in plugin.tools)
+    assert "sophie_wiki_search_sections" in plugin.prompt and "DESIGN.md" in plugin.prompt
+    tools = {t.name: t for t in plugin.tools}
+    hits = tools["sophie_wiki_search_sections"].invoke({"query": "research panel KPI strip"})
+    assert "viewer/research-panel" in hits
+    page = tools["sophie_wiki_read"].invoke({"path": "projects/research-bundle-notebooklm", "heading": "What happens next"})
+    assert "nlm_add_source" in page and "nlm_ask" in page
+    # the repo's SOPHIE wiki stays consistent: no broken links, orphans or index drift
+    from sophie_code.extensions.wiki import WikiStore
+
+    lint = WikiStore(selfwiki.ROOT).lint()
+    assert lint["broken_links"] == [] and lint["orphans"] == [] and lint["index_stale"] == [] and lint["pages"] >= 15
+
+
+def test_the_users_wiki_tools_keep_their_names():
+    from sophie_code.extensions.wiki import make_wiki_tools
+
+    tools, ask = make_wiki_tools(type("S", (), {})())
+    assert "wiki_search" in {t.name for t in tools} and ask == ["wiki_write_page", "wiki_rebuild_index", "wiki_append_log"]

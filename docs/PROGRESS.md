@@ -3,6 +3,30 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.21.0: SOPHIE knows what she did, and about herself
+
+**What changed**
+- **Notes from commands** (`app.tell_model`, `core/prompts.py:command_notes`): a command that changes
+  something leaves a note that goes in front of the user's next message as a system reminder, stays in the
+  conversation and is hidden on screen. Left by `/project bundle` (the file and the NotebookLM next step),
+  `/project delete|archive`, `/model` and `/think` switches, `/reload`, `/viewer`.
+- **The bundle is for NotebookLM, and the point is its summary**: `bundle.py:notebooklm_next` (shared by the
+  note, the new `project_bundle` tool and the project prompt) says to add it as a source and `nlm_ask`
+  NotebookLM for a summary, report it and save it as progress. The project prompt states the bundle's state.
+- **SOPHIE's own wiki** (`docs/sophie-wiki/`, 17 pages over 7 fields; `extensions/selfwiki.py`): read-only
+  `sophie_wiki_*` tools and a prompt section, separate from the user's wiki; `make_wiki_tools` takes
+  `prefix`, `about`, `read_only`.
+
+**Verified**
+- `uv run pytest -q`: all pass; new: a note reaches the model once and stays off screen, the bundle note,
+  prompt and tool, the self wiki (read-only names, search, read, lint clean), the user's wiki tool names kept.
+- Live (Qwen, one-shot): "what are the components of the research panel?" answered from
+  `viewer/research-panel` via `sophie_wiki_search_sections` + `sophie_wiki_read`; one page was unclear about
+  which API feeds the KPI strip and was fixed.
+
+**Next**
+- Improve how the prompt steers wiki use for questions in general (separate change).
+
 ## 2026-12-24 — v0.20.0: project research bundle exporter (`/project bundle`) + `spx-short-put-45dte` pilot
 
 **What changed**

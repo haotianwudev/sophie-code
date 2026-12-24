@@ -799,8 +799,11 @@ class WikiStore:
 
 # ---------------------------------------------------------------------------- tools & plugin
 
-def make_wiki_tools(store: WikiStore) -> tuple[list, list[str]]:
-    """Return (tools, ask_before_names)."""
+def make_wiki_tools(store: WikiStore, prefix: str = "wiki", about: str = "",
+                    read_only: bool = False) -> tuple[list, list[str]]:
+    """Return (tools, ask_before_names). `prefix` renames the tools (`wiki_search` -> `<prefix>_search`)
+    and `about` heads each description, so a second wiki (selfwiki.py: SOPHIE's own) gets its own,
+    distinguishable tools; `read_only` leaves the write tools out."""
 
     @tool
     def wiki_index() -> str:
@@ -944,8 +947,13 @@ def make_wiki_tools(store: WikiStore) -> tuple[list, list[str]]:
         return store.append_log(action, summary)
 
     read_tools = [wiki_index, wiki_search, wiki_search_sections, wiki_outline, wiki_read, wiki_links, wiki_log, wiki_lint]
-    write_tools = [wiki_write_page, wiki_rebuild_index, wiki_append_log]
-    return [*read_tools, *write_tools], [t.name for t in write_tools]
+    write_tools = [] if read_only else [wiki_write_page, wiki_rebuild_index, wiki_append_log]
+    tools = [*read_tools, *write_tools]
+    if prefix != "wiki" or about:
+        for t in tools:
+            t.name = prefix + t.name.removeprefix("wiki")
+            t.description = (about + " " if about else "") + t.description
+    return tools, [t.name for t in write_tools]
 
 
 def _command(store: WikiStore) -> SlashCommand:

@@ -57,11 +57,11 @@ from sophie_code.ui.widgets import (
 from sophie_code.config import Settings
 from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
 from sophie_code.ui.commands import COMMANDS, run_skill
-from sophie_code.core.messages import reasoning_of, text_of
+from sophie_code.core.messages import REMINDER, reasoning_of, text_of
 from sophie_code.tools import documents
 from sophie_code.core import titles
 from sophie_code.core.errors import MAX_RECOVERY, needs_user
-from sophie_code.core.prompts import PLAN_REMINDER
+from sophie_code.core.prompts import PLAN_REMINDER, command_notes
 from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
 
@@ -143,6 +143,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self.resume_on_start = resume
         self.recover_tries = 0
         self.pick_command: str | None = None  # a numbered list was just shown: a bare number picks from it
+        self.model_notes: list[str] = []  # what slash commands did, for the model's next turn (tell_model)
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
         self.queued: list[tuple[str, Static]] = []  # mid-turn messages waiting for the model
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
@@ -286,9 +287,16 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             return
         self._mount(Static(Text(f"> {shown or text}"), classes="user"))
         self.recover_tries = 0
-        content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
+        notes, self.model_notes = self.model_notes, []
+        content = (command_notes(notes) + self._expand_mentions(text)
+                   + (PLAN_REMINDER if self.mode == "plan" else ""))
         self._run({"messages": [HumanMessage(content=content)]})
 
+
+    def tell_model(self, note: str) -> None:
+        """For commands: a line the model reads with the user's next message (what the command did, and
+        the obvious next step). It stays in the conversation, so the model remembers it later."""
+        self.model_notes.append(note)
 
     def _reset_log(self, then) -> None:
         """Clear the transcript, then call `then` once Textual has finished removing the old
@@ -335,7 +343,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self._mount(Static(self._banner(), classes="banner"))
         for m in self.history(tid):
             if isinstance(m, HumanMessage):
-                self._mount(Static(Text(f"> {text_of(m)[:2000]}"), classes="user"))
+                shown = REMINDER.sub("", text_of(m)).strip()  # SOPHIE's notes and reminders stay off screen
+                self._mount(Static(Text(f"> {shown[:2000]}"), classes="user"))
             elif isinstance(m, AIMessage):
                 self._replay_thinking(m)
                 if text_of(m).strip():
@@ -448,6 +457,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         s = self.agent.settings
         names = ", ".join(p.name for p in self.agent.plugins) or "none"
         self.info(f"reloaded · {s.provider}/{s.model} · thinking {'on' if s.think else 'off'} · plugins: {names}")
+        self.tell_model(f"/reload: settings re-read from .env; you now run as {s.provider}/{s.model} "
+                        f"with plugins {names}. Settings you changed with config_set are in effect now.")
         for err in self.agent.plugin_errors:
             self.info(escape(err), "error")
         self._status()
@@ -468,6 +479,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             return
         s = self.agent.settings
         self.info(f"model → {s.provider}/{s.model} · thinking {'on' if s.think else 'off'}")
+        self.tell_model(f"/model or /think: you now run as {s.provider}/{s.model}, thinking {'on' if s.think else 'off'} "
+                        "(for this session; .env is unchanged unless the user asks you to make it the default).")
         self._status()
 
     @work(thread=True, group="titles", exclusive=True, exit_on_error=False)

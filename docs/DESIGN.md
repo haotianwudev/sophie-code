@@ -6,7 +6,9 @@ it top to bottom and you can carry on development without other context. The ski
 
 > **Keep it current.** Any change to the architecture, a module's job, an extension point, a
 > workflow, or a lesson learned updates this file in the same commit. Changes users would notice go
-> in `docs/MANUAL.md`; every change gets an entry in `docs/PROGRESS.md` (newest first).
+> in `docs/MANUAL.md`; every change gets an entry in `docs/PROGRESS.md` (newest first). SOPHIE's own
+> wiki (`docs/sophie-wiki/`, how SOPHIE answers questions about herself) gets the page that a change
+> makes wrong updated too, through `WikiStore.write_page` (its `SCHEMA.md` says how).
 
 ---
 
@@ -175,6 +177,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `extensions/skills.py` | `SKILL.md` (or `skill.md`) discovery: open project > personal > `SOPHIE_SKILL_DIRS` (each mounted for the file tools at `/~skills/<n>/`) > `.agents/skills` > `.claude/skills` | a source in `core.agent.skill_sources` |
 | `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
 | `extensions/wiki.py` | LLM Wiki built-in plugin (`raw/`, `wiki/`, `index.md`, `log.md`); read/section search/outline/links/lint + gated write tools; `/wiki` (browsing moved to `/viewer`) | `resolve_wiki_root`, `WikiStore` |
+| `extensions/selfwiki.py` | SOPHIE's own LLM Wiki in `docs/sophie-wiki/` (fields: architecture, interface, models, projects, viewer, quant, extensions): read-only `sophie_wiki_*` tools (`wiki.make_wiki_tools(prefix=, about=, read_only=True)`) and a prompt section sending questions about SOPHIE there; off when the docs folder is absent | a page: `WikiStore.write_page` under `docs/sophie-wiki/` |
 | `extensions/viewer.py` | `UnifiedViewerServer` (one per workspace, reused): Wiki tab (wiki_viewer payloads), Data tab (allowlisted ids for every source: registered datasets of any format, workspace SQLite files and Parquet folders listed once, SOPHIE's own SQLite; schema, paged rows, read-only SQL: SQLite via `tools.sql`, Parquet/CSV via a per-call DuckDB view locked to that source's files), Runs tab (`runs_payload`, `run_payload`: equity downsampled, IS/OOS table, trades, tearsheet); `push_sql` + `/api/sqlite/state` polling for the agent's live pushes; `viewer_sql` tool; `/viewer` in `ui/commands.py` | a tab: an HTML constant + `/api/...` routes in `_make_handler` + a nav link in each page; a viewer setting: a key in `PREFS` (allowed values) |
 | `quant/datasets.py` | the dataset registry (`SOPHIE_HOME/quant/datasets.json`); `ROLES` (option_chain, bars, series, qlib, table) with standard column names and a per-dataset mapping; `load` with date / DTE / option-type pushdown and a 2-slice cache keyed by the file's fingerprint; an option chain without a price column takes `underlying_price` from its `spot` (a bars close or a series column) by date; `year=` folders pruned by the requested dates; `to_parquet` (any table -> ZSTD Parquet by year, verified, atomic, marker-guarded) | a role in `ROLES`; a source kind in `Dataset.kind` + `load` |
 | `quant/spec.py` | `Spec.parse` (dict, JSON or YAML), `run_id` = hash of engine version, data fingerprint, dates, `oos_start` (when set), params (not name) | |
