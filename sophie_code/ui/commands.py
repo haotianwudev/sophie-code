@@ -405,7 +405,7 @@ def views_listed(store):
     return views.listed(store)[0]
 
 
-@command("/project", "[n | name | list [all] | status | off | resume | save | viewer | archive [n|name] | delete <n|name>]",
+@command("/project", "[n | name | list [all] | status | off | resume | save | bundle | viewer | archive [n|name] | delete <n|name>]",
          "projects: list them (numbered), open or create one, delete one, leave, save progress",
          group="Project & knowledge")
 def _project(app, arg):
@@ -439,6 +439,23 @@ def _project(app, arg):
             app.info("open a project first: /project <name>")
             return
         app.submit(SAVE_PROGRESS, shown="/project save")
+    elif key == "bundle" and not rest:
+        if not active:
+            app.info("open a project first: /project <name>")
+            return
+        from sophie_code.projects.bundle import build_bundle
+
+        def done(result) -> None:
+            path, stats = result
+            app.markdown(
+                f"**Research bundle built:** `{path}` "
+                f"({stats['runs']} runs, {stats['skills']} skills, {stats['progress_entries']} progress entries, "
+                f"{stats['bytes']:,} bytes)\n"
+                "- Upload it to NotebookLM: ask SOPHIE to add it as a source (`nlm_add_source`)."
+            )
+
+        app.info("compiling the research bundle…")
+        app.background(lambda: build_bundle(a.settings.home, active), done)  # reads run files: off the UI thread
     elif key == "resume" and not rest:
         p = store.get(active) if active else None
         if not p or not p.threads:

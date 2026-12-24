@@ -33,6 +33,15 @@ def isolated_environ():
 
 
 @pytest.fixture(autouse=True)
+def no_local_clis(monkeypatch):
+    """Built-in plugins that switch on when a CLI is installed on this machine (notebooklm) stay off,
+    so the suite gives the same plugins everywhere; their own tests set the CLI explicitly."""
+    from sophie_code.extensions import notebooklm
+
+    monkeypatch.setattr(notebooklm, "_cli_path", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def no_browser(monkeypatch):
     """Nothing in the suite may open a real browser window (the viewer, tearsheets, projects do on
     purpose); calls are recorded here instead."""

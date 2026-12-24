@@ -151,9 +151,17 @@ def project_payload(home: Path, slug: str) -> dict | None:
     runs = []
     for r in project_runs(home, slug):
         m = r["metrics"]
+        ts_path = Path(home) / "quant" / "runs" / r["run_id"] / "tearsheet.html"
         runs.append({"id": r["run_id"], "name": r["spec"].get("name", ""), "engine": r["engine"], "data": r["data"],
                      "created": r["created"], "start": m.get("start"), "end": m.get("end"),
                      "sharpe": m.get("sharpe"), "total_return": m.get("total_return"), "trades": m.get("trades"),
-                     "oos": "out_of_sample" in m, "warnings": len(r["warnings"])})
+                     "oos": "out_of_sample" in m, "warnings": len(r["warnings"]),
+                     "has_tearsheet": ts_path.is_file()})
+    from sophie_code.projects.bundle import bundle_status
+
+    bundle = bundle_status(home, slug)
+    if bundle is not None:
+        with open(bundle["path"], encoding="utf-8", errors="replace") as fh:
+            bundle["preview"] = fh.read(4000)  # the preview only, not the whole file
     entries = [{"when": e.when, "summary": e.summary, "body": e.body} for e in reversed(store.progress(slug))]
-    return {**asdict(p), "threads": threads, "project_skills": own, "progress": entries, "runs": runs}
+    return {**asdict(p), "threads": threads, "project_skills": own, "progress": entries, "runs": runs, "bundle": bundle}

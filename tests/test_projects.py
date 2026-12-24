@@ -505,3 +505,88 @@ def test_resume_and_skills_lists_are_numbered(monkeypatch, tmp_path):
     assert "| 1 | `/alpha` | personal | does a \\| b |" in app.msgs[-1] and "| 2 | `/beta` |" in app.msgs[-1]
     COMMANDS["/skills"].run(app, "2")
     assert app.msgs[-1] == "body of beta"
+
+
+# ---- research bundle and panel -----------------------------------------------------------------
+
+def test_research_bundle_runs_staleness_panel_and_command(tmp_path, monkeypatch):
+    import os
+    import time
+
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("pyarrow")
+    from sophie_code.projects import bundle
+    from sophie_code.quant import datasets, engines, runner
+    from sophie_code.quant.home import QuantHome
+
+    class Flat(engines.Engine):
+        name, role, summary = "flat_bundle", "bars", "x"
+
+        def version(self):
+            return "flatb/1"
+
+        def guide(self):
+            return ""
+
+        def run(self, spec, ds, workdir):
+            idx = pd.bdate_range("2023-01-02", periods=30)
+            trades = pd.DataFrame({"entry_date": idx[:3], "exit_date": idx[1:4], "pnl": [10.0, -4.0, 6.0]})
+            return engines.EngineResult(equity=pd.Series(range(100, 130), index=idx, dtype=float), trades=trades)
+
+    home = tmp_path / "home"
+    store = ProjectStore(home)
+    store.create("alpha", description="Short puts, 45 DTE.")
+    _skill(store.skills_dir("alpha"), "short-put-protocol", "the protocol")
+    store.add_progress("alpha", "baseline done", next_steps=["try a stop"])
+    assert bundle.bundle_status(home, "alpha") is None
+    engines.engine_classes()
+    engines.register(Flat)
+    try:
+        qh = QuantHome(root=home / "quant", data_dir=tmp_path, qlib_python=tmp_path)
+        f = tmp_path / "b.csv"
+        f.write_text("date,symbol,close\n2023-01-02,SPY,1\n")
+        datasets.add(qh, "b", str(f), "bars")
+        runner.run_spec(qh, {"engine": "flat_bundle", "data": "b", "name": "base", "params": {}}, project="alpha")
+        runner.run_spec(qh, {"engine": "flat_bundle", "data": "b", "name": "study#3", "params": {"x": 1}}, project="alpha")
+        path, stats = bundle.build_bundle(home, "alpha")
+        text = path.read_text(encoding="utf-8")
+        assert path == store.dir("alpha") / "bundle.md" and stats["runs"] == 1          # the sweep trial left out
+        assert "Short puts, 45 DTE." in text and "### Skill: short-put-protocol" in text and "baseline done" in text
+        assert "## Backtest Results (1 runs)" in text and "Sample trades (first 10 of 3)" in text and "study#3" not in text
+        status = bundle.bundle_status(home, "alpha")
+        assert status["stale"] is False and status["bytes"] == stats["bytes"]
+        # the panel: bundle preview, tearsheet flag
+        payload = views.project_payload(home, "alpha")
+        assert payload["bundle"]["preview"].startswith("# Research Bundle: alpha") and payload["bundle"]["stale"] is False
+        assert all(r["has_tearsheet"] is False for r in payload["runs"])
+        # a newer progress entry makes it out of date
+        old = time.time() - 3600
+        os.utime(path, (old, old))
+        assert bundle.bundle_status(home, "alpha")["stale"] is True
+    finally:
+        engines._REGISTRY.pop("flat_bundle", None)
+
+    # /project bundle: off the UI thread, refused outside a project; "bundle" is not a project name
+    from sophie_code.ui.commands import COMMANDS
+
+    with pytest.raises(ProjectError):
+        slugify("bundle")
+    msgs = []
+
+    class FakeApp:
+        def __init__(self, active):
+            self.agent = type("A", (), {"settings": type("S", (), {"home": home, "project": active})(), "cwd": tmp_path})()
+            self.checkpointer = None
+
+        def info(self, t, *a):
+            msgs.append(t)
+
+        markdown = info
+
+        def background(self, fn, then):
+            then(fn())
+
+    COMMANDS["/project"].run(FakeApp(None), "bundle")
+    assert "open a project first" in msgs[-1]
+    COMMANDS["/project"].run(FakeApp("alpha"), "bundle")
+    assert "Research bundle built" in msgs[-1] and "nlm_add_source" in msgs[-1]

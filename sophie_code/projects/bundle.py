@@ -19,6 +19,27 @@ from pathlib import Path
 from sophie_code.projects.store import ProjectError, ProjectStore
 from sophie_code.projects.views import project_runs
 
+MAX_DETAILED = 12   # runs written out in full (spec, metrics, sample trades); the rest are counted
+MAX_COMPARED = 8    # runs in the side-by-side table
+BUNDLE = "bundle.md"
+
+
+def bundle_status(home: Path, slug: str) -> dict | None:
+    """The bundle's file, size, when it was compiled, and whether the project changed since (a newer
+    progress entry, project update or tagged run): what the viewer shows. None when there is none."""
+    store = ProjectStore(home)
+    f = store.dir(slug) / BUNDLE
+    if not f.is_file():
+        return None
+    compiled = datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")
+    # what the bundle is made of; not project.updated, which every conversation turn restamps
+    entries = store.progress(slug)
+    newest = [entries[-1].when] if entries else []
+    newest += [r.get("created", "") for r in project_runs(home, slug, limit=1)]
+    when = compiled.replace("T", " ")
+    stale = any(s and s.replace("T", " ")[:len(s)] > when[:len(s)] for s in newest)
+    return {"path": str(f), "bytes": f.stat().st_size, "compiled": compiled, "stale": stale}
+
 
 def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, dict]:
     """Write `<project_dir>/bundle.md` (or `out`) and return `(path, stats)`."""
@@ -53,8 +74,8 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
         for e in entries:
             lines += ["", f"### {e.when} — {e.summary}", "", e.body]
 
-    # Tagged quant backtest runs
-    runs = project_runs(home, slug, limit=50)
+    # Tagged quant backtest runs (sweep trials, "<study>#<n>", are left out: the winner run stands for them)
+    runs = [r for r in project_runs(home, slug, limit=500) if "#" not in (r["spec"].get("name") or "")]
     if runs:
         from sophie_code.quant import runner
         from sophie_code.quant.home import QuantHome
@@ -63,21 +84,32 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
         qh = QuantHome(root=home / "quant", data_dir=home, qlib_python=home)
         rs = RunStore(qh)
 
-        lines += ["", "---", "", f"## Backtest Results ({len(runs)} runs)"]
+        lines += ["", "---", "", f"## Backtest Results ({len(runs)} runs)",
+                  "", "Every number below was computed by SOPHIE's tested engines from the spec shown; the "
+                      "red flags travel with each run. Equity marked closed-trade is not marked to market daily."]
+        if len(runs) > MAX_DETAILED:
+            lines += ["", f"_Newest {MAX_DETAILED} of {len(runs)} runs in detail; the rest are listed by id at the end._"]
         if len(runs) >= 2:
-            lines += ["", "### Side-by-Side Comparison", "", runner.format_compare(runs[:8])]
-        for r in runs[:12]:
+            lines += ["", "### Side-by-Side Comparison", "", runner.format_compare(runs[:MAX_COMPARED])]
+        for r in runs[:MAX_DETAILED]:
             lines += ["", f"### Run `{r['run_id']}` — {r['spec'].get('name') or ''}", "", runner.format_run(r, qh)]
             lines += ["", "**Spec:**", "```json", json.dumps(r["spec"], indent=2), "```"]
             trades = rs.trades(r["run_id"])
             if trades is not None and len(trades):
                 cols = [c for c in ("entry_date", "exit_date", "description", "exit_type", "pnl") if c in trades.columns]
-                lines += ["", "**Sample trades (first 10):**", "```", trades[cols].head(10).to_string(index=False), "```"]
+                lines += ["", f"**Sample trades (first 10 of {len(trades)}):**", "```",
+                          trades[cols].head(10).to_string(index=False), "```"]
+        if len(runs) > MAX_DETAILED:
+            lines += ["", "### Earlier runs", ""] + [
+                f"- `{r['run_id']}` {r['spec'].get('name') or ''} ({r['engine']} on `{r['data']}`)"
+                for r in runs[MAX_DETAILED:]]
 
-    dest = Path(out) if out else (store.dir(slug) / "bundle.md")
+    from sophie_code.tools.config import _atomic_write
+
+    dest = Path(out) if out else (store.dir(slug) / BUNDLE)
     dest.parent.mkdir(parents=True, exist_ok=True)
     text = "\n".join(lines).rstrip() + "\n"
-    dest.write_text(text, encoding="utf-8")
+    _atomic_write(dest, text)  # a viewer reading the bundle never sees half a file
     stats = {
         "slug": slug,
         "path": str(dest),

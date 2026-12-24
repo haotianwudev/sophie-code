@@ -96,6 +96,7 @@ sophie_code/
     plugin.py                  active when Settings.project is set: prompt section + three tools
     views.py                   /project cards and numbered list; the viewer's Projects payloads
     autosave.py                after every project turn: progress entry unless the model saved one
+    bundle.py                  /project bundle: one bundle.md (skills, progress, runs) for NotebookLM
   quant/                       quant research: datasets, backtest engines, one results store (built-in plugin)
     home.py  spec.py           QuantHome (paths) · Spec (engine + data + dates + params), run ids
     datasets.py                named datasets: SQLite / Parquet / CSV / qlib folder; roles; column mapping; load
@@ -190,6 +191,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `projects/store.py` | `ProjectStore`: `create` (slug, folder), `find`, `update`, `delete` (to `projects/.trash/`), `touch_thread` (newest last, 200 kept), `add_progress` / `progress` (`## <when> — <summary>` entries with Done / Next / Notes; `-`, `–` and date-only headings parse too); every path goes through `dir()`, which accepts only a valid slug; locked, atomic writes (a progress append and its `updated` stamp under one lock); `archived` hides a project | fields on `Project` |
 | `projects/plugin.py` | when `Settings.project` is set: prompt section (description, default skills with their paths, latest progress in full + earlier headlines, how to save progress), tools `project_progress` (thread id from the run config), `project_update`, `project_skill_save`*; status segment, banner | `build_prompt` |
 | `projects/autosave.py` | `due` (the last turn answered and had no `project_progress` call), `autosave` (session `title_llm` -> JSON summary / done / next / notes -> `add_progress(auto=True)`), `parse` (prose fallback); called from `ui/app.py:_finish` (worker group `autosave`), `cli._final` and `telegram.TelegramBridge._run` (after the answer is sent; `--project` on the bridge); `SOPHIE_PROJECT_AUTOSAVE` | `PROMPT` |
+| `projects/bundle.py` | `build_bundle` (metadata, skills, PROGRESS, tagged runs without sweep trials: comparison, specs, flags, sample trades; atomic write), `bundle_status` (compiled time, stale when a progress entry or run is newer) | `MAX_DETAILED`, `MAX_COMPARED` |
 | `projects/views.py` | `/project` list (numbered, `listed()` gives its order) and card (Markdown), `next_steps`, `project_runs`; `projects_payload` / `project_payload` for the viewer (titles read-only from threads.sqlite) | |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands (`open_project` / `leave_project` rebuild the agent; each new turn records the thread in the open project) | |
 | `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |

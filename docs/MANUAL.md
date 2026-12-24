@@ -429,6 +429,7 @@ stopped.
 | `/project status` | the open project's card |
 | `/project save` | asks SOPHIE to save progress now |
 | `/project resume` | reopens the project's most recent conversation |
+| `/project bundle` | compiles `projects/<name>/bundle.md`: description, skills, progress log and the tagged backtest runs (comparison, specs, red flags, sample trades), ready to upload to NotebookLM ("add the bundle to my NotebookLM notebook"); the viewer's Projects page previews it and says when it is out of date |
 | `/project viewer` | the project in the browser: progress log, runs, conversations |
 | `/project off` | leaves the project |
 | `/project archive [name]` | hides a project from the list and the viewer (the open one by default); opening it again unarchives it |

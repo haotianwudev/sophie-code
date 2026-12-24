@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-RESERVED = {"list", "off", "close", "leave", "stop", "viewer", "view", "resume", "save", "status", "new",
+RESERVED = {"list", "off", "close", "leave", "stop", "viewer", "view", "resume", "save", "status", "new", "bundle",
             "archive", "unarchive", "delete", "all"}
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 VALID_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")

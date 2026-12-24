@@ -3,6 +3,38 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.20.0: project research bundle exporter (`/project bundle`) + `spx-short-put-45dte` pilot
+
+**What changed**
+- Added `sophie_code/projects/bundle.py` (`build_bundle`) and `/project bundle` in
+  `ui/commands.py`: compiles a project's metadata, `skills/*/SKILL.md`, `PROGRESS.md`, tagged quant
+  runs (comparison table, specs, warnings, sample trades) into a single `<project>/bundle.md` ready
+  for NotebookLM (`nlm_add_source`).
+- Seeded the pilot project `spx-short-put-45dte` under `~/sophie-code-cache/projects/` pointing at
+  `F:\workspace\sophie-option-research`, with skill `short-put-protocol`, 2 tagged baseline runs on
+  `spx_2021_pq` (`0d365b12623e` with 2x SL, `a8e4a24cdb84` without SL), QuantStats HTML tearsheets,
+  `PROGRESS.md`, and compiled `bundle.md`.
+- Organized `/viewer`'s **Projects** tab as a Research Panel (`projects/views.py`, `extensions/viewer.py`):
+  KPI summary strip (`Runs`, `Progress`, `Threads`, `Skills`), Backtest Runs table with tearsheet
+  badges, collapsible Progress Log, Research Bundle (`bundle.md` preview for NotebookLM), and
+  Conversations.
+
+**Review fixes (v0.20.0)**
+- `/project bundle` runs off the UI thread; `bundle` is a reserved project name; the bundle is written
+  atomically, leaves sweep trials out, says how many runs it details (newest 12, the rest listed by id).
+- `bundle_status`: compiled time and "out of date" when a progress entry or tagged run is newer (not
+  `project.updated`, which every turn restamps); the panel reads only the 4,000-character preview.
+- Panel: the 📊 badge links to the tearsheet; the Runs KPI counts runs without sweep trials, like the table.
+- Tests: `tests/conftest.py:no_local_clis` keeps the notebooklm plugin off unless a test turns it on
+  (two tests failed on machines with the CLI installed); a bundle / staleness / panel / command test.
+
+**Verified**
+- `uv run pytest -q tests/test_projects.py tests/test_structure.py`: **18 passed in 9.73s**.
+- After review: full suite passes; the pilot's panel checked in headless Chrome (light), inline scripts
+  pass `node --check`.
+- Live pilot runs on `spx_2021_pq`: 1.9s / 0.4s, both 49.0% / Sharpe 3.216 / 47 trades (2x SL never
+  triggered in calm 2021).
+
 ## 2026-12-24 — Google NotebookLM built-in plugin (`/nlm`)
 
 **What changed**

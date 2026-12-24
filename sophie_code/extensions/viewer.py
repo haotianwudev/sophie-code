@@ -1336,16 +1336,29 @@ async function show(slug) {
   const showTrials = document.getElementById("detail").dataset.trials === "1";
   const shownRuns = showTrials ? p.runs : p.runs.filter(r => !isTrial(r));
   const toggle = trials ? `<label class="muted" style="display:block;margin-top:6px"><input type="checkbox" id="trialsBox" ${showTrials ? "checked" : ""}> show ${trials} sweep trial${trials > 1 ? "s" : ""}</label>` : "";
-  const runs = shownRuns.length ? `<table><thead><tr><th>run</th><th>engine · data</th><th>period</th><th>sharpe</th><th>return</th><th>trades</th><th></th></tr></thead><tbody>` +
+  const runs = shownRuns.length ? `<table><thead><tr><th>run</th><th>engine · data</th><th>period</th><th>sharpe</th><th>return</th><th>trades</th><th>flags</th></tr></thead><tbody>` +
       shownRuns.map(r => `<tr><td><a style="color:var(--accent)" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a></td><td>${esc(r.engine)} · ${esc(r.data)}</td>` +
-        `<td>${esc(r.start)}→${esc(r.end)}</td><td>${num(r.sharpe)}</td><td>${pct(r.total_return)}</td><td>${r.trades ?? "-"}</td><td>${r.oos ? "OOS" : ""}${r.warnings ? " ⚠" + r.warnings : ""}</td></tr>`).join("") + `</tbody></table>`
+        `<td>${esc(r.start)}→${esc(r.end)}</td><td>${num(r.sharpe)}</td><td>${pct(r.total_return)}</td><td>${r.trades ?? "-"}</td><td>${r.oos ? "OOS " : ""}${r.has_tearsheet ? `<a href="/runs/tearsheet?id=${esc(r.id)}" target="_blank" title="QuantStats tearsheet">📊</a> ` : ""}${r.warnings ? "⚠" + r.warnings : ""}</td></tr>`).join("") + `</tbody></table>`
     : `<div class="muted">No backtest runs yet.</div>`;
+  const kpi = (label, val) => `<div style="flex:1;min-width:110px;background:var(--panel-2);border:1px solid var(--border);border-radius:9px;padding:10px 12px"><div style="font-size:20px;font-weight:700">${val}</div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em">${label}</div></div>`;
+  const bundleBadge = p.bundle ? `<span class="pill" style="margin-left:8px">bundle.md · ${(p.bundle.bytes/1024).toFixed(1)} KB</span>` +
+    (p.bundle.stale ? `<span class="pill" style="margin-left:4px;color:#d97706;background:rgba(217,119,6,.12);border-color:rgba(217,119,6,.35)" title="The project changed after the bundle was compiled">out of date</span>` : "") : "";
+  const bundleCard = p.bundle
+    ? `<div class="card"><div class="label">Research Bundle (NotebookLM)</div>` +
+      `<div class="muted" style="margin-bottom:8px"><code>${esc(p.bundle.path)}</code> · compiled ${esc(p.bundle.compiled.replace("T", " "))}` +
+      `${p.bundle.stale ? " · <strong>out of date</strong>: the project changed since" : ""} · refresh with <code>/project bundle</code></div>` +
+      `<details><summary style="cursor:pointer;font-size:13px"><strong>Preview bundle.md</strong></summary>` +
+      `<pre style="margin-top:8px;max-height:360px;overflow:auto;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap">${esc(p.bundle.preview)}</pre></details></div>`
+    : `<div class="card"><div class="label">Research Bundle (NotebookLM)</div><div class="muted">No <code>bundle.md</code> yet. Run <code>/project bundle</code> in SOPHIE to compile skills, progress, and backtest results for NotebookLM.</div></div>`;
   el.innerHTML =
-    `<div class="card"><strong style="font-size:15px">${esc(p.name)}</strong> <span class="muted">${esc(p.slug)} · folder ${esc(p.folder || "?")} · created ${esc(p.created.slice(0,10))}</span>` +
-    (p.description ? `<div style="margin-top:6px">${esc(p.description)}</div>` : "") +
-    `<div style="margin-top:8px" class="muted">Default skills: ${skills} · project skills: ${own}</div></div>` +
-    `<div class="card"><div class="label">Progress (newest first)</div>${progress}</div>` +
+    `<div class="card"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><strong style="font-size:17px">${esc(p.name)}</strong>${bundleBadge}</div>` +
+    `<div class="muted" style="margin-top:4px">${esc(p.slug)} · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0,10))}</div>` +
+    (p.description ? `<div style="margin-top:8px;line-height:1.5">${esc(p.description)}</div>` : "") +
+    `<div style="margin-top:10px" class="muted">Default skills: ${skills} · project skills: ${own}</div>` +
+    `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">${kpi("Runs", p.runs.length - trials)}${kpi("Progress", p.progress.length)}${kpi("Threads", p.threads.length)}${kpi("Skills", p.project_skills.length)}</div></div>` +
     `<div class="card"><div class="label">Backtest runs (${p.runs.length})</div><div class="table-wrap">${runs}</div>${toggle}</div>` +
+    `<div class="card"><div class="label">Progress (newest first)</div>${progress}</div>` +
+    bundleCard +
     `<div class="card"><div class="label">Conversations (${p.threads.length})</div><div class="table-wrap">${threads}</div>` +
     `<div class="muted" style="margin-top:6px">Reopen one in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div></div>`;
   const box = document.getElementById("trialsBox");
