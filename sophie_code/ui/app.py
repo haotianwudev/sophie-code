@@ -481,6 +481,27 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         if title and tid == self.thread_id:
             self.call_from_thread(self._show_title, title)
 
+    def autosave_project(self) -> None:
+        """After a finished turn in a project: save its progress unless the model just did."""
+        a = self.agent
+        slug = getattr(a.settings, "project", None)
+        if slug and getattr(a.settings, "project_autosave", True):
+            self._autosave_worker(a, slug, self.thread_id)
+
+    @work(thread=True, group="autosave", exit_on_error=False)
+    def _autosave_worker(self, agent, slug: str, tid: str) -> None:
+        from sophie_code.projects import autosave
+        from sophie_code.projects.store import ProjectStore
+
+        try:
+            msgs = list(agent.graph.get_state({"configurable": {"thread_id": tid}}).values.get("messages", []))
+            entry = autosave.autosave(ProjectStore(agent.settings.home), slug, agent.title_llm, msgs, tid)
+        except Exception as exc:  # noqa: BLE001 - a missed save is reported, never an error mid-conversation
+            self.call_from_thread(self.info, f"  could not auto-save project progress: {escape(str(exc))}", "error")
+            return
+        if entry is not None:
+            self.call_from_thread(self.info, f"  ✓ progress saved to project {escape(slug)}: {escape(entry.summary)}")
+
     @guarded("ui")
     def _show_title(self, title: str) -> None:
         self.conv_title = title
@@ -887,6 +908,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
                 self._run_queued()
                 return
             self.retitle()
+            self.autosave_project()
             last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
             if last is not None and not text_of(last).strip() and not last.tool_calls:
                 self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")

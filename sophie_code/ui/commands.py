@@ -106,29 +106,33 @@ def _clear(app, arg):
     app.new_thread()
 
 
-@command("/resume", "[n|id]", "list recent conversations, or resume one", aliases=("/threads",), group="Conversation")
+@command("/resume", "[n|id]", "list recent conversations (numbered), or resume one", aliases=("/threads",), group="Conversation")
 def _resume(app, arg):
-    ids = recent_threads(app.checkpointer)
-    if arg:
+    if arg:  # a number means what the last /resume list showed, even if a new conversation came first since
+        ids = getattr(app, "resume_listing", None) or recent_threads(app.checkpointer)
         tid = ids[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(ids) else arg
         app.resume(tid)
         return
+    ids = recent_threads(app.checkpointer)
+    app.resume_listing = ids
 
     def listing() -> str:  # reads up to 15 histories: off the UI thread
-        lines = []
+        lines = ["| # | conversation | turns | id |", "|---|---|---|---|"]
         for i, tid in enumerate(ids, 1):
             msgs = app.history(tid)
             named = titles.get(app.checkpointer, tid)
             first_msg = next((m for m in msgs if m.type == "human"), None)
             first = transcript([first_msg], 200) if first_msg is not None else ""
             label = f"**{named[0]}**" if named else (first.removeprefix("User: ")[:70] or "(empty)")
-            turns = titles.user_turns(msgs)
-            lines.append(f"{i:>2}. {label} · {turns} turn{'s' if turns != 1 else ''} · `{tid}`")
-        return "\n".join(lines) or "_no conversations yet_"
+            label = label.replace("|", "\\|").replace("\n", " ")
+            mark = " ◀ open" if tid == getattr(app, "thread_id", None) else ""
+            lines.append(f"| {i} | {label}{mark} | {titles.user_turns(msgs)} | `{tid}` |")
+        return "\n".join(lines) if ids else "_no conversations yet_"
 
     def show(text: str) -> None:
         app.markdown(text)
-        app.info("  /resume <n> to resume one")
+        if ids:
+            app.info("  /resume <n> to resume one")
 
     app.background(listing, show)
 
@@ -204,11 +208,13 @@ def _remember(app, arg):
         app.submit("Save what you learned in this conversation that will matter in future sessions to your memory file.", shown="/remember")
 
 
-@command("/skills", "[name]", "list skills, or show one; run one with `/<skill-name> [args]`", group="Project & knowledge")
+@command("/skills", "[n|name]", "list skills (numbered), or show one; run one with `/<skill-name> [args]`", group="Project & knowledge")
 def _skills(app, arg):
     skills = app.agent.skills()
     if arg:
-        skill = next((s for s in skills if s.name == arg.lstrip("/")), None)
+        shown = getattr(app, "skills_listing", None) or [s.name for s in skills]
+        name = shown[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(shown) else arg.lstrip("/")
+        skill = next((s for s in skills if s.name == name), None)
         if skill is None:
             app.info(f"no skill named {arg} — /skills to list", "error")
         else:
@@ -219,10 +225,13 @@ def _skills(app, arg):
         app.markdown("_no skills yet_ — add a folder with a `SKILL.md` to `~/sophie-code-cache/skills/`, "
                      "or to the project's `.agents/skills/` or `.claude/skills/`")
         return
-    lines = [f"**Skills** ({len(skills)}) · `/skills <name>` to read one · `/<name> [args]` to run it", ""]
-    for s in skills:
+    app.skills_listing = [s.name for s in skills]
+    lines = [f"**Skills** ({len(skills)}) · `/skills <n|name>` to read one · `/<name> [args]` to run it", "",
+             "| # | skill | source | what it does |", "|---|---|---|---|"]
+    for i, s in enumerate(skills, 1):
         desc = s.description if len(s.description) <= 110 else s.description[:109] + "…"
-        lines.append(f"- `/{s.name}` *{s.source}* — {desc}")
+        desc = desc.replace("|", "\\|").replace("\n", " ")
+        lines.append(f"| {i} | `/{s.name}` | {s.source} | {desc} |")
     app.markdown("\n".join(lines))
 
 
@@ -333,8 +342,23 @@ SAVE_PROGRESS = ("Save this project's progress now with project_progress: a one-
                  "steps for the next session.")
 
 
-@command("/project", "[name | list [all] | off | resume | save | viewer | archive [name] | delete <name>]",
-         "projects: open or create one (its skills, progress, threads, runs), list them, leave, save progress",
+def _pick_project(app, store, arg: str):
+    """A project by its number in the last /project list (or the current order), else by name."""
+    if arg.isdigit():
+        slugs = getattr(app, "project_listing", None) or [p.slug for p in views_listed(store)]
+        if 0 < int(arg) <= len(slugs):
+            return store.get(slugs[int(arg) - 1])
+    return store.find(arg)
+
+
+def views_listed(store):
+    from sophie_code.projects import views
+
+    return views.listed(store)[0]
+
+
+@command("/project", "[n | name | list [all] | status | off | resume | save | viewer | archive [n|name] | delete <n|name>]",
+         "projects: list them (numbered), open or create one, delete one, leave, save progress",
          group="Project & knowledge")
 def _project(app, arg):
     from sophie_code.projects import views
@@ -346,12 +370,16 @@ def _project(app, arg):
     sub = arg.strip()
     first, _, rest = sub.partition(" ")
     key, rest = first.lower(), rest.strip()
-    if key in ("", "status"):
+    if key in ("", "list"):
+        projects, hidden = views.listed(store, archived=rest.lower() == "all")
+        app.project_listing = [p.slug for p in projects]  # what the numbers mean in the next command
+        app.markdown(views.list_markdown(store, active, projects=projects, hidden=hidden))
+    elif key == "status" and not rest:
         p = store.get(active) if active else None
-        app.markdown(views.card_markdown(store, p, app.checkpointer).replace(" opened ·", " ·", 1) if p
-                     else views.list_markdown(store))
-    elif key == "list":
-        app.markdown(views.list_markdown(store, active, archived=rest.lower() == "all"))
+        if p is None:
+            app.info("no project is open: /project lists them")
+            return
+        app.markdown(views.card_markdown(store, p, app.checkpointer).replace(" opened ·", " ·", 1))
     elif key in ("off", "close", "leave") and not rest:
         if not active:
             app.info("no project is open")
@@ -378,22 +406,28 @@ def _project(app, arg):
             return
         app.markdown(f"**Projects in the viewer:** [{url}]({url})")
     elif key in ("archive", "unarchive", "delete"):
-        target = store.find(rest) if rest else (store.get(active) if active and key != "delete" else None)
+        target = _pick_project(app, store, rest) if rest else (store.get(active) if active and key != "delete" else None)
         if target is None:
-            app.info(f"usage: /project {key} <name>" + ("" if key == "delete" else " (default: the open project)"))
+            app.info((f"no project {rest!r}; " if rest else "") + f"usage: /project {key} <n|name>"
+                     + ("" if key == "delete" else " (default: the open project)"))
             return
         if key == "delete":
-            if target.slug == active:
-                app.info("leave the project first (/project off), then delete it", "error")
-                return
-            where = store.delete(target.slug)
-            app.info(f"deleted project {target.name}; its folder moved to {where} (delete that to free the space)")
+            def delete() -> None:
+                where = store.delete(target.slug)
+                app.project_listing = None  # the numbers moved
+                app.info(f"deleted project {target.name}; its folder moved to {where} (move it back to undo, "
+                         "delete it to free the space)")
+
+            if target.slug == active:  # leave it first, then delete (only if leaving worked)
+                app.leave_project(then=delete)
+            else:
+                delete()
             return
         store.update(target.slug, archived=key == "archive")
         app.info(f"{key}d project {target.name}" + (" (hidden from /project list; /project list all shows it, "
                                                     "opening it unarchives it)" if key == "archive" else ""))
     else:
-        p = store.find(sub)
+        p = _pick_project(app, store, sub)
         created = False
         if p is None:
             try:

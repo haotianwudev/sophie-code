@@ -92,7 +92,8 @@ sophie_code/
   projects/                    named pieces of work SOPHIE leaves and picks up again (built-in plugin)
     store.py                   ProjectStore: project.json, PROGRESS.md (entries), threads, skills/
     plugin.py                  active when Settings.project is set: prompt section + three tools
-    views.py                   /project cards and list; the viewer's Projects payloads
+    views.py                   /project cards and numbered list; the viewer's Projects payloads
+    autosave.py                after every project turn: progress entry unless the model saved one
   quant/                       quant research: datasets, backtest engines, one results store (built-in plugin)
     home.py  spec.py           QuantHome (paths) · Spec (engine + data + dates + params), run ids
     datasets.py                named datasets: SQLite / Parquet / CSV / qlib folder; roles; column mapping; load
@@ -184,7 +185,8 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `quant/tools.py`, `quant/plugin.py` | `datasets`, `dataset_add`*, `backtest_guide`, `backtest`, `sweep`, `runs` (list/show/compare/tearsheet/delete), `quant_setup`* (* asks first); prompt section; `/quant` | a tool in `make_tools` |
 | `projects/store.py` | `ProjectStore`: `create` (slug, folder), `find`, `update`, `delete` (to `projects/.trash/`), `touch_thread` (newest last, 200 kept), `add_progress` / `progress` (`## <when> — <summary>` entries with Done / Next / Notes; `-`, `–` and date-only headings parse too); every path goes through `dir()`, which accepts only a valid slug; locked, atomic writes (a progress append and its `updated` stamp under one lock); `archived` hides a project | fields on `Project` |
 | `projects/plugin.py` | when `Settings.project` is set: prompt section (description, default skills with their paths, latest progress in full + earlier headlines, how to save progress), tools `project_progress` (thread id from the run config), `project_update`, `project_skill_save`*; status segment, banner | `build_prompt` |
-| `projects/views.py` | `/project` list and card (Markdown), `next_steps`, `project_runs`; `projects_payload` / `project_payload` for the viewer (titles read-only from threads.sqlite) | |
+| `projects/autosave.py` | `due` (the last turn answered and had no `project_progress` call), `autosave` (session `title_llm` -> JSON summary / done / next / notes -> `add_progress(auto=True)`), `parse` (prose fallback); called from `ui/app.py:_finish` (worker group `autosave`) and `cli._final`; `SOPHIE_PROJECT_AUTOSAVE` | `PROMPT` |
+| `projects/views.py` | `/project` list (numbered, `listed()` gives its order) and card (Markdown), `next_steps`, `project_runs`; `projects_payload` / `project_payload` for the viewer (titles read-only from threads.sqlite) | |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands (`open_project` / `leave_project` rebuild the agent; each new turn records the thread in the open project) | |
 | `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |
 | `ui/talk.py` | `TalkMixin`: mid-turn queue, delivery marks, `/btw` | |
@@ -323,6 +325,15 @@ next session: the same prompt is rebuilt from the files, so the model starts fro
 the last "Next" list ("continue" is enough)
 ```
 
+- **Auto-save after every turn** (`projects/autosave.py`): if the turn did not call
+  `project_progress`, the session model with thinking off summarises the conversation into the same
+  fields. An auto entry ends with `_thread <id> · auto-saved_`; the next auto save of that
+  conversation replaces it if it is still the latest entry, so the log keeps the model's own saves
+  plus one current auto entry per conversation.
+- **Numbered lists** (`/project`, `/resume`, `/skills`): the command keeps what it showed on the app
+  (`project_listing`, `resume_listing`, `skills_listing`), so `/project delete 3` means the third row
+  shown even if the order changed since (an auto save restamps `updated`). All-digit project names
+  are refused at create.
 - **Progress is the model's job**, prompted three ways: the prompt says when to save (a piece of work
   done, before stopping, when asked), `/project save` asks explicitly, and the tool's arguments
   (summary, done, next_steps, notes) force the shape a next session needs. Entries point to run ids
@@ -569,6 +580,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | A chain dataset could not be backtested: no price column | the unified archive stores no per-row spot | `Dataset.spot` joins the SPX close by date from a bars or series dataset |
 | `__version__` says 2.2.0, pip says 2.3.0 | optopsy's `__version__` string is stale | read versions with `importlib.metadata.version` |
 | A RuntimeWarning printed over the TUI during a backtest | empyrical divides by zero on short samples; `catch_warnings` is not thread-safe and tools run in threads | a process-wide `filterwarnings` for empyrical in `engines/options.py` |
+| `/project delete 3` could have hit a different project than the one shown as 3 | the list is ordered by `updated`, which every save (now every turn) restamps | numbers resolve against the listing the command last showed (`app.project_listing`) |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
 
 ## 8. Safety

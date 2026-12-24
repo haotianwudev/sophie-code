@@ -60,6 +60,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
         ("SOPHIE_SKILL_DIRS", "", "more skill folders, separated by ; (e.g. C:\\Users\\you\\.claude\\skills); read in place, never copied"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
+        ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
     ]),
     ("Quant research", [
         ("SOPHIE_QUANT_DATA", "", "where big built data (qlib bins) go, e.g. D:\\sophie-data; empty = SOPHIE_HOME/quant/data"),
@@ -165,6 +166,8 @@ class Settings:
         d.strip() for d in (_env("SOPHIE_SKILL_DIRS", "") or "").split(";") if d.strip()))
     # Opening a project also opens its page in the viewer (extensions/viewer.py).
     project_viewer: bool = field(default_factory=lambda: _env("SOPHIE_PROJECT_VIEWER", "1") != "0")
+    # After every turn in a project, save its progress unless the model did (projects/autosave.py).
+    project_autosave: bool = field(default_factory=lambda: _env("SOPHIE_PROJECT_AUTOSAVE", "1") != "0")
 
     def with_(self, **changes) -> "Settings":
         """A copy with the given fields changed; None values are ignored (unset CLI flags)."""

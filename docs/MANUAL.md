@@ -205,15 +205,15 @@ commands included):
 |---|---|
 | `/help`, `/help <command>` | commands grouped by purpose, typing shortcuts and keys; or one command in detail |
 | `/clear` | start a new conversation |
-| `/resume`, `/resume <n or id>` | list recent conversations by title, or resume one (`/threads` also works) |
+| `/resume`, `/resume <n or id>` | numbered table of recent conversations by title, or resume one by its number or id (`/threads` also works) |
 | `/rename [title]` | name this conversation; with no title, SOPHIE summarises it now |
 | `/plan [task]` | plan mode (§6) |
 | `/mode` | cycle modes (same as Shift+Tab) |
-| `/skills`, `/skills <name>` | list skills, or show one |
+| `/skills`, `/skills <n or name>` | numbered table of skills, or show one |
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
-| `/project`, `/project <name>\|list [all]\|off\|resume\|save\|viewer\|archive [name]\|delete <name>` | projects: open (or create) one with its skills, progress, conversations and runs; list them; leave; reopen its last conversation; save progress now; see it in the browser (§12) |
+| `/project`, `/project <n\|name>\|list [all]\|status\|off\|resume\|save\|viewer\|archive [n\|name]\|delete <n\|name>` | projects: a numbered list; open (or create) one with its skills, progress, conversations and runs; its card; delete; leave; reopen its last conversation; save progress now; see it in the browser (§12) |
 | `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<port>\|off` | the local web viewer: Wiki, Data (SQLite, Parquet, CSV), backtest runs with charts, projects (read-only, opens your browser) |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, page link graph |
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
@@ -381,19 +381,25 @@ stopped.
 
 | Command | What it does |
 |---|---|
+| `/project` | every project, numbered: last update, latest progress, conversations, runs; the open one is marked (`/project list all` includes archived ones) |
+| `/project 2` | opens project number 2 of the list just shown |
 | `/project spx puts` | opens the project (creates it, in the current folder, the first time). SOPHIE switches to its folder, loads its skills and latest progress, and starts a new conversation in it; the card shows the last "Next" steps, and the project's page opens in the viewer (`SOPHIE_PROJECT_VIEWER=0` in `.env` turns that off) |
-| `/project list` | all projects: last update, latest progress, conversations, runs (`/project list all` includes archived ones) |
-| `/project` | the open project's card |
+| `/project status` | the open project's card |
 | `/project save` | asks SOPHIE to save progress now |
 | `/project resume` | reopens the project's most recent conversation |
 | `/project viewer` | the project in the browser: progress log, runs, conversations |
 | `/project off` | leaves the project |
 | `/project archive [name]` | hides a project from the list and the viewer (the open one by default); opening it again unarchives it |
-| `/project delete <name>` | removes a project (leave it first); its folder moves to `projects/.trash/`, so a mistake can be undone by moving it back |
+| `/project delete <n or name>` | removes a project (the open one is left first); its folder moves to `projects/.trash/`, so a mistake can be undone by moving it back |
 
 **How picking up works.** While a project is open SOPHIE saves progress herself, with
 `project_progress`, when a piece of work is done or you stop: a one-line summary, what was done,
-the next steps and notes (decisions, run ids, files). Next time you open the project those notes
+the next steps and notes (decisions, run ids, files). **Progress is also saved automatically after
+every turn** in which she did not save it herself: the session model (thinking off) summarises the
+conversation into the same shape, and a "✓ progress saved" line appears. Each conversation keeps one
+auto-saved entry, rewritten after every turn, so the log does not grow a line per turn. It costs one
+short model call per turn; `SOPHIE_PROJECT_AUTOSAVE=0` in `.env` turns it off. Project names made of
+digits only are refused, since `/project 3` means the third project in the list. Next time you open the project those notes
 and its default skills are in her instructions, so “continue” is enough.
 
 - **Skills:** "save what you learned about the data layout as a project skill" writes

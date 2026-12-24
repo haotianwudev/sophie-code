@@ -45,24 +45,33 @@ def next_steps(body: str) -> list[str]:
     return out
 
 
-def list_markdown(store: ProjectStore, active: str | None = None, archived: bool = False) -> str:
+def listed(store: ProjectStore, archived: bool = False) -> tuple[list[Project], int]:
+    """The projects /project lists, in its numbering order (newest update first), and how many
+    archived ones it hides."""
     everything = store.list()
     projects = everything if archived else [p for p in everything if not p.archived]
-    hidden = len(everything) - len(projects)
+    return projects, len(everything) - len(projects)
+
+
+def list_markdown(store: ProjectStore, active: str | None = None, archived: bool = False,
+                  projects: list[Project] | None = None, hidden: int | None = None) -> str:
+    if projects is None:
+        projects, hidden = listed(store, archived)
+    hidden = hidden or 0
     if not projects:
         return ("No projects yet. `/project <name>` creates one in the current folder."
                 + (f" ({hidden} archived: `/project list all`)" if hidden else ""))
-    lines = ["| project | updated | latest progress | threads | runs |", "|---|---|---|---|---|"]
-    for p in projects:
+    lines = ["| # | project | updated | latest progress | threads | runs |", "|---|---|---|---|---|---|"]
+    for i, p in enumerate(projects, 1):
         entries = store.progress(p.slug)
         latest = entries[-1].summary if entries else "_none yet_"
-        mark = (" ◀" if p.slug == active else "") + (" _(archived)_" if p.archived else "")
-        lines.append(f"| **{p.name}**{mark} (`{p.slug}`) | {p.updated[:16].replace('T', ' ')} | {latest} | "
+        mark = (" ◀ open" if p.slug == active else "") + (" _(archived)_" if p.archived else "")
+        lines.append(f"| {i} | **{p.name}**{mark} (`{p.slug}`) | {p.updated[:16].replace('T', ' ')} | {latest} | "
                      f"{len(p.threads)} | {len(project_runs(store.root.parent, p.slug))} |")
     if hidden:
         lines.append(f"\n{hidden} archived project{'s' if hidden > 1 else ''} hidden: `/project list all`")
-    lines.append("\n`/project <name>` opens one (or creates it) · `/project off` leaves · `/project viewer` shows it in "
-                 "the browser · `/project archive|delete <name>` tidies up")
+    lines.append("\n`/project <n|name>` opens one (a new name creates it) · `/project delete <n|name>` deletes · "
+                 "`/project status` the open project's card · `/project off` leaves · `/project viewer` in the browser")
     return "\n".join(lines)
 
 

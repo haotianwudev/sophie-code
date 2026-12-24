@@ -95,6 +95,8 @@ class ProjectStore:
 
     def create(self, name: str, folder: Path | str = "", description: str = "") -> Project:
         slug = slugify(name)
+        if slug.isdigit():
+            raise ProjectError(f"{slug!r} would read as a number in /project's list; add a letter")
         with _LOCK:
             if self._read(slug):
                 raise ProjectError(f"project {slug!r} already exists")
@@ -156,8 +158,18 @@ class ProjectStore:
             self._write(p)
 
     # ---- progress --------------------------------------------------------------------------
+    @staticmethod
+    def auto_mark(thread_id: str) -> str:
+        return f"_thread {thread_id} · auto-saved_" if thread_id else "_auto-saved_"
+
+    def is_auto(self, entry: ProgressEntry, thread_id: str) -> bool:
+        """An auto-saved entry of this conversation (projects/autosave.py)."""
+        return entry.body.rstrip().endswith(self.auto_mark(thread_id))
+
     def add_progress(self, slug: str, summary: str, done: list[str] | None = None, next_steps: list[str] | None = None,
-                     notes: str = "", thread_id: str = "") -> ProgressEntry:
+                     notes: str = "", thread_id: str = "", auto: bool = False) -> ProgressEntry:
+        """Append an entry. auto=True marks it auto-saved, and replaces the latest entry instead
+        when that is this conversation's previous auto entry (one auto entry per conversation)."""
         if not summary.strip():
             raise ProjectError("summary is required: one line on where the work stands")
         when = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -168,15 +180,25 @@ class ProjectStore:
             parts.append("**Next**\n" + "\n".join(f"- {n.strip()}" for n in next_steps if n.strip()))
         if notes.strip():
             parts.append("**Notes**\n" + notes.strip())
-        if thread_id:
+        if auto:
+            parts.append(self.auto_mark(thread_id))
+        elif thread_id:
             parts.append(f"_thread {thread_id}_")
         body = "\n\n".join(parts)
         text = f"\n## {when} — {' '.join(summary.split())}\n\n{body}\n"
-        with _LOCK:  # append and stamp `updated` under one lock
+        with _LOCK:  # append (or replace) and stamp `updated` under one lock
             if self._read(slug) is None:
                 raise ProjectError(f"no project {slug!r}")
-            with self.progress_file(slug).open("a", encoding="utf-8") as fh:
-                fh.write(text)
+            f = self.progress_file(slug)
+            old = f.read_text(encoding="utf-8", errors="replace") if f.is_file() else ""
+            heads = list(ENTRY_RE.finditer(old))
+            if auto and heads and old[heads[-1].end():].rstrip().endswith(self.auto_mark(thread_id)):
+                from sophie_code.tools.config import _atomic_write
+
+                _atomic_write(f, old[:heads[-1].start()].rstrip("\n") + "\n" + text)
+            else:
+                with f.open("a", encoding="utf-8") as fh:
+                    fh.write(text)
             self._update_locked(slug)
         return ProgressEntry(when, summary.strip(), body)
 

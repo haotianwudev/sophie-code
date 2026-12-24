@@ -245,15 +245,129 @@ def test_project_command_creates_lists_saves(monkeypatch, tmp_path):
     assert "Vol Study" in app.msgs[-1]
     cmd.run(app, "vol study")
     assert ProjectStore(home).get("vol-study").archived is False
-    # delete: refused while open, then moved to .trash (recoverable)
-    cmd.run(app, "delete vol study")
-    assert "leave the project first" in app.msgs[-1]
-    cmd.run(app, "off")
+    # deleting the open project leaves it first; the folder moves to .trash (recoverable)
     cmd.run(app, "delete vol study")
     assert "deleted project Vol Study" in app.msgs[-1] and ProjectStore(home).get("vol-study") is None
+    assert app.agent.settings.project is None
     assert any((home / "projects" / ".trash").iterdir())
     cmd.run(app, "delete")
     assert "usage" in app.msgs[-1]
+    cmd.run(app, "delete nope")
+    assert "no project 'nope'" in app.msgs[-1]
+
+
+def test_project_list_is_numbered_and_numbers_open_and_delete(tmp_path):
+    import time
+
+    from sophie_code.ui.commands import COMMANDS
+
+    home = tmp_path / "home"
+    store = ProjectStore(home)
+    for name in ("old", "mid", "newest"):
+        store.create(name)
+        time.sleep(1.05)  # `updated` has one-second resolution; the list is newest first
+
+    class FakeApp:
+        def __init__(self):
+            self.agent = type("A", (), {"settings": type("S", (), {"home": home, "project": None})(), "cwd": tmp_path})()
+            self.checkpointer, self.msgs, self.opened = None, [], []
+
+        def markdown(self, t):
+            self.msgs.append(t)
+
+        def info(self, t, *a):
+            self.msgs.append(t)
+
+        def open_project(self, slug, then=None):
+            self.opened.append(slug)
+            return True
+
+        def show_project_viewer(self):
+            pass
+
+    app, cmd = FakeApp(), COMMANDS["/project"]
+    cmd.run(app, "")  # a bare /project lists every project, numbered
+    table = app.msgs[-1]
+    assert "| 1 | **newest**" in table and "| 2 | **mid**" in table and "| 3 | **old**" in table
+    store.update("old")  # the order changes on disk; the numbers still mean what was shown
+    cmd.run(app, "2")
+    assert app.opened == ["mid"]
+    cmd.run(app, "delete 3")
+    assert "deleted project old" in app.msgs[-1] and store.get("old") is None
+    cmd.run(app, "list")
+    assert "| 2 | **mid**" in app.msgs[-1] and "old" not in app.msgs[-1].split("\n\n")[0]
+    cmd.run(app, "status")
+    assert "no project is open" in app.msgs[-1]
+    cmd.run(app, "7")  # a number outside the list would be a project name, and digits only are refused
+    assert "would read as a number" in app.msgs[-1] and store.get("7") is None
+
+
+# ---- auto-save -------------------------------------------------------------------------------------
+
+def test_auto_entry_is_rewritten_per_conversation(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("alpha")
+    store.add_progress("alpha", "by hand", next_steps=["a"])
+    store.add_progress("alpha", "auto one", thread_id="t1", auto=True)
+    store.add_progress("alpha", "auto two", thread_id="t1", auto=True)  # replaces auto one
+    assert [e.summary for e in store.progress("alpha")] == ["by hand", "auto two"]
+    store.add_progress("alpha", "other thread", thread_id="t2", auto=True)
+    store.add_progress("alpha", "model saved", thread_id="t2")
+    store.add_progress("alpha", "auto three", thread_id="t2", auto=True)  # after a model save: appended
+    assert [e.summary for e in store.progress("alpha")] == ["by hand", "auto two", "other thread", "model saved",
+                                                           "auto three"]
+    assert store.is_auto(store.progress("alpha")[-1], "t2")
+    assert store.progress_file("alpha").read_text(encoding="utf-8").startswith("# alpha — progress")
+
+
+def test_autosave_summarises_unless_the_model_saved(tmp_path):
+    from langchain_core.messages import HumanMessage, ToolMessage
+
+    from sophie_code.projects import autosave
+
+    store = ProjectStore(tmp_path)
+    store.create("alpha")
+    seen = []
+
+    class LLM:
+        def invoke(self, msgs):
+            seen.append(msgs[0].content)
+            return AIMessage(content='Here: {"summary": "parser fixed", "done": ["fix"], "next_steps": ["ship"], '
+                                     '"notes": ""}')
+
+    edit = AIMessage(content="", tool_calls=[{"name": "edit_file", "args": {"file_path": "/a.py"}, "id": "1"}])
+    msgs = [HumanMessage(content="fix the parser"), edit,
+            ToolMessage(content="ok", tool_call_id="1", name="edit_file"), AIMessage(content="Fixed.")]
+    e = autosave.autosave(store, "alpha", LLM(), msgs, "t1")
+    assert e.summary == "parser fixed" and "**Next**\n- ship" in e.body and store.is_auto(e, "t1")
+    assert "/a.py" in seen[0] and "fix the parser" in seen[0]
+    saved = [HumanMessage(content="save"), AIMessage(content="", tool_calls=[
+        {"name": "project_progress", "args": {}, "id": "2"}]),
+        ToolMessage(content="Saved", tool_call_id="2", name="project_progress"), AIMessage(content="done")]
+    assert autosave.autosave(store, "alpha", LLM(), saved, "t1") is None and len(seen) == 1
+    assert autosave.parse("no json here\nmore")["summary"] == "no json here"
+
+
+def test_tui_turn_in_a_project_autosaves(settings, workspace):
+    llm = scripted(AIMessage(content="Did the thing."), AIMessage(content="a title"),
+                   AIMessage(content='{"summary": "thing done", "next_steps": ["next thing"]}'))
+    agent = build_agent(settings.with_(project="alpha"), cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
+    store = ProjectStore(settings.home)
+    store.create("alpha", folder=workspace)
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def go():
+        async with app.run_test(size=(110, 40)) as pilot:
+            app.query_one("#prompt").value = "do the thing"
+            await pilot.press("enter")
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if store.progress("alpha"):
+                    break
+
+    asyncio.run(go())
+    entries = store.progress("alpha")
+    assert len(entries) == 1 and store.is_auto(entries[0], app.thread_id)
 
 
 def test_store_guards_paths_and_reads_hand_edited_entries(tmp_path):
@@ -341,3 +455,53 @@ def test_project_viewer_can_be_turned_off(settings, workspace, no_browser):
         assert url.endswith("/projects?slug=alpha") and no_browser == [url]
     finally:
         viewer.stop_viewer(workspace)
+
+
+def test_resume_and_skills_lists_are_numbered(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from sophie_code.ui import commands
+    from sophie_code.ui.commands import COMMANDS
+
+    monkeypatch.setattr(commands, "recent_threads", lambda cp: ["t-new", "t-old"])
+    skills = [SimpleNamespace(name="alpha", source="personal", path="/a", description="does a | b"),
+              SimpleNamespace(name="beta", source="project", path="/b", description="other")]
+    monkeypatch.setattr(commands, "body", lambda s: f"body of {s.name}")
+
+    class FakeApp:
+        thread_id = "t-old"
+        checkpointer = None
+        agent = SimpleNamespace(skills=lambda: skills)
+
+        def __init__(self):
+            self.msgs, self.resumed = [], []
+
+        def markdown(self, t):
+            self.msgs.append(t)
+
+        def info(self, t, *a):
+            self.msgs.append(t)
+
+        def code(self, t, lexer="text"):
+            self.msgs.append(t)
+
+        def history(self, tid):
+            return []
+
+        def background(self, fn, then):
+            then(fn())
+
+        def resume(self, tid):
+            self.resumed.append(tid)
+
+    app = FakeApp()
+    COMMANDS["/resume"].run(app, "")
+    table = next(m for m in app.msgs if "| # |" in m)
+    assert "| 1 |" in table and "`t-new`" in table and "| 2 | (empty) ◀ open" in table
+    monkeypatch.setattr(commands, "recent_threads", lambda cp: ["t-newer", "t-new", "t-old"])
+    COMMANDS["/resume"].run(app, "2")  # what the list showed as 2, not the current second
+    assert app.resumed == ["t-old"]
+    COMMANDS["/skills"].run(app, "")
+    assert "| 1 | `/alpha` | personal | does a \\| b |" in app.msgs[-1] and "| 2 | `/beta` |" in app.msgs[-1]
+    COMMANDS["/skills"].run(app, "2")
+    assert app.msgs[-1] == "body of beta"

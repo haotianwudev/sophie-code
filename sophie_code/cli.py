@@ -90,6 +90,15 @@ def _final(agent: Agent, cfg, checkpointer) -> int:
             titles.update(checkpointer, agent.title_llm, cfg["configurable"]["thread_id"], msgs)
         except Exception:  # noqa: BLE001 - a title is never worth failing a run
             pass
+    if getattr(agent.settings, "project", None) and getattr(agent.settings, "project_autosave", True):
+        from sophie_code.projects import autosave
+        from sophie_code.projects.store import ProjectStore
+
+        try:
+            autosave.autosave(ProjectStore(agent.settings.home), agent.settings.project, agent.title_llm, msgs,
+                              cfg["configurable"]["thread_id"])
+        except Exception as exc:  # noqa: BLE001 - a missed save never fails a run
+            print(f"could not auto-save project progress: {exc}", file=sys.stderr)
     final = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), None)
     print(text_of(final) if final else "")
     return 0 if final else 1

@@ -3,6 +3,32 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.17.0: numbered /project, /resume and /skills; delete by number; project auto-save
+
+**What changed**
+- `/project` with no argument always lists every project as a numbered table (the open one marked
+  `◀ open`); `/project <n>` opens one, `/project delete <n|name>` deletes one. Deleting the open
+  project now leaves it first instead of refusing. The open project's card moved to `/project status`.
+- Numbers mean the rows the command last showed (`app.project_listing`), since the order is by
+  `updated` and saves restamp it. All-digit project names are refused at create.
+- `/resume` and `/skills` print numbered tables too; `/skills <n>` shows a skill by number, `/resume <n>`
+  resumes the row shown.
+- Auto-save (`projects/autosave.py`): after every turn in a project that did not call
+  `project_progress`, the session model (thinking off) writes the progress entry (summary, done, next,
+  notes, files changed). One auto entry per conversation, rewritten each turn while it is the latest entry.
+  TUI (background worker, "✓ progress saved" line) and one-shot runs; `SOPHIE_PROJECT_AUTOSAVE=0` turns it
+  off. Not wired into the Telegram bridge yet.
+
+**Verified**
+- `uv run pytest -q`: 163 passed; new tests: numbered list / open / delete by number with the order
+  changed underneath, auto entry replacement per conversation, autosave skipped when the model saved,
+  JSON and prose parsing, a TUI turn auto-saving, `/resume` and `/skills` numbering.
+- Live on Qwen4: a turn where the model saved itself (auto-save skipped), then a turn told not to save:
+  the auto entry carried the earlier next steps forward and recorded the rename.
+
+**Next**
+- Auto-save in the Telegram bridge (`telegram.py`, after its titling).
+
 ## 2026-12-24 — v0.16.3: the viewer's Data tab handles every data source
 
 **What changed**
