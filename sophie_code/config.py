@@ -58,6 +58,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
         ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
         ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
+        ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
     ]),
     ("Quant research", [
         ("SOPHIE_QUANT_DATA", "", "where big built data (qlib bins) go, e.g. D:\\sophie-data; empty = SOPHIE_HOME/quant/data"),
@@ -158,6 +159,8 @@ class Settings:
     # The open project (sophie_code/projects), set by /project or --project; never from the .env,
     # so a new window starts outside any project.
     project: str | None = None
+    # Opening a project also opens its page in the viewer (extensions/viewer.py).
+    project_viewer: bool = field(default_factory=lambda: _env("SOPHIE_PROJECT_VIEWER", "1") != "0")
 
     def with_(self, **changes) -> "Settings":
         """A copy with the given fields changed; None values are ignored (unset CLI flags)."""

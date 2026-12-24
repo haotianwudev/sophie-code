@@ -334,6 +334,10 @@ the last "Next" list ("continue" is enough)
   content-addressed, so the same spec opened in two projects is one run with two tags.
 - `Settings.project` never comes from `.env`: a new window starts outside any project
   (`sophie --project <name>` opens one at launch, in its folder).
+- **Opening a project opens its page in the viewer** (`app.show_project_viewer` →
+  `viewer.open_project_viewer`, `/projects?slug=`), from `/project <name>` and from
+  `sophie --project` once the UI is ready; `SOPHIE_PROJECT_VIEWER=0` turns it off. Tests can never
+  open a real browser: `tests/conftest.py:no_browser` (autouse) records `webbrowser.open` calls.
 
 **Quant research** (`sophie_code/quant/`, the built-in `quant` plugin).
 

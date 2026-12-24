@@ -128,7 +128,9 @@ def test_quant_runs_are_tagged_with_the_project(tmp_path):
 
 # ---- /project and the TUI ------------------------------------------------------------------------
 
-def test_project_command_opens_tracks_and_leaves(settings, workspace, tmp_path):
+def test_project_command_opens_tracks_and_leaves(settings, workspace, tmp_path, no_browser):
+    from sophie_code.extensions import viewer
+
     other = tmp_path / "elsewhere"
     other.mkdir()
     llm = scripted(AIMessage(content="Picking up: run the baseline."), AIMessage(content="ok"))
@@ -159,7 +161,11 @@ def test_project_command_opens_tracks_and_leaves(settings, workspace, tmp_path):
             await pilot.pause(0.2)
             return first_thread
 
-    first_thread = asyncio.run(go())
+    try:
+        first_thread = asyncio.run(go())
+    finally:
+        viewer.stop_viewer(workspace)
+    assert any(u.endswith("/projects?slug=alpha") for u in no_browser)  # the project's page opened
     assert any("Project alpha" in t and "run the baseline" in t for t in shown)  # the card with Next
     assert [t["id"] for t in store.get("alpha").threads] == [first_thread]
     assert app.agent.settings.project is None
@@ -191,11 +197,15 @@ def test_project_command_creates_lists_saves(monkeypatch, tmp_path):
         def submit(self, text, shown=None):
             self.submitted.append(shown)
 
+        def show_project_viewer(self):
+            self.submitted.append("viewer")
+
     app, cmd = FakeApp(), COMMANDS["/project"]
     cmd.run(app, "")
     assert "No projects yet" in app.msgs[-1]
     cmd.run(app, "Vol Study")
-    assert app.opened == ["vol-study"] and "created" in app.msgs[-1]
+    assert app.opened == ["vol-study"] and "created" in app.msgs[-1] and app.submitted == ["viewer"]
+    app.submitted.clear()
     assert ProjectStore(home).get("vol-study").folder == str(cwd.resolve())
     cmd.run(app, "list")
     assert "Vol Study" in app.msgs[-1] and "◀" in app.msgs[-1]
@@ -246,3 +256,16 @@ def test_one_shot_runs_are_project_conversations(settings, workspace, capsys):
                         llm=scripted(AIMessage(content="done")))
     assert run_once(agent, "continue", auto_approve=False, quiet=True) == 0
     assert len(store.get("alpha").threads) == 1
+
+
+def test_project_viewer_can_be_turned_off(settings, workspace, no_browser):
+    from sophie_code.extensions import viewer
+
+    ProjectStore(settings.home).create("alpha", folder=workspace)
+    assert viewer.open_project_viewer(settings.with_(project_viewer=False), workspace, "alpha") is None
+    assert no_browser == []
+    try:
+        url = viewer.open_project_viewer(settings, workspace, "alpha")
+        assert url.endswith("/projects?slug=alpha") and no_browser == [url]
+    finally:
+        viewer.stop_viewer(workspace)

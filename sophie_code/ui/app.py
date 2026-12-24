@@ -371,6 +371,21 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             self.info(escape(err), "error")
         return True
 
+    def show_project_viewer(self) -> None:
+        """Open the open project's page in the local viewer (unless SOPHIE_PROJECT_VIEWER=0)."""
+        slug = getattr(self.agent.settings, "project", None)
+        if not slug:
+            return
+        from sophie_code.extensions import viewer
+
+        try:
+            url = viewer.open_project_viewer(self.agent.settings, self.agent.cwd, slug)
+        except OSError as exc:
+            self.info(f"could not start the viewer: {escape(str(exc))}", "error")
+            return
+        if url:
+            self.info(f"project viewer: {url}  (/viewer off closes it)")
+
     def leave_project(self) -> None:
         if self._busy("leaving the project"):
             return

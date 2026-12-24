@@ -386,6 +386,7 @@ def _project(app, arg):
             created = True
         if app.open_project(p.slug):
             app.markdown(views.card_markdown(store, store.get(p.slug), app.checkpointer, created=created))
+            app.show_project_viewer()
 
 
 @command("/tokens", "", "token usage", group="Model & settings")

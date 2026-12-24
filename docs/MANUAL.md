@@ -370,7 +370,7 @@ stopped.
 
 | Command | What it does |
 |---|---|
-| `/project spx puts` | opens the project (creates it, in the current folder, the first time). SOPHIE switches to its folder, loads its skills and latest progress, and starts a new conversation in it; the card shows the last "Next" steps |
+| `/project spx puts` | opens the project (creates it, in the current folder, the first time). SOPHIE switches to its folder, loads its skills and latest progress, and starts a new conversation in it; the card shows the last "Next" steps, and the project's page opens in the viewer (`SOPHIE_PROJECT_VIEWER=0` in `.env` turns that off) |
 | `/project list` | all projects: last update, latest progress, conversations, runs |
 | `/project` | the open project's card |
 | `/project save` | asks SOPHIE to save progress now |
@@ -389,7 +389,7 @@ and its default skills are in her instructions, so “continue” is enough.
 - **Runs:** every backtest and sweep made in a project is tagged with it; the viewer's Projects tab
   and `/viewer runs?project=<name>` list them.
 - **Conversations:** each one is recorded with its title; `/resume` or `/project resume` reopens them.
-- From a terminal: `sophie --project "spx puts"`.
+- From a terminal: `sophie --project "spx puts"` (also opens the project's viewer page).
 
 ## 13. MCP servers
 

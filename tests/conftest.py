@@ -32,6 +32,17 @@ def isolated_environ():
     os.environ.update(saved)
 
 
+@pytest.fixture(autouse=True)
+def no_browser(monkeypatch):
+    """Nothing in the suite may open a real browser window (the viewer, tearsheets, projects do on
+    purpose); calls are recorded here instead."""
+    import webbrowser
+
+    opened: list[str] = []
+    monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url) or True)
+    return opened
+
+
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     monkeypatch.delenv("SOPHIE_PLUGINS", raising=False)

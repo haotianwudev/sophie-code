@@ -3,6 +3,14 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.15.1: opening a project opens its viewer page
+
+- `/project <name>` and `sophie --project` open the project's page in the local viewer (started or
+  reused); the URL is shown in the log. `SOPHIE_PROJECT_VIEWER=0` in `.env` turns it off.
+- Tests: an autouse `no_browser` fixture records `webbrowser.open` so the suite never opens a
+  window; new test for the page URL and the off switch.
+- Verified: `uv run pytest -q` 146 passed; ruff clean.
+
 ## 2026-12-24 — v0.15.0: projects (`/project`)
 
 **What changed**
