@@ -3,6 +3,34 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.15.0: projects (`/project`)
+
+**What changed**
+- **`sophie_code/projects/`**: a project is `SOPHIE_HOME/projects/<slug>/` with `project.json`
+  (name, folder, description, default skills, conversations), `PROGRESS.md` (the model's log) and
+  `skills/`.
+- **`/project`**: `<name>` opens or creates (in the current folder) and rebuilds SOPHIE for it, in
+  its folder, with a new conversation and a card showing the last Next steps; `list`, `off`,
+  `resume` (last conversation), `save` (asks SOPHIE to save progress), `viewer`. `sophie --project`.
+- **The `project` plugin** (on while a project is open): a prompt section with the description,
+  default skills (paths, read first), the latest progress in full and earlier headlines, and how to
+  save progress; tools `project_progress`, `project_update`, `project_skill_save` (asks first). The
+  project's skills folder is the first skill source.
+- **Tracking**: every turn records its conversation in project.json (TUI and one-shot); backtests
+  and sweeps are tagged with the project (`run_projects`, many-to-many); `runs` lists the project's
+  own runs by default.
+- **Viewer**: a Projects tab (progress log newest first, runs with sweep trials folded, conversations
+  with titles); the Runs tab takes `?project=`.
+
+**Verified**
+- `uv run pytest -q`: 151 passed (7 new in `test_projects.py`), ruff clean.
+- Live on Qwen4, isolated SOPHIE_HOME: a project whose progress said "backtest a 30-delta put with
+  oos_start 2021-10-01". Session 1, prompt "continue": ran it (run tagged), saved progress with the
+  run id and next steps (sweep exits). Session 2, "continue with the first next step": ran the
+  exit_dte × take_profit sweep with oos_start, reported that the in-sample winner loses
+  out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
+  checked in headless Chrome.
+
 ## 2026-12-24 — v0.14.1: `/viewer off`
 
 - `/viewer off` closes the viewer (`stop` and `close` still work); usage, help and the MANUAL say

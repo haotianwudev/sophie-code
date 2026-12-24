@@ -1,0 +1,184 @@
+"""ProjectStore: projects on disk under SOPHIE_HOME/projects. Writes are locked and atomic."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+RESERVED = {"list", "off", "close", "stop", "viewer", "view", "resume", "save", "status", "new"}
+SLUG_RE = re.compile(r"[^a-z0-9]+")
+ENTRY_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) — (.*)$", re.M)
+MAX_THREADS = 200
+_LOCK = threading.Lock()
+
+
+class ProjectError(ValueError):
+    pass
+
+
+def slugify(name: str) -> str:
+    slug = SLUG_RE.sub("-", name.strip().lower()).strip("-")[:48]
+    if not slug:
+        raise ProjectError("a project name needs letters or digits")
+    if slug in RESERVED:
+        raise ProjectError(f"{slug!r} is a /project subcommand; pick another name")
+    return slug
+
+
+def now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+@dataclass
+class Project:
+    slug: str
+    name: str
+    folder: str = ""                 # the workspace SOPHIE opens in for this project
+    description: str = ""
+    skills: list[str] = field(default_factory=list)       # default skills, by name, read on start
+    threads: list[dict] = field(default_factory=list)     # {"id", "started", "last"}, newest last
+    created: str = field(default_factory=now)
+    updated: str = field(default_factory=now)
+
+
+@dataclass
+class ProgressEntry:
+    when: str
+    summary: str
+    body: str
+
+
+class ProjectStore:
+    def __init__(self, home: Path):
+        self.root = Path(home) / "projects"
+
+    # ---- paths -----------------------------------------------------------------------------
+    def dir(self, slug: str) -> Path:
+        return self.root / slug
+
+    def skills_dir(self, slug: str) -> Path:
+        return self.dir(slug) / "skills"
+
+    def progress_file(self, slug: str) -> Path:
+        return self.dir(slug) / "PROGRESS.md"
+
+    # ---- projects --------------------------------------------------------------------------
+    def list(self) -> list[Project]:
+        if not self.root.is_dir():
+            return []
+        out = [p for p in (self._read(d.name) for d in self.root.iterdir() if d.is_dir()) if p]
+        return sorted(out, key=lambda p: p.updated, reverse=True)
+
+    def get(self, slug: str) -> Project | None:
+        return self._read(slug) if slug else None
+
+    def find(self, name: str) -> Project | None:
+        """By slug or display name, case-insensitive."""
+        try:
+            hit = self.get(slugify(name))
+        except ProjectError:
+            hit = None
+        return hit or next((p for p in self.list() if p.name.lower() == name.strip().lower()), None)
+
+    def create(self, name: str, folder: Path | str = "", description: str = "") -> Project:
+        slug = slugify(name)
+        with _LOCK:
+            if self._read(slug):
+                raise ProjectError(f"project {slug!r} already exists")
+            p = Project(slug=slug, name=name.strip(), folder=str(Path(folder).resolve()) if folder else "",
+                        description=description.strip())
+            self.skills_dir(slug).mkdir(parents=True, exist_ok=True)
+            self.progress_file(slug).write_text(
+                f"# {p.name} — progress\n\nNewest last. Each entry: what was done, decisions, what is next.\n",
+                encoding="utf-8")
+            self._write(p)
+        return p
+
+    def update(self, slug: str, **changes) -> Project:
+        with _LOCK:
+            p = self._read(slug)
+            if p is None:
+                raise ProjectError(f"no project {slug!r}")
+            for k, v in changes.items():
+                if v is not None:
+                    setattr(p, k, v)
+            p.updated = now()
+            self._write(p)
+        return p
+
+    def touch_thread(self, slug: str, thread_id: str) -> None:
+        """Record that a conversation of this project had a turn now."""
+        with _LOCK:
+            p = self._read(slug)
+            if p is None:
+                return
+            stamp = now()
+            hit = next((t for t in p.threads if t["id"] == thread_id), None)
+            if hit:
+                hit["last"] = stamp
+                p.threads.remove(hit)
+                p.threads.append(hit)
+            else:
+                p.threads.append({"id": thread_id, "started": stamp, "last": stamp})
+            p.threads = p.threads[-MAX_THREADS:]
+            p.updated = stamp
+            self._write(p)
+
+    # ---- progress --------------------------------------------------------------------------
+    def add_progress(self, slug: str, summary: str, done: list[str] | None = None, next_steps: list[str] | None = None,
+                     notes: str = "", thread_id: str = "") -> ProgressEntry:
+        if not summary.strip():
+            raise ProjectError("summary is required: one line on where the work stands")
+        when = datetime.now().strftime("%Y-%m-%d %H:%M")
+        parts = []
+        if done:
+            parts.append("**Done**\n" + "\n".join(f"- {d.strip()}" for d in done if d.strip()))
+        if next_steps:
+            parts.append("**Next**\n" + "\n".join(f"- {n.strip()}" for n in next_steps if n.strip()))
+        if notes.strip():
+            parts.append("**Notes**\n" + notes.strip())
+        if thread_id:
+            parts.append(f"_thread {thread_id}_")
+        body = "\n\n".join(parts)
+        text = f"\n## {when} — {' '.join(summary.split())}\n\n{body}\n"
+        with _LOCK:
+            if self._read(slug) is None:
+                raise ProjectError(f"no project {slug!r}")
+            with self.progress_file(slug).open("a", encoding="utf-8") as fh:
+                fh.write(text)
+        self.update(slug)
+        return ProgressEntry(when, summary.strip(), body)
+
+    def progress(self, slug: str) -> list[ProgressEntry]:
+        f = self.progress_file(slug)
+        if not f.is_file():
+            return []
+        text = f.read_text(encoding="utf-8", errors="replace")
+        heads = list(ENTRY_RE.finditer(text))
+        out = []
+        for i, m in enumerate(heads):
+            end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+            out.append(ProgressEntry(m.group(1), m.group(2).strip(), text[m.end():end].strip()))
+        return out
+
+    # ---- io ----------------------------------------------------------------------------------
+    def _read(self, slug: str) -> Project | None:
+        f = self.dir(slug) / "project.json"
+        if not f.is_file():
+            return None
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        known = set(Project.__dataclass_fields__)
+        return Project(**{k: v for k, v in data.items() if k in known})
+
+    def _write(self, p: Project) -> None:
+        from sophie_code.tools.config import _atomic_write
+
+        self.dir(p.slug).mkdir(parents=True, exist_ok=True)
+        _atomic_write(self.dir(p.slug) / "project.json", json.dumps(asdict(p), indent=2, ensure_ascii=False) + "\n")

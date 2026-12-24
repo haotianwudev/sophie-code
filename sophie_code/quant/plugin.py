@@ -72,7 +72,7 @@ def load(ctx: PluginContext) -> Plugin | None:
     from sophie_code.quant.tools import ASK_BEFORE, make_tools
 
     home = QuantHome.from_settings(ctx.settings)
-    tools = make_tools(home)
+    tools = make_tools(home, project=getattr(ctx.settings, "project", None))
     try:
         n = len(datasets.list_datasets(home))
     except datasets.DatasetError:

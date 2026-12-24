@@ -1,0 +1,248 @@
+"""Projects: the store, the plugin (prompt, tools, skills), quant run tagging, /project, the TUI
+flow (open, track threads, leave) and the viewer's Projects tab. Offline."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import urllib.request
+
+import pytest
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+
+from sophie_code.core.agent import build_agent, skill_sources
+from sophie_code.extensions.plugins import PluginContext
+from sophie_code.projects import plugin as project_plugin
+from sophie_code.projects import views
+from sophie_code.projects.store import ProjectError, ProjectStore, slugify
+from sophie_code.ui.app import SophieApp
+
+from .conftest import scripted
+
+
+def _skill(folder, name, desc="does a thing"):
+    d = folder / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {desc}\n---\n\nSteps.\n", encoding="utf-8")
+
+
+# ---- store -------------------------------------------------------------------------------------
+
+def test_store_create_find_threads_and_progress(tmp_path):
+    store = ProjectStore(tmp_path / "home")
+    assert slugify("SPX Put Writing!") == "spx-put-writing"
+    with pytest.raises(ProjectError):
+        slugify("list")
+    p = store.create("SPX Put Writing", folder=tmp_path, description="short puts on SPX")
+    assert store.find("spx put writing").slug == p.slug == "spx-put-writing"
+    with pytest.raises(ProjectError, match="exists"):
+        store.create("spx-put-writing")
+    store.touch_thread(p.slug, "t1")
+    store.touch_thread(p.slug, "t2")
+    store.touch_thread(p.slug, "t1")  # back to t1: it becomes the newest
+    assert [t["id"] for t in store.get(p.slug).threads] == ["t2", "t1"]
+    store.add_progress(p.slug, "loaded the chain", done=["registered spx_2021"], next_steps=["run the 30d put"],
+                       notes="delta bands wide", thread_id="t1")
+    store.add_progress(p.slug, "first backtest", next_steps=["sweep exit_dte", "check OOS"])
+    entries = store.progress(p.slug)
+    assert [e.summary for e in entries] == ["loaded the chain", "first backtest"]
+    assert views.next_steps(entries[-1].body) == ["sweep exit_dte", "check OOS"]
+    assert "_thread t1_" in entries[0].body
+    with pytest.raises(ProjectError):
+        store.add_progress(p.slug, "  ")
+
+
+# ---- plugin ------------------------------------------------------------------------------------
+
+def test_plugin_prompt_tools_and_project_skills(settings, workspace):
+    store = ProjectStore(settings.home)
+    p = store.create("alpha", folder=workspace)
+    _skill(settings.home / "skills", "quant-rules")
+    store.update(p.slug, skills=["quant-rules", "gone-skill"])
+    store.add_progress(p.slug, "set up", next_steps=["run the baseline"])
+    s = settings.with_(project=p.slug)
+    assert skill_sources(s, workspace)[0][0] == "project"  # the project's own skills come first
+
+    plug = project_plugin.load(PluginContext(s, llm=None, cwd=workspace))
+    assert "## Project: alpha" in plug.prompt and "run the baseline" in plug.prompt
+    assert "/~sophie/skills/quant-rules/SKILL.md" in plug.prompt and "gone-skill`: (not found" in plug.prompt
+    assert plug.ask_before == ["project_skill_save"] and plug.status() == "project alpha"
+    tools = {t.name: t for t in plug.tools}
+
+    out = tools["project_progress"].invoke({"summary": "baseline done", "done": ["ran it"], "next_steps": ["sweep"]},
+                                           config={"configurable": {"thread_id": "th-9"}})
+    assert "Saved progress" in out and "_thread th-9_" in store.progress(p.slug)[-1].body
+    out = tools["project_skill_save"].invoke({"name": "spx-layout", "description": "where the chain lives",
+                                              "body": "D:/sophie-data"})
+    assert (store.skills_dir(p.slug) / "spx-layout" / "SKILL.md").is_file() and "spx-layout" in store.get(p.slug).skills
+    assert "Error" in tools["project_skill_save"].invoke({"name": "Bad Name", "description": "x", "body": "y"})
+    out = tools["project_update"].invoke({"description": "SPX research", "add_skills": ["nope"], "remove_skills": ["gone-skill"]})
+    assert "Not found (not added): nope" in out
+    assert store.get(p.slug).description == "SPX research" and "gone-skill" not in store.get(p.slug).skills
+
+    assert project_plugin.load(PluginContext(settings, llm=None, cwd=workspace)) is None  # no project open
+    with pytest.raises(ProjectError):
+        project_plugin.load(PluginContext(settings.with_(project="missing"), llm=None, cwd=workspace))
+
+
+def test_quant_runs_are_tagged_with_the_project(tmp_path):
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("pyarrow")
+    from sophie_code.quant import datasets, engines, runner
+    from sophie_code.quant.home import QuantHome
+    from sophie_code.quant.store import RunStore
+
+    class Flat(engines.Engine):
+        name, role, summary = "flat_test", "bars", "x"
+
+        def version(self):
+            return "flat/1"
+
+        def guide(self):
+            return ""
+
+        def run(self, spec, ds, workdir):
+            idx = pd.bdate_range("2023-01-02", periods=30)
+            return engines.EngineResult(equity=pd.Series(range(100, 130), index=idx, dtype=float))
+
+    engines.engine_classes()
+    engines.register(Flat)
+    try:
+        home = QuantHome(root=tmp_path / "home" / "quant", data_dir=tmp_path, qlib_python=tmp_path)
+        f = tmp_path / "b.csv"
+        f.write_text("date,symbol,close\n2023-01-02,SPY,1\n")
+        datasets.add(home, "b", str(f), "bars")
+        spec = {"engine": "flat_test", "data": "b", "params": {}}
+        run = runner.run_spec(home, spec, project="alpha")
+        runner.run_spec(home, spec, project="beta")  # same run from the store, tagged again
+        runner.run_spec(home, {**spec, "params": {"x": 1}})  # outside any project
+        store = RunStore(home)
+        assert store.projects_of(run["run_id"]) == ["alpha", "beta"]
+        assert [r["run_id"] for r in store.list(project="alpha")] == [run["run_id"]]
+        assert len(store.list()) == 2
+        assert len(views.project_runs(tmp_path / "home", "beta")) == 1
+    finally:
+        engines._REGISTRY.pop("flat_test", None)
+
+
+# ---- /project and the TUI ------------------------------------------------------------------------
+
+def test_project_command_opens_tracks_and_leaves(settings, workspace, tmp_path):
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    llm = scripted(AIMessage(content="Picking up: run the baseline."), AIMessage(content="ok"))
+    agent = build_agent(settings, cwd=other, checkpointer=InMemorySaver(), llm=llm)
+    store = ProjectStore(settings.home)
+    p = store.create("alpha", folder=workspace)
+    store.add_progress(p.slug, "set up", next_steps=["run the baseline"])
+    app = SophieApp(agent, agent.graph.checkpointer)
+    shown = []
+
+    async def go():
+        async with app.run_test(size=(110, 40)) as pilot:
+            app.markdown = lambda text: shown.append(text)
+            app.query_one("#prompt").value = "/project alpha"
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            assert app.agent.settings.project == "alpha" and app.agent.cwd == workspace.resolve()
+            assert any(pl.name == "project" for pl in app.agent.plugins)
+            first_thread = app.thread_id
+            app.query_one("#prompt").value = "continue"
+            await pilot.press("enter")
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if not app.running:
+                    break
+            app.query_one("#prompt").value = "/project off"
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            return first_thread
+
+    first_thread = asyncio.run(go())
+    assert any("Project alpha" in t and "run the baseline" in t for t in shown)  # the card with Next
+    assert [t["id"] for t in store.get("alpha").threads] == [first_thread]
+    assert app.agent.settings.project is None
+
+
+def test_project_command_creates_lists_saves(monkeypatch, tmp_path):
+    from sophie_code.ui.commands import COMMANDS
+
+    home, cwd = tmp_path / "home", tmp_path / "ws"
+    cwd.mkdir()
+
+    class FakeApp:
+        def __init__(self):
+            self.agent = type("A", (), {"settings": type("S", (), {"home": home, "project": None})(), "cwd": cwd})()
+            self.checkpointer = None
+            self.msgs, self.opened, self.submitted = [], [], []
+
+        def markdown(self, t):
+            self.msgs.append(t)
+
+        def info(self, t, *a):
+            self.msgs.append(t)
+
+        def open_project(self, slug):
+            self.opened.append(slug)
+            self.agent.settings.project = slug
+            return True
+
+        def submit(self, text, shown=None):
+            self.submitted.append(shown)
+
+    app, cmd = FakeApp(), COMMANDS["/project"]
+    cmd.run(app, "")
+    assert "No projects yet" in app.msgs[-1]
+    cmd.run(app, "Vol Study")
+    assert app.opened == ["vol-study"] and "created" in app.msgs[-1]
+    assert ProjectStore(home).get("vol-study").folder == str(cwd.resolve())
+    cmd.run(app, "list")
+    assert "Vol Study" in app.msgs[-1] and "◀" in app.msgs[-1]
+    cmd.run(app, "save")
+    assert app.submitted == ["/project save"]
+    cmd.run(app, "list!")  # punctuation only differs: still a name, and a reserved one
+    assert "subcommand" in app.msgs[-1]
+
+
+# ---- viewer ------------------------------------------------------------------------------------
+
+def test_viewer_projects_tab(tmp_path):
+    from sophie_code.extensions import viewer
+
+    home = tmp_path / "home"
+    store = ProjectStore(home)
+    p = store.create("alpha", folder=tmp_path, description="desc <b>")
+    store.touch_thread(p.slug, "th-1")
+    store.add_progress(p.slug, "did **things**", done=["a"], next_steps=["b"])
+    server = viewer.UnifiedViewerServer(home=home, cwd=tmp_path, port=0).start()
+    try:
+        def get(path):
+            try:
+                with urllib.request.urlopen(server.url + path, timeout=5) as r:
+                    return r.status, r.read().decode()
+            except urllib.error.HTTPError as exc:
+                return exc.code, exc.read().decode()
+
+        code, html = get("/projects")
+        assert code == 200 and "SOPHIE Viewer — Projects" in html and "__HAS_" not in html
+        listing = json.loads(get("/api/projects")[1])["projects"]
+        assert listing[0]["slug"] == "alpha" and listing[0]["entries"] == 1 and listing[0]["threads"] == 1
+        detail = json.loads(get("/api/project?slug=alpha")[1])
+        assert detail["description"] == "desc <b>" and detail["progress"][0]["summary"] == "did **things**"
+        assert detail["threads"][0]["id"] == "th-1"
+        assert get("/api/project?slug=../x")[0] == 404 and get("/api/project?slug=nope")[0] == 404
+        assert 'href="/projects"' in get("/sqlite")[1]
+    finally:
+        server.stop()
+
+
+def test_one_shot_runs_are_project_conversations(settings, workspace, capsys):
+    from sophie_code.cli import run_once
+
+    store = ProjectStore(settings.home)
+    store.create("alpha", folder=workspace)
+    agent = build_agent(settings.with_(project="alpha"), cwd=workspace, checkpointer=InMemorySaver(),
+                        llm=scripted(AIMessage(content="done")))
+    assert run_once(agent, "continue", auto_approve=False, quiet=True) == 0
+    assert len(store.get("alpha").threads) == 1

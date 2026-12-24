@@ -117,7 +117,8 @@ def score_in_sample(store: RunStore, run: dict, cut: str | None, objective: str)
 
 
 def run_sweep(home: QuantHome, base_spec: dict | str, grid: dict[str, Any], *, oos_start: str | None = None,
-              n_trials: int | None = None, objective: str = "sharpe", study_name: str | None = None) -> dict:
+              n_trials: int | None = None, objective: str = "sharpe", study_name: str | None = None,
+              project: str | None = None) -> dict:
     import optuna
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -171,7 +172,7 @@ def run_sweep(home: QuantHome, base_spec: dict | str, grid: dict[str, Any], *, o
         trial_spec = {**spec.to_dict(), "name": f"{name}#{trial.number}", "end": is_end, "oos_start": None,
                       "params": params}
         try:
-            run = runner.run_spec(home, trial_spec)
+            run = runner.run_spec(home, trial_spec, project=project)
         except (SpecError, runner.RunError, datasets.DatasetError) as exc:
             trial.set_user_attr("error", str(exc)[:300])
             raise
@@ -229,7 +230,7 @@ def run_sweep(home: QuantHome, base_spec: dict | str, grid: dict[str, Any], *, o
             out["dsr_sr_std"] = "trials" if sr_std else "standard error"
 
     final = {**spec.to_dict(), "name": f"{base} best", "oos_start": oos, "params": {**spec.params, **best_params}}
-    out["final_run"] = runner.run_spec(home, final)
+    out["final_run"] = runner.run_spec(home, final, project=project)
     if engine.equity_basis == "closed_trades":
         out["warnings"].append("equity moves only when trades close: Sharpe, PSR and DSR are inflated; "
                                "use them to rank trials, not as absolute numbers")

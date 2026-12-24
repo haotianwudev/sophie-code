@@ -34,6 +34,10 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
     """Run one task on a fresh thread and print the final answer. Gated tools (edits, shell) are
     rejected unless auto_approve."""
     cfg = {"configurable": {"thread_id": new_thread_id()}, "recursion_limit": 300}
+    if getattr(agent.settings, "project", None):  # a one-shot task in a project is one of its conversations
+        from sophie_code.projects.store import ProjectStore
+
+        ProjectStore(agent.settings.home).touch_thread(agent.settings.project, cfg["configurable"]["thread_id"])
     payload = {"messages": [HumanMessage(content=task)]}
     log = (lambda *a: None) if quiet else (lambda s: print(s, file=sys.stderr, flush=True))
     tries = 0
@@ -106,6 +110,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--no-plugins", action="store_true", help="skip entry-point plugins")
     p.add_argument("-c", "--continue", dest="continue_", action="store_true", help="resume the most recent conversation")
     p.add_argument("--resume", metavar="ID", default=None, help="resume a conversation by id (see /resume)")
+    p.add_argument("--project", default=None, metavar="NAME", help="open a project (see /project)")
     p.add_argument("--check", action="store_true", help="check the model endpoint does tool calling, then exit")
     p.add_argument("--version", action="version", version=f"sophie-code {__version__}")
     return p.parse_args(argv)
@@ -142,9 +147,19 @@ def _main(args) -> int:
         think=None if args.think is None else args.think == "on",
         entry_point_plugins=False if args.no_plugins else None,
     )
+    project_folder = None
+    if args.project:
+        from sophie_code.projects.store import ProjectStore
+
+        proj = ProjectStore(settings.home).find(args.project)
+        if proj is None:
+            print(f"no project {args.project!r}; create it inside SOPHIE with /project {args.project}", file=sys.stderr)
+            return 2
+        settings = settings.with_(project=proj.slug)
+        project_folder = Path(proj.folder) if proj.folder and Path(proj.folder).is_dir() else None
     say = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
     one_shot = bool(args.non_interactive) or not sys.stdin.isatty()
-    cwd = Path(args.cwd) if args.cwd else Path.cwd()
+    cwd = Path(args.cwd) if args.cwd else (project_folder or Path.cwd())
     checkpointer = checkpointer_for(settings.threads_db)
 
     def build(step=None) -> Agent:

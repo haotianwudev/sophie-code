@@ -24,6 +24,8 @@ tools, shell, todos, subagents, summarisation, memory and skills. SOPHIE adds:
 - conversations you can resume
 - one home folder for settings and data
 - a plugin seam for domain subagents
+- projects: named pieces of work with their own skills, progress log, conversations and runs,
+  picked up where they stopped (§4 Projects)
 - a quant research layer: named datasets, backtest engines run from specs (options via optopsy,
   stock selection via qlib in its own environment), one results store (§4 Quant research)
 
@@ -44,7 +46,8 @@ tools, shell, todos, subagents, summarisation, memory and skills. SOPHIE adds:
 | Python env | the repo's own `.venv`, managed by **uv** from `uv.lock` (Python from `.python-version`) |
 | `sophie` command | `~/.local/bin/sophie.cmd` → `uv run --project <repo> python -m sophie_code` (written by `scripts/install-windows.ps1` / `install.sh`). uv re-syncs `.venv` from the lock on every launch, so a new dependency never breaks the command. |
 | Desktop shortcut | `scripts/install-shortcut.ps1`: Windows Terminal → `sophie` in a chosen folder |
-| User data | `~/sophie-code-cache/` (`SOPHIE_HOME`): `.env`, `threads.sqlite`, `plans/`, `AGENTS.md`, `skills/`, `sophie.ico`, `quant/` |
+| User data | `~/sophie-code-cache/` (`SOPHIE_HOME`): `.env`, `threads.sqlite`, `plans/`, `AGENTS.md`, `skills/`, `sophie.ico`, `quant/`, `projects/` |
+| Projects | `SOPHIE_HOME/projects/<slug>/`: `project.json` (name, folder, description, default skills, threads), `PROGRESS.md` (the model's progress log), `skills/` |
 | Quant state | `SOPHIE_HOME/quant/`: `datasets.json` (registry), `runs.sqlite` + `runs/<id>/` (results), `envs/qlib/` (qlib's own Python 3.12 venv, several GB with its dependencies, made by `python -m sophie_code.quant install-qlib`) |
 | Quant data | big files stay where they are (`D:\sophie-data\spx_options_2021.sqlite`, `D:\sophie-data\bars\`); built qlib folders go to `SOPHIE_QUANT_DATA` = `D:\sophie-data\qlib\`. Registered here: `spx_2021`, `us_largecap`, `us_largecap_qlib` |
 | Local model | Qwen4-35B-A3B UD-IQ3_S GGUF plus `mmproj-F16.gguf` (vision) via llama.cpp on :8080. The start command lives in `.env` as `SOPHIE_SERVER_CMD`, and SOPHIE starts it when it is down. |
@@ -86,6 +89,10 @@ sophie_code/
     viewer.py                  `/viewer`: one local read-only web app (127.0.0.1): Wiki, SQLite, Runs tabs;
                                `viewer_sql` tool pushes queries to the open tab (built-in plugin)
     wiki_viewer.py             the Wiki tab: its HTML and page / search / raw / lint payloads
+  projects/                    named pieces of work SOPHIE leaves and picks up again (built-in plugin)
+    store.py                   ProjectStore: project.json, PROGRESS.md (entries), threads, skills/
+    plugin.py                  active when Settings.project is set: prompt section + three tools
+    views.py                   /project cards and list; the viewer's Projects payloads
   quant/                       quant research: datasets, backtest engines, one results store (built-in plugin)
     home.py  spec.py           QuantHome (paths) · Spec (engine + data + dates + params), run ids
     datasets.py                named datasets: SQLite / Parquet / CSV / qlib folder; roles; column mapping; load
@@ -175,7 +182,10 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `quant/sweep.py` | `run_sweep`: study per experiment (hash of spec, grid, oos_start, objective, engine version, data), GridSampler for lists / seeded TPE for ranges, trials scored before `oos_start` on trades closed by then, failures caught, DSR with the trials' Sharpe dispersion, final run with `oos_start`; summary in `quant/sweeps/<study>.json` | `OBJECTIVES` |
 | `quant/tearsheet.py` | `summary` (only what the run lacks: Sortino, Calmar, Omega, tail, skew, kurtosis, months, up/flat days), `html_report` (Agg backend, lock), `equity_basis(run)` (old runs fall back to their engine's) | |
 | `quant/tools.py`, `quant/plugin.py` | `datasets`, `dataset_add`*, `backtest_guide`, `backtest`, `sweep`, `runs` (list/show/compare/tearsheet/delete), `quant_setup`* (* asks first); prompt section; `/quant` | a tool in `make_tools` |
-| `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands | |
+| `projects/store.py` | `ProjectStore`: `create` (slug, folder), `find`, `update`, `touch_thread` (newest last, 200 kept), `add_progress` / `progress` (`## <when> — <summary>` entries with Done / Next / Notes); locked, atomic writes | fields on `Project` |
+| `projects/plugin.py` | when `Settings.project` is set: prompt section (description, default skills with their paths, latest progress in full + earlier headlines, how to save progress), tools `project_progress` (thread id from the run config), `project_update`, `project_skill_save`*; status segment, banner | `build_prompt` |
+| `projects/views.py` | `/project` list and card (Markdown), `next_steps`, `project_runs`; `projects_payload` / `project_payload` for the viewer (titles read-only from threads.sqlite) | |
+| `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands (`open_project` / `leave_project` rebuild the agent; each new turn records the thread in the open project) | |
 | `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |
 | `ui/talk.py` | `TalkMixin`: mid-turn queue, delivery marks, `/btw` | |
 | `ui/recovery.py` | `RecoveryMixin`: reports, recovery turns, Textual's last-resort hook | |
@@ -296,6 +306,34 @@ deepagents summarises.
 - `init_home` runs before `Settings()` is built.
 - The `.env` uses single quotes for values with spaces or backslashes, because python-dotenv reads
   single quotes literally.
+
+**Projects** (`sophie_code/projects/`, `/project`, the built-in `project` plugin).
+
+A project is a folder of plain files, so nothing depends on a conversation surviving:
+
+```
+/project <name> ─► ProjectStore.find / create (folder = current workspace)
+                 └► app.open_project(slug): build_agent(settings.with_(project=slug), cwd=project folder)
+                      ├─ skill_sources: projects/<slug>/skills/ first, then personal, then the workspace's
+                      ├─ project plugin: prompt = description + default skills (paths) + latest progress
+                      │                  tools  = project_progress, project_update, project_skill_save*
+                      ├─ quant plugin: make_tools(home, project=slug) -> every run / sweep tagged
+                      └─ a new conversation; each turn's thread recorded in project.json
+next session: the same prompt is rebuilt from the files, so the model starts from the default skills and
+the last "Next" list ("continue" is enough)
+```
+
+- **Progress is the model's job**, prompted three ways: the prompt says when to save (a piece of work
+  done, before stopping, when asked), `/project save` asks explicitly, and the tool's arguments
+  (summary, done, next_steps, notes) force the shape a next session needs. Entries point to run ids
+  and files instead of copying numbers that would go stale.
+- **Switching rebuilds the agent** (`open_project`, `leave_project`) rather than patching the live
+  one: the prompt, tools and skills all derive from `Settings.project`, and `/reload` keeps it. A
+  model passed in from outside (tests) is kept across the switch; SOPHIE's own is rebuilt.
+- **Runs belong to projects many-to-many** (`run_projects` in runs.sqlite): runs are
+  content-addressed, so the same spec opened in two projects is one run with two tags.
+- `Settings.project` never comes from `.env`: a new window starts outside any project
+  (`sophie --project <name>` opens one at launch, in its folder).
 
 **Quant research** (`sophie_code/quant/`, the built-in `quant` plugin).
 
@@ -430,6 +468,10 @@ backtest(spec) ─► runner.run_spec ─► Spec.parse ─► engines.get(engin
 - `test_structure.py`: `ui/` is a leaf, imports are absolute, every subpackage documents its job.
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.
+- `test_projects.py`: the store (slugs, threads order, progress parsing), the plugin (prompt, tools,
+  thread id from the run config, project skills first), quant run tagging, `/project` through the
+  real TUI (open in the project folder, card, thread tracked, off) and a fake app (create, list,
+  save, reserved names), one-shot tracking, the viewer's Projects tab.
 - `test_quant_research.py`: sweeps on a fake registered engine (in-sample-only scoring beats a
   trade that closes after the cut, study identity and resume, failed / empty trials, refusals),
   DSR, tearsheets (closed-trade warning, no duplicated metrics, threads, old runs' basis).
@@ -507,6 +549,8 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | `/viewer` showed no Wiki tab | `viewer_sql` had started the shared server first without the configured wiki | the tool passes `SOPHIE_WIKI_DIR`; a reused server adopts a wiki store it lacks |
 | A 900-point curve was not downsampled to 600 | floor division gave step 1 | ceiling division |
 | (operations) a `taskkill /FI "WINDOWTITLE eq *"` to stop a test server | that filter matches every windowed process on the machine | stop test servers by PID (`netstat -ano` → `taskkill /PID`), never by a broad filter |
+| `/project off` left the project set | `Settings.with_` ignores None (it is built for optional CLI flags) | unset with `dataclasses.replace(settings, project=None)` |
+| A project's one-shot (`-n`) conversation was missing from project.json | thread tracking lived only in the TUI's turn start | `cli.run_once` records the thread too |
 | `__version__` says 2.2.0, pip says 2.3.0 | optopsy's `__version__` string is stale | read versions with `importlib.metadata.version` |
 | A RuntimeWarning printed over the TUI during a backtest | empyrical divides by zero on short samples; `catch_warnings` is not thread-safe and tools run in threads | a process-wide `filterwarnings` for empyrical in `engines/options.py` |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
@@ -545,6 +589,9 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 - **Sampling in the client, per model family**, so existing server scripts work unchanged.
 - **One home folder** (`~/sophie-code-cache`) for everything the user owns: settings, data, plans.
 - **uv for Python packages**: a lock file, a standalone `.venv`, `uv run` at launch.
+- **Projects as files plus a prompt section**, not a separate memory system: PROGRESS.md and
+  project.json are readable by people, the viewer and the model's own file tools; picking up work
+  needs nothing but rebuilding the prompt from them.
 - **Backtests by spec, not by code.** The model chooses; tested engines compute. Every engine shares
   one result shape (daily equity, optional trades) so metrics, flags, storage and comparison are
   written once.

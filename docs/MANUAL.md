@@ -34,6 +34,7 @@ SOPHIE keeps is there:
 | `plans/` | every plan you approved in plan mode, as Markdown |
 | `AGENTS.md` | long-term memory, loaded every turn |
 | `skills/` | your personal skills |
+| `projects/` | one folder per project: `project.json`, `PROGRESS.md`, `skills/` (`/project`) |
 
 Precedence: a CLI flag beats a real environment variable, which beats `.env`, which beats the
 built-in default. In `.env`, put values containing spaces or backslashes in **single quotes**.
@@ -89,6 +90,7 @@ git diff | sophie -q -n "review this diff"                              # piped 
 | `-q` | with `-n`: print only the answer |
 | `-c`, `--continue` | resume the most recent conversation |
 | `--resume ID` | resume a conversation by id |
+| `--project NAME` | open a project at launch, in its folder |
 | `--auto-approve` | approve edits and shell without asking (with `-n`, gated calls are rejected unless this is set) |
 | `--model`, `--provider`, `--base-url` | choose the model (see §8) |
 | `--think on/off` | the model's thinking (default on) |
@@ -211,6 +213,7 @@ commands included):
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
+| `/project`, `/project <name>\|list\|off\|resume\|save\|viewer` | projects: open (or create) one with its skills, progress, conversations and runs; list them; leave; reopen its last conversation; save progress now; see it in the browser (§12) |
 | `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<port>\|off` | the local web viewer: Wiki, SQLite databases, backtest runs with charts (read-only, opens your browser) |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, page link graph |
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
@@ -359,7 +362,36 @@ every result look better; SOPHIE warns about it.
 [engine]`, `run <spec.json|yaml> [--force]`, `runs`, `show <id>`, `compare <id> <id>`,
 `install-qlib`, `build-qlib <bars> [--name N --start D --end D --overwrite]`.
 
-## 12. MCP servers
+## 12. Projects
+
+A project is a piece of work you come back to: an SPX put study, a paper replication, a refactor.
+SOPHIE keeps everything about it in `~/sophie-code-cache/projects/<name>/` and picks up where it
+stopped.
+
+| Command | What it does |
+|---|---|
+| `/project spx puts` | opens the project (creates it, in the current folder, the first time). SOPHIE switches to its folder, loads its skills and latest progress, and starts a new conversation in it; the card shows the last "Next" steps |
+| `/project list` | all projects: last update, latest progress, conversations, runs |
+| `/project` | the open project's card |
+| `/project save` | asks SOPHIE to save progress now |
+| `/project resume` | reopens the project's most recent conversation |
+| `/project viewer` | the project in the browser: progress log, runs, conversations |
+| `/project off` | leaves the project |
+
+**How picking up works.** While a project is open SOPHIE saves progress herself, with
+`project_progress`, when a piece of work is done or you stop: a one-line summary, what was done,
+the next steps and notes (decisions, run ids, files). Next time you open the project those notes
+and its default skills are in her instructions, so “continue” is enough.
+
+- **Skills:** "save what you learned about the data layout as a project skill" writes
+  `projects/<name>/skills/<skill>/SKILL.md`; default skills (`project_update`) are read at the
+  start of every session. Personal and workspace skills can be defaults too.
+- **Runs:** every backtest and sweep made in a project is tagged with it; the viewer's Projects tab
+  and `/viewer runs?project=<name>` list them.
+- **Conversations:** each one is recorded with its title; `/resume` or `/project resume` reopens them.
+- From a terminal: `sophie --project "spx puts"`.
+
+## 13. MCP servers
 
 SOPHIE calls external [MCP](https://modelcontextprotocol.io) servers, configured exactly like Claude
 Code:
@@ -382,7 +414,7 @@ Code:
 - **Checking:** `/mcp` shows what loaded and what failed. A broken server never stops SOPHIE. Each
   stdio server's log is in `~/sophie-code-cache/logs/mcp-<server>.log`.
 
-## 13. LLM Wiki
+## 14. LLM Wiki
 
 Open any folder following the LLM Wiki layout (`raw/` immutable sources, `wiki/` agent-owned
 Markdown pages, `index.md` catalog, `log.md` append-only trail, `AGENTS.md` schema) and SOPHIE
@@ -405,7 +437,7 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   with `viewer_sql`, e.g. "show me puts by month in the viewer") and a **Runs** tab for backtests.
   Standalone: `uv run python -m sophie_code.extensions.viewer --cwd <folder> [--port N] [--db file]`.
 
-## 14. Using SOPHIE from your phone (Telegram)
+## 15. Using SOPHIE from your phone (Telegram)
 
 No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge using outbound polling:
 
@@ -425,7 +457,7 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
 - **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/wiki`).
 - Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.
 
-## 15. When something goes wrong
+## 16. When something goes wrong
 
 SOPHIE never crashes on an error.
 1. It writes a debug report to `~/sophie-code-cache/errors/<time>-<Error>.txt` and opens it in your
@@ -441,7 +473,7 @@ SOPHIE never crashes on an error.
 Set `SOPHIE_OPEN_ERRORS=0` in `.env` to keep saving reports without opening them. Attach a report
 when you file a bug.
 
-## 16. Skills, memory, web
+## 17. Skills, memory, web
 
 - **Skills.** A skill is a folder holding a `SKILL.md` that starts with frontmatter:
 
@@ -463,7 +495,7 @@ when you file a bug.
     use those instead, or force one with `SOPHIE_SEARCH`.
   - `web_fetch` reads a page as plain text.
 
-## 17. Plugins
+## 18. Plugins
 
 A plugin adds subagents, tools, prompt text and slash commands from another package:
 
@@ -490,7 +522,7 @@ Run `sophie` in an environment where both packages are installed, or pass
 `--plugin my_pkg.sophie_plugin:load`. Use `ctx.llm` to share the session's model. A plugin that
 fails to load shows under `/plugins`; it never stops SOPHIE.
 
-## 18. Troubleshooting
+## 19. Troubleshooting
 
 | Symptom | Fix |
 |---|---|

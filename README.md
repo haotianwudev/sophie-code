@@ -24,6 +24,7 @@ It runs on a local model by default: Qwen4 served by llama.cpp.
 - **Reads documents and sees pictures:** PDF, Word, Excel, PowerPoint, CSV, Parquet, notebooks; screenshots and charts through the model's vision.
 - **Talk to it while it works:** messages typed mid-turn reach it before its next step; `/btw` asks a side question.
 - **MCP and SQLite:** external MCP servers (Claude Code's `.mcp.json` format) and read-only SQL on SQLite files, e.g. option data for backtests.
+- **Projects:** `/project <name>` keeps a piece of work's skills, progress log, conversations and backtest runs together; next time SOPHIE picks up from the last "Next" steps.
 - **Quant research:** name a dataset once (SQLite, Parquet, CSV), then ask for backtests: option strategies through optopsy, stock-selection models through Microsoft qlib (in its own environment). Every result is stored, comparable and comes with its red flags.
 - **Remembers:** conversations can be resumed (`/resume`, `sophie -c`). Long-term memory lives in `~/sophie-code-cache/AGENTS.md`.
   It reads the project's `AGENTS.md`/`CLAUDE.md` and skills from `.agents/skills` or `.claude/skills`.

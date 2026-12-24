@@ -1,0 +1,139 @@
+"""The built-in project plugin: active only when Settings.project names a project.
+
+Adds a prompt section (what the project is, which skills to read first, where the work stands,
+how to save progress) and three tools:
+
+    project_progress    append an entry to PROGRESS.md (summary, done, next, notes; thread id added)
+    project_update      change the description or the default skills
+    project_skill_save  write a skill into the project's skills/ folder (asks first)
+"""
+
+from __future__ import annotations
+
+import re
+
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
+
+from sophie_code.extensions.plugins import Plugin, PluginContext
+from sophie_code.projects.store import ProjectError, ProjectStore
+
+PROGRESS_IN_PROMPT = 2500   # characters of the latest progress entry shown in the prompt
+EARLIER_IN_PROMPT = 6       # earlier entries listed by headline
+SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def _skills(settings, cwd) -> dict:
+    from sophie_code.core.agent import skill_sources
+    from sophie_code.extensions.skills import discover
+
+    return {s.name: s for s in discover(skill_sources(settings, cwd))}
+
+
+def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
+    p = store.get(slug)
+    found = _skills(settings, cwd)
+    lines = [f"## Project: {p.name}"]
+    if p.description:
+        lines.append(p.description)
+    lines.append(f"Folder: {p.folder or cwd}. Project files (progress, skills): `/~sophie/projects/{slug}/`.")
+    if p.skills:
+        lines.append("\n**Default skills: read each SKILL.md before you start working on this project.**")
+        for name in p.skills:
+            s = found.get(name)
+            lines.append(f"- `{name}`: {s.virtual_path} — {s.description}" if s else f"- `{name}`: (not found; tell the user)")
+    entries = store.progress(slug)
+    if entries:
+        last = entries[-1]
+        body = last.body if len(last.body) <= PROGRESS_IN_PROMPT else last.body[:PROGRESS_IN_PROMPT] + "\n…(see PROGRESS.md)"
+        lines += ["", f"**Where the work stands** (latest progress, {last.when}): {last.summary}", body]
+        earlier = entries[-1 - EARLIER_IN_PROMPT:-1]
+        if earlier:
+            lines.append("Earlier: " + "; ".join(f"{e.when[:10]} {e.summary}" for e in reversed(earlier)))
+    else:
+        lines.append("\nNo progress saved yet: this is the project's first session.")
+    lines += ["", "### Working in a project",
+              "- At the start of a conversation, use the latest progress (above) and the default skills to "
+              "pick up where the work stopped: say what is next and continue it unless the user asks otherwise.",
+              "- Save progress with `project_progress` when a piece of work is finished, before you stop, and "
+              "whenever the user says they are done or asks you to save. One line `summary`, `done` items, "
+              "concrete `next_steps` (the next session starts from them), `notes` for decisions and gotchas. "
+              "Never invent results; point to run ids, files and commits instead of copying numbers.",
+              "- Know-how worth reusing in this project goes into a skill with `project_skill_save`; add it to "
+              "the defaults with `project_update(add_skills=[...])` if every session needs it.",
+              "- Backtests and sweeps run now are tagged with this project automatically."]
+    return "\n".join(lines)
+
+
+def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
+    @tool
+    def project_progress(summary: str, done: list[str] | None = None, next_steps: list[str] | None = None,
+                         notes: str = "", config: RunnableConfig = None) -> str:
+        """Save the project's progress (appended to its PROGRESS.md, read at the start of every later
+        session). summary: one line on where the work stands. done: what was finished. next_steps:
+        concrete next actions, in order. notes: decisions, gotchas, pointers (run ids, files)."""
+        tid = ((config or {}).get("configurable") or {}).get("thread_id", "")
+        try:
+            e = store.add_progress(slug, summary, done, next_steps, notes, thread_id=tid)
+        except ProjectError as exc:
+            return f"Error: {exc}"
+        return f"Saved progress for project {slug} ({e.when}): {e.summary}"
+
+    @tool
+    def project_update(description: str = "", add_skills: list[str] | None = None,
+                       remove_skills: list[str] | None = None) -> str:
+        """Change this project's description, or its default skills (read at the start of every
+        session). Skills are named as /skills lists them."""
+        p = store.get(slug)
+        names = list(p.skills)
+        known = _skills(settings, cwd)
+        missing = [s for s in (add_skills or []) if s not in known]
+        for s in add_skills or []:
+            if s in known and s not in names:
+                names.append(s)
+        names = [s for s in names if s not in set(remove_skills or [])]
+        p = store.update(slug, description=description.strip() or None, skills=names)
+        out = f"Project {slug}: default skills {', '.join(p.skills) or 'none'}."
+        return out + (f" Not found (not added): {', '.join(missing)}." if missing else "")
+
+    @tool
+    def project_skill_save(name: str, description: str, body: str, default: bool = True) -> str:
+        """Write a skill for this project (skills/<name>/SKILL.md in the project folder): reusable
+        know-how such as how its data is laid out, the research rules, a workflow. name: lowercase
+        with dashes. description: when to use it. body: the Markdown instructions. default=True also
+        makes it a default skill, read at the start of every session."""
+        name = name.strip().lower()
+        if not SKILL_NAME.match(name):
+            return "Error: name is lowercase letters, digits and dashes, e.g. spx-data-layout"
+        folder = store.skills_dir(slug) / name
+        folder.mkdir(parents=True, exist_ok=True)
+        desc = " ".join(description.split()).replace('"', "'")
+        (folder / "SKILL.md").write_text(f'---\nname: {name}\ndescription: "{desc}"\n---\n\n{body.strip()}\n',
+                                         encoding="utf-8")
+        if default:
+            p = store.get(slug)
+            if name not in p.skills:
+                store.update(slug, skills=[*p.skills, name])
+        return f"Saved skill {name} to the project{' (a default skill)' if default else ''}."
+
+    return [project_progress, project_update, project_skill_save]
+
+
+def load(ctx: PluginContext) -> Plugin | None:
+    slug = getattr(ctx.settings, "project", None)
+    if not slug:
+        return None
+    store = ProjectStore(ctx.settings.home)
+    p = store.get(slug)
+    if p is None:
+        raise ProjectError(f"project {slug!r} does not exist (see /project list)")
+    entries = store.progress(slug)
+    return Plugin(
+        name="project",
+        tools=make_tools(store, slug, ctx.settings, ctx.cwd),
+        ask_before=["project_skill_save"],
+        prompt=build_prompt(store, slug, ctx.settings, ctx.cwd),
+        status=lambda: f"project {p.name}",
+        banner=f"project {p.name}: {len(entries)} progress entr{'y' if len(entries) == 1 else 'ies'}, "
+               f"{len(p.skills)} default skill{'s' if len(p.skills) != 1 else ''} (/project)",
+    )

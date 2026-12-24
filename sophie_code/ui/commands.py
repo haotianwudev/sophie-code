@@ -328,6 +328,66 @@ def _viewer(app, arg):
     )
 
 
+SAVE_PROGRESS = ("Save this project's progress now with project_progress: a one-line summary of where the work "
+                 "stands, what was done in this conversation, decisions and gotchas in notes, and concrete next "
+                 "steps for the next session.")
+
+
+@command("/project", "[name | list | off | resume | save | viewer]",
+         "projects: open or create one (its skills, progress, threads, runs), list them, leave, save progress",
+         group="Project & knowledge")
+def _project(app, arg):
+    from sophie_code.projects import views
+    from sophie_code.projects.store import ProjectError, ProjectStore
+
+    a = app.agent
+    store = ProjectStore(a.settings.home)
+    active = getattr(a.settings, "project", None)
+    sub = arg.strip()
+    key = sub.lower()
+    if key in ("", "status"):
+        p = store.get(active) if active else None
+        app.markdown(views.card_markdown(store, p, app.checkpointer).replace(" opened ·", " ·", 1) if p
+                     else views.list_markdown(store))
+    elif key == "list":
+        app.markdown(views.list_markdown(store, active))
+    elif key in ("off", "close", "leave"):
+        if not active:
+            app.info("no project is open")
+            return
+        app.leave_project()
+        app.info(f"left project {active}")
+    elif key == "save":
+        if not active:
+            app.info("open a project first: /project <name>")
+            return
+        app.submit(SAVE_PROGRESS, shown="/project save")
+    elif key == "resume":
+        p = store.get(active) if active else None
+        if not p or not p.threads:
+            app.info("no earlier conversation in this project" if p else "open a project first: /project <name>")
+            return
+        app.resume(p.threads[-1]["id"])
+    elif key in ("viewer", "view"):
+        from sophie_code.extensions import viewer
+
+        server, _, url = viewer.start_viewer(home=a.settings.home, cwd=a.cwd, store=None, open_browser=True,
+                                             route="/projects" + (f"?slug={active}" if active else ""))
+        app.markdown(f"**Projects in the viewer:** [{url}]({url})")
+    else:
+        p = store.find(sub)
+        created = False
+        if p is None:
+            try:
+                p = store.create(sub, folder=a.cwd)
+            except ProjectError as exc:
+                app.info(str(exc), "error")
+                return
+            created = True
+        if app.open_project(p.slug):
+            app.markdown(views.card_markdown(store, store.get(p.slug), app.checkpointer, created=created))
+
+
 @command("/tokens", "", "token usage", group="Model & settings")
 def _tokens(app, arg):
     extra = app.agent.usage()

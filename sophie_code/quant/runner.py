@@ -15,9 +15,10 @@ class RunError(ValueError):
     pass
 
 
-def run_spec(home: QuantHome, raw_spec, force: bool = False) -> dict:
+def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None = None) -> dict:
     """Validate, run (or fetch from the store) and save one spec. Returns the stored run record plus
-    `cached` and `seconds`. Raises RunError / SpecError / DatasetError with a message for the model."""
+    `cached` and `seconds`. Raises RunError / SpecError / DatasetError with a message for the model.
+    `project`: the open project; the run (new or from the store) is tagged with it."""
     spec = Spec.parse(raw_spec)
     try:
         engine = engines.get(spec.engine, home)
@@ -39,6 +40,8 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False) -> dict:
     if not force:
         hit = store.get(run_id)
         if hit and hit["run_id"] == run_id:
+            if project:
+                store.tag(run_id, project)
             return {**hit, "cached": True, "seconds": 0.0}
     workdir = store.folder(run_id)
     shutil.rmtree(workdir, ignore_errors=True)
@@ -60,6 +63,8 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False) -> dict:
         notes.append("in-sample only: no oos_start, so every choice was made with this period in view")
     record = {**spec.to_dict(), "engine_version": engine.version()}
     store.save(run_id, record, m, all_warnings, notes, equity=result.equity, trades=result.trades)
+    if project:
+        store.tag(run_id, project)
     saved = store.get(run_id) or {}
     return {**saved, "cached": False, "seconds": round(time.monotonic() - t0, 1)}
 

@@ -7,6 +7,7 @@ Everything SOPHIE keeps lives in one folder, SOPHIE_HOME (default ~/sophie-code-
     plans/          each approved plan, as Markdown
     AGENTS.md       long-term memory
     skills/         personal skills
+    projects/       one folder per project: project.json, PROGRESS.md, skills/ (/project)
     quant/          datasets.json, runs.sqlite + runs/, envs/qlib (see sophie_code/quant)
 
 Precedence: CLI flag > process environment > SOPHIE_HOME/.env > built-in default.
@@ -154,6 +155,9 @@ class Settings:
     # Quant research (sophie_code/quant): where built data goes, and the separate qlib environment.
     quant_data_dir: str | None = field(default_factory=lambda: _env("SOPHIE_QUANT_DATA"))
     qlib_python: str | None = field(default_factory=lambda: _env("SOPHIE_QLIB_PYTHON"))
+    # The open project (sophie_code/projects), set by /project or --project; never from the .env,
+    # so a new window starts outside any project.
+    project: str | None = None
 
     def with_(self, **changes) -> "Settings":
         """A copy with the given fields changed; None values are ignored (unset CLI flags)."""

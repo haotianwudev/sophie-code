@@ -20,6 +20,10 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY, name TEXT, engine TEXT, data TEXT, created TEXT,
     spec TEXT, metrics TEXT, warnings TEXT, notes TEXT
 )"""
+# Runs are content-addressed, so one run can belong to several projects (sophie_code/projects).
+PROJECTS_SCHEMA = """CREATE TABLE IF NOT EXISTS run_projects (
+    run_id TEXT, project TEXT, added TEXT, PRIMARY KEY (run_id, project)
+)"""
 _LOCK = threading.Lock()
 
 
@@ -32,6 +36,7 @@ class RunStore:
         conn = sqlite3.connect(self.home.runs_db, timeout=30)  # two SOPHIE windows may save at once
         conn.row_factory = sqlite3.Row
         conn.execute(SCHEMA)
+        conn.execute(PROJECTS_SCHEMA)
         return conn
 
     def folder(self, run_id: str) -> Path:
@@ -59,13 +64,26 @@ class RunStore:
             return None
         return _row(rows[0])
 
+    def tag(self, run_id: str, project: str) -> None:
+        with _LOCK, closing(self._conn()) as conn, conn:
+            conn.execute("INSERT OR IGNORE INTO run_projects VALUES (?,?,?)",
+                         (run_id, project, datetime.now().isoformat(timespec="seconds")))
+
+    def projects_of(self, run_id: str) -> list[str]:
+        with closing(self._conn()) as conn:
+            return [r[0] for r in conn.execute("SELECT project FROM run_projects WHERE run_id = ? ORDER BY project",
+                                               (run_id,))]
+
     def list(self, name: str | None = None, engine: str | None = None, data: str | None = None,
-             limit: int = 20) -> list[dict]:
+             limit: int = 20, project: str | None = None) -> list[dict]:
         where, params = [], []
         for col, val in (("name", name), ("engine", engine), ("data", data)):
             if val:
                 where.append(f"{col} LIKE ?")
                 params.append(f"%{val}%")
+        if project:
+            where.append("run_id IN (SELECT run_id FROM run_projects WHERE project = ?)")
+            params.append(project)
         sql = "SELECT * FROM runs" + (" WHERE " + " AND ".join(where) if where else "")
         sql += " ORDER BY created DESC LIMIT ?"
         with closing(self._conn()) as conn:
@@ -77,6 +95,7 @@ class RunStore:
             return False
         with _LOCK, closing(self._conn()) as conn, conn:
             conn.execute("DELETE FROM runs WHERE run_id = ?", (run["run_id"],))
+            conn.execute("DELETE FROM run_projects WHERE run_id = ?", (run["run_id"],))
         import shutil
 
         shutil.rmtree(self.folder(run["run_id"]), ignore_errors=True)

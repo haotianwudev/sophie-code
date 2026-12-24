@@ -219,10 +219,11 @@ def _json_row(row: tuple) -> list[Any]:
 
 
 def _wiki_html_with_sqlite_link(has_runs: bool = False) -> str:
-    """Reuse wiki_viewer's local-first HTML with SQLite (and Runs) tab links in the header."""
+    """Reuse wiki_viewer's local-first HTML with SQLite, Runs and Projects tab links in the header."""
     style = ("height:29px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;"
              "color:var(--muted);text-decoration:none;font-size:12.5px;font-weight:500;")
-    nav = f'<a href="/sqlite" style="{style}">SQLite</a>' + (f'<a href="/runs" style="{style}">Runs</a>' if has_runs else "")
+    nav = (f'<a href="/sqlite" style="{style}">SQLite</a>' + (f'<a href="/runs" style="{style}">Runs</a>' if has_runs else "")
+           + f'<a href="/projects" style="{style}">Projects</a>')
     return wiki_viewer._HTML.replace("</nav>", f"{nav}</nav>", 1)
 
 
@@ -232,7 +233,7 @@ def quant_available() -> bool:
     return all(importlib.util.find_spec(m) is not None for m in ("pandas", "pyarrow"))
 
 
-def runs_payload(home: Path, limit: int = 300) -> dict:
+def runs_payload(home: Path, limit: int = 300, project: str = "") -> dict:
     from sophie_code.quant.home import QuantHome
     from sophie_code.quant.store import RunStore
 
@@ -240,7 +241,7 @@ def runs_payload(home: Path, limit: int = 300) -> dict:
         return {"runs": []}
     qh = QuantHome(root=Path(home) / "quant", data_dir=Path(home), qlib_python=Path(home))
     out = []
-    for r in RunStore(qh).list(limit=limit):
+    for r in RunStore(qh).list(limit=limit, project=project or None):
         m = r["metrics"]
         out.append({"id": r["run_id"], "name": r["spec"].get("name", ""), "engine": r["engine"], "data": r["data"],
                     "created": r["created"], "start": m.get("start"), "end": m.get("end"),
@@ -335,7 +336,22 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 self._send(200, server_obj.page(_RUNS_HTML), "text/html; charset=utf-8")
                 return
             if route == "/api/runs" and server_obj.has_runs:
-                self._json(200, runs_payload(server_obj.home))
+                self._json(200, runs_payload(server_obj.home, project=qs.get("project", [""])[0]))
+                return
+            if route in ("/projects", "/projects/") and server_obj.home is not None:
+                self._send(200, server_obj.page(_PROJECTS_HTML), "text/html; charset=utf-8")
+                return
+            if route == "/api/projects" and server_obj.home is not None:
+                from sophie_code.projects.views import projects_payload
+
+                self._json(200, projects_payload(server_obj.home))
+                return
+            if route == "/api/project" and server_obj.home is not None:
+                from sophie_code.projects.views import project_payload
+
+                slug = qs.get("slug", [""])[0]
+                data = project_payload(server_obj.home, slug) if slug.replace("-", "").isalnum() else None
+                self._json(200, data) if data is not None else self._json(404, {"error": "project not found"})
                 return
             if route == "/api/run" and server_obj.has_runs:
                 data = run_payload(server_obj.home, qs.get("id", [""])[0])
@@ -701,6 +717,7 @@ _SQLITE_HTML = r"""<!doctype html>
     <a id="wikiTab" href="/">Wiki</a>
     <a class="active" href="/sqlite">SQLite</a>
     <a id="runsTab" href="/runs">Runs</a>
+    <a href="/projects">Projects</a>
   </nav>
   <span class="pill">read-only</span>
 </header>
@@ -861,6 +878,7 @@ _RUNS_BODY = r"""<body>
     <a id="wikiTab" href="/">Wiki</a>
     <a href="/sqlite">SQLite</a>
     <a class="active" href="/runs">Runs</a>
+    <a href="/projects">Projects</a>
   </nav>
   <span class="pill">read-only</span>
 </header>
@@ -890,7 +908,9 @@ function fmt(k, v) {
 }
 let RUNS = [];
 async function loadRuns() {
-  RUNS = (await fetch("/api/runs").then(r => r.json())).runs || [];
+  const proj = new URLSearchParams(location.search).get("project") || "";
+  RUNS = (await fetch("/api/runs" + (proj ? "?project=" + encodeURIComponent(proj) : "")).then(r => r.json())).runs || [];
+  if (proj) document.querySelector("aside .label").textContent = "Runs of project " + proj;
   renderList();
   const want = new URLSearchParams(location.search).get("id");
   const first = document.querySelector("#runList .item");  // the first run the list shows
@@ -945,7 +965,8 @@ function metricsTable(m) {
 }
 async function show(id) {
   document.querySelectorAll("#runList .item").forEach(b => b.classList.toggle("active", b.dataset.id === id));
-  history.replaceState(null, "", "/runs?id=" + encodeURIComponent(id));
+  const pj = new URLSearchParams(location.search).get("project");
+  history.replaceState(null, "", "/runs?id=" + encodeURIComponent(id) + (pj ? "&project=" + encodeURIComponent(pj) : ""));
   const r = await fetch(`/api/run?id=${encodeURIComponent(id)}`).then(x => x.json());
   const el = document.getElementById("detail");
   if (r.error) { el.innerHTML = `<div class="card err">${esc(r.error)}</div>`; return; }
@@ -978,6 +999,91 @@ loadRuns();
 """
 _RUNS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — SQLite", "SOPHIE Viewer — Runs")
               + _RUNS_BODY)
+
+_PROJECTS_BODY = r"""<body>
+<header>
+  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
+  <nav class="tabs">
+    <a id="wikiTab" href="/">Wiki</a>
+    <a href="/sqlite">SQLite</a>
+    <a id="runsTab" href="/runs">Runs</a>
+    <a class="active" href="/projects">Projects</a>
+  </nav>
+  <span class="pill">read-only</span>
+</header>
+<div class="layout">
+  <aside>
+    <div class="label">Projects</div>
+    <div id="projList" class="muted">Loading…</div>
+  </aside>
+  <main id="detail"><div class="card muted">Pick a project. Create one in SOPHIE with <code>/project &lt;name&gt;</code>.</div></main>
+</div>
+<script>
+if (!__HAS_WIKI__) document.getElementById("wikiTab").style.display = "none";
+if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = v => v == null ? "-" : (v * 100).toFixed(1) + "%";
+const num = v => v == null ? "-" : (Math.abs(v) >= 100 ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : v.toFixed(3));
+function md(text) {  // the progress log's small Markdown: bold, bullets, italics, code; escaped first
+  return esc(text).split("\n").map(l => {
+    l = l.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)_(.+?)_(?=\s|$)/g, "$1<em>$2</em>");
+    return l.startsWith("- ") ? `<div style="padding-left:14px">• ${l.slice(2)}</div>` : (l.trim() ? `<div>${l}</div>` : `<div style="height:6px"></div>`);
+  }).join("");
+}
+async function load() {
+  const res = await fetch("/api/projects").then(r => r.json());
+  const el = document.getElementById("projList");
+  const ps = res.projects || [];
+  if (!ps.length) { el.innerHTML = `<div class="muted">No projects yet.<br>In SOPHIE: <code>/project &lt;name&gt;</code></div>`; return; }
+  el.innerHTML = ps.map(p => `<button class="item" data-slug="${esc(p.slug)}"><span class="t">${esc(p.name)}</span>` +
+    `<span class="m">${esc(p.updated.slice(0, 16).replace("T", " "))} · ${p.entries} progress · ${p.threads} threads · ${p.runs} runs</span>` +
+    (p.latest ? `<span class="m">${esc(p.latest)}</span>` : "") + `</button>`).join("");
+  el.querySelectorAll(".item").forEach(b => b.onclick = () => show(b.dataset.slug));
+  const want = new URLSearchParams(location.search).get("slug");
+  show(want && ps.find(p => p.slug === want) ? want : ps[0].slug);
+}
+async function show(slug) {
+  document.querySelectorAll("#projList .item").forEach(b => b.classList.toggle("active", b.dataset.slug === slug));
+  history.replaceState(null, "", "/projects?slug=" + encodeURIComponent(slug));
+  const p = await fetch(`/api/project?slug=${encodeURIComponent(slug)}`).then(r => r.json());
+  const el = document.getElementById("detail");
+  if (p.error) { el.innerHTML = `<div class="card err">${esc(p.error)}</div>`; return; }
+  const skills = p.skills.length ? p.skills.map(s => `<code>${esc(s)}</code>`).join(" ") : `<span class="muted">none yet</span>`;
+  const own = p.project_skills.length ? p.project_skills.map(s => `<code>${esc(s)}</code>`).join(" ") : `<span class="muted">none</span>`;
+  const progress = p.progress.length ? p.progress.map((e, i) =>
+      `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary style="cursor:pointer"><strong>${esc(e.summary)}</strong> <span class="muted">${esc(e.when)}</span></summary>` +
+      `<div style="margin-top:6px;font-size:13px;line-height:1.55">${md(e.body)}</div></details>`).join("")
+    : `<div class="muted">No progress saved yet.</div>`;
+  const threads = p.threads.length ? `<table><thead><tr><th>conversation</th><th>id</th><th>started</th><th>last</th></tr></thead><tbody>` +
+      p.threads.map(t => `<tr><td>${esc(t.title || "untitled")}</td><td>${esc(t.id)}</td><td>${esc(t.started.slice(0,16).replace("T"," "))}</td><td>${esc(t.last.slice(0,16).replace("T"," "))}</td></tr>`).join("") + `</tbody></table>`
+    : `<div class="muted">No conversations yet.</div>`;
+  const isTrial = r => /#\d+$/.test(r.name || "");  // sweep trials, hidden unless asked for
+  const trials = p.runs.filter(isTrial).length;
+  const showTrials = document.getElementById("detail").dataset.trials === "1";
+  const shownRuns = showTrials ? p.runs : p.runs.filter(r => !isTrial(r));
+  const toggle = trials ? `<label class="muted" style="display:block;margin-top:6px"><input type="checkbox" id="trialsBox" ${showTrials ? "checked" : ""}> show ${trials} sweep trial${trials > 1 ? "s" : ""}</label>` : "";
+  const runs = shownRuns.length ? `<table><thead><tr><th>run</th><th>engine · data</th><th>period</th><th>sharpe</th><th>return</th><th>trades</th><th></th></tr></thead><tbody>` +
+      shownRuns.map(r => `<tr><td><a style="color:var(--accent)" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a></td><td>${esc(r.engine)} · ${esc(r.data)}</td>` +
+        `<td>${esc(r.start)}→${esc(r.end)}</td><td>${num(r.sharpe)}</td><td>${pct(r.total_return)}</td><td>${r.trades ?? "-"}</td><td>${r.oos ? "OOS" : ""}${r.warnings ? " ⚠" + r.warnings : ""}</td></tr>`).join("") + `</tbody></table>`
+    : `<div class="muted">No backtest runs yet.</div>`;
+  el.innerHTML =
+    `<div class="card"><strong style="font-size:15px">${esc(p.name)}</strong> <span class="muted">${esc(p.slug)} · folder ${esc(p.folder || "?")} · created ${esc(p.created.slice(0,10))}</span>` +
+    (p.description ? `<div style="margin-top:6px">${esc(p.description)}</div>` : "") +
+    `<div style="margin-top:8px" class="muted">Default skills: ${skills} · project skills: ${own}</div></div>` +
+    `<div class="card"><div class="label">Progress (newest first)</div>${progress}</div>` +
+    `<div class="card"><div class="label">Backtest runs (${p.runs.length})</div><div class="table-wrap">${runs}</div>${toggle}</div>` +
+    `<div class="card"><div class="label">Conversations (${p.threads.length})</div><div class="table-wrap">${threads}</div>` +
+    `<div class="muted" style="margin-top:6px">Reopen one in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div></div>`;
+  const box = document.getElementById("trialsBox");
+  if (box) box.onchange = () => { el.dataset.trials = box.checked ? "1" : ""; show(slug); };
+}
+load();
+</script>
+</body>
+</html>
+"""
+_PROJECTS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — SQLite", "SOPHIE Viewer — Projects")
+                  + _PROJECTS_BODY)
 
 
 def _dataset_path(home: Path, name: str) -> Path | None:

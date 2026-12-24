@@ -98,8 +98,12 @@ def reject(n: int, message: str = "The user declined this action.") -> Command:
 
 
 def skill_sources(settings: Settings, cwd: Path) -> list[tuple[str, Path, str]]:
-    """(label, folder on disk, virtual folder) for every skill folder, personal first."""
-    return [("personal", settings.home / "skills", f"{HOME_ROUTE}skills/")] + [
+    """(label, folder on disk, virtual folder) for every skill folder: the open project's first,
+    then personal, then the workspace's."""
+    project = getattr(settings, "project", None)
+    first = ([("project", settings.home / "projects" / project / "skills", f"{HOME_ROUTE}projects/{project}/skills/")]
+             if project else [])
+    return first + [("personal", settings.home / "skills", f"{HOME_ROUTE}skills/")] + [
         (d, cwd / d, f"/{d}/") for d in SKILL_DIRS
     ]
 

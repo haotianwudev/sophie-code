@@ -38,7 +38,8 @@ def _fmt_describe(d: dict) -> str:
     return "\n".join(lines)
 
 
-def make_tools(home: QuantHome) -> list:
+def make_tools(home: QuantHome, project: str | None = None) -> list:
+    """`project`: the open project (Settings.project); every run made through these tools is tagged."""
     store = RunStore(home)
 
     @tool("datasets")
@@ -96,7 +97,7 @@ def make_tools(home: QuantHome) -> list:
         The same spec on the same data is served from the store; force=True runs it again.
         Report the numbers exactly as returned, with the warnings; never compute or invent your own."""
         try:
-            run = runner.run_spec(home, spec, force=force)
+            run = runner.run_spec(home, spec, force=force, project=project)
         except EXPECTED as exc:
             return f"Error: {exc}"
         except RuntimeError as exc:
@@ -115,6 +116,7 @@ def make_tools(home: QuantHome) -> list:
         again resumes instead of starting over."""
         try:
             res = sweep_mod.run_sweep(home, spec, grid, oos_start=oos_start or None, n_trials=n_trials or None,
+                                      project=project,
                                       objective=objective, study_name=study_name or None)
         except EXPECTED as exc:
             return f"Error: {exc}"
@@ -124,9 +126,10 @@ def make_tools(home: QuantHome) -> list:
 
     @tool
     def runs(action: str = "list", ids: list[str] | None = None, name: str = "", engine: str = "",
-             data: str = "", limit: int = 20) -> str:
+             data: str = "", limit: int = 20, this_project: bool = True) -> str:
         """Stored backtest runs. action:
-        - "list" (newest first; filter by name, engine, data)
+        - "list" (newest first; filter by name, engine, data; inside a project only its runs unless
+          this_project=False)
         - "show" (one id: metrics, warnings, spec, first trades)
         - "compare" (2+ ids side by side, with the params that differ)
         - "tearsheet" (one id: QuantStats risk summary + HTML tearsheet path)
@@ -162,7 +165,8 @@ def make_tools(home: QuantHome) -> list:
         if action == "delete":
             gone = [i for i in ids if store.delete(i)]
             return f"Deleted {len(gone)} run(s)."
-        rows = store.list(name=name or None, engine=engine or None, data=data or None, limit=limit)
+        rows = store.list(name=name or None, engine=engine or None, data=data or None, limit=limit,
+                          project=project if this_project else None)
         if not rows:
             return "No runs stored yet."
         lines = ["| id | name | engine | data | period | sharpe | total return | trades | flags |", "|---|---|---|---|---|---|---|---|---|"]

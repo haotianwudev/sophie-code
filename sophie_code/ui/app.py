@@ -23,6 +23,7 @@ test_app_does_not_shadow_textual_names enforces it.
 
 from __future__ import annotations
 
+import dataclasses
 import random
 import re
 import subprocess
@@ -346,6 +347,59 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
         self._status()
 
+    def open_project(self, slug: str) -> bool:
+        """Rebuild the agent for project `slug` (its prompt, tools, skills) in its folder, and start
+        a new conversation in it. True when it worked."""
+        from sophie_code.projects.store import ProjectStore
+
+        if self._busy("switching project"):
+            return False
+        p = ProjectStore(self.agent.settings.home).get(slug)
+        if p is None:
+            self.info(f"no project {escape(slug)}", "error")
+            return False
+        folder = Path(p.folder) if p.folder and Path(p.folder).is_dir() else self.agent.cwd
+        try:
+            self.agent = build_agent(self.agent.settings.with_(project=slug), cwd=folder, as_of=self.agent.as_of,
+                                     checkpointer=self.checkpointer, plugin_specs=self.agent.plugin_specs,
+                                     llm=self._keep_llm())
+        except Exception as exc:  # noqa: BLE001 - the old agent stays usable
+            self.report_error(exc, "project")
+            return False
+        self.new_thread()
+        for err in self.agent.plugin_errors:
+            self.info(escape(err), "error")
+        return True
+
+    def leave_project(self) -> None:
+        if self._busy("leaving the project"):
+            return
+        try:
+            self.agent = build_agent(dataclasses.replace(self.agent.settings, project=None), cwd=self.agent.cwd,
+                                     as_of=self.agent.as_of, checkpointer=self.checkpointer,
+                                     plugin_specs=self.agent.plugin_specs, llm=self._keep_llm())
+        except Exception as exc:  # noqa: BLE001
+            self.report_error(exc, "project")
+            return
+        self.new_thread()
+
+    def _keep_llm(self):
+        """A model given to the agent from outside (tests, embedding) survives a project switch; a
+        model SOPHIE built itself is rebuilt from the same settings."""
+        return self.agent.llm if self.agent.injected_llm else None
+
+    def _track_project_thread(self) -> None:
+        """A turn in a project's conversation: record the thread in project.json."""
+        slug = getattr(self.agent.settings, "project", None)
+        if not slug:
+            return
+        from sophie_code.projects.store import ProjectStore
+
+        try:
+            ProjectStore(self.agent.settings.home).touch_thread(slug, self.thread_id)
+        except OSError as exc:
+            self.info(f"could not record the thread in the project: {escape(str(exc))}", "error")
+
     def reload(self) -> None:
         """/reload: a fresh agent from the current settings (.env, environment, mcp.json, wiki), e.g.
         after config_set. Launch-time CLI flags (--model, --provider, …) are not reapplied."""
@@ -353,7 +407,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             return
         try:
             self.agent = build_agent(
-                Settings(),
+                dataclasses.replace(Settings(), project=self.agent.settings.project),  # stay in the project
                 cwd=self.agent.cwd,
                 as_of=self.agent.as_of,
                 checkpointer=self.checkpointer,
@@ -635,6 +689,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             self.started = time.time()  # the turn's clock, its token count and the tool at work.
             self.live_chars = 0
             self.active_tools.clear()
+            self._track_project_thread()
         self.verb = random.choice(VERBS)
         self._worker(payload)
 
