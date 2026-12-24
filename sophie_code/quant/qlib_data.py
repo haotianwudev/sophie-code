@@ -10,6 +10,11 @@ none: prices are then taken as already adjusted) and change (close / previous cl
 qlib's exchange uses). Symbol folders are lowercased and Windows device names (CON, PRN, ...) get
 qlib's `_qlib_` prefix, exactly as qlib.utils.code_to_fname does. The calendar is the union of all
 dates in the data, so a symbol missing a day gets NaN for it (qlib treats that as not tradable).
+
+Markets (instrument lists) besides `all`: `markets={"tech": ["AAPL", "MSFT"], "sp500": [["AAPL",
+"2010-01-04", "2025-12-30"], ...]}`. A plain symbol is a member for its whole history; a
+[symbol, start, end] row is a membership period (repeat the symbol for several periods), which is
+how a point-in-time index universe avoids survivorship bias.
 """
 
 from __future__ import annotations
@@ -26,7 +31,7 @@ def code_to_fname(code: str) -> str:
     return ("_qlib_" + code) if code.upper() in _RESERVED else code
 
 
-def build(df, out: Path, overwrite: bool = False, source: str = "") -> dict:
+def build(df, out: Path, overwrite: bool = False, source: str = "", markets: dict | None = None) -> dict:
     """df: standard bars columns (date, symbol, close, [open, high, low, volume, factor, vwap])."""
     import numpy as np
     import pandas as pd
@@ -49,7 +54,7 @@ def build(df, out: Path, overwrite: bool = False, source: str = "") -> dict:
     (out / "instruments").mkdir(parents=True, exist_ok=True)
     (out / "features").mkdir(parents=True, exist_ok=True)
     (out / "calendars" / "day.txt").write_text("\n".join(d.strftime("%Y-%m-%d") for d in calendar) + "\n")
-    instruments = []
+    instruments, spans = [], {}
     for sym, g in df.groupby("symbol", sort=True):
         g = g.set_index("date")
         first, last = g.index[0], g.index[-1]
@@ -64,8 +69,27 @@ def build(df, out: Path, overwrite: bool = False, source: str = "") -> dict:
             values = pd.to_numeric(g[field], errors="coerce").to_numpy(dtype="float64")
             np.hstack([[pos[first]], values]).astype("<f4").tofile(folder / f"{field}.day.bin")
         instruments.append(f"{sym}\t{first:%Y-%m-%d}\t{last:%Y-%m-%d}")
+        spans[sym] = (first, last)
     (out / "instruments" / "all.txt").write_text("\n".join(instruments) + "\n")
-    meta = {"source": source, "symbols": len(instruments), "days": len(calendar),
+    written = {"all": len(instruments)}
+    for name, members in (markets or {}).items():
+        name = str(name).strip().lower()
+        if not name or name == "all" or not name.replace("_", "").replace("-", "").isalnum():
+            raise ValueError(f"market name {name!r}: letters, digits, - and _ (and not 'all')")
+        rows = []
+        for m in members:
+            sym, start, end = (m, None, None) if isinstance(m, str) else (m[0], m[1], m[2])
+            sym = str(sym).strip().upper()
+            if sym not in spans:
+                raise ValueError(f"market {name}: {sym} is not in the data")
+            lo, hi = spans[sym]
+            lo = max(lo, pd.Timestamp(start)) if start else lo
+            hi = min(hi, pd.Timestamp(end)) if end else hi
+            if lo <= hi:
+                rows.append(f"{sym}\t{lo:%Y-%m-%d}\t{hi:%Y-%m-%d}")
+        (out / "instruments" / f"{name}.txt").write_text("\n".join(rows) + "\n")
+        written[name] = len(rows)
+    meta = {"source": source, "symbols": len(instruments), "days": len(calendar), "markets": written,
             "start": f"{calendar[0]:%Y-%m-%d}", "end": f"{calendar[-1]:%Y-%m-%d}",
             "fields": [f for f in FIELDS if f in df.columns or f == "change"]}
     (out / "sophie_build.json").write_text(json.dumps(meta, indent=2))

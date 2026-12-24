@@ -1,8 +1,12 @@
 """A run's spec: which engine, which dataset, which dates, and the engine's own params.
 
     {"name": "short put 30d", "engine": "options", "data": "spx_2021",
-     "start": "2021-01-01", "end": "2021-12-31",
+     "start": "2021-01-01", "end": "2021-12-31", "oos_start": "2021-10-01",
      "params": {"strategy": "short_puts", "max_entry_dte": 45, ...}}
+
+`oos_start` is the first date the choices in params were NOT tuned on. The runner then reports
+in-sample and out-of-sample metrics separately for every engine; an engine with its own split
+(qlib's test segment) uses it as the test start instead.
 
 The run id is a hash of everything that changes the result (engine and its version, dataset and its
 fingerprint, dates, params), not of the name or notes, so the same experiment always maps to the
@@ -15,7 +19,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 
-FIELDS = ("name", "engine", "data", "start", "end", "params", "notes")
+FIELDS = ("name", "engine", "data", "start", "end", "oos_start", "params", "notes")
 
 
 class SpecError(ValueError):
@@ -29,6 +33,7 @@ class Spec:
     params: dict = field(default_factory=dict)
     start: str | None = None
     end: str | None = None
+    oos_start: str | None = None
     name: str = ""
     notes: str = ""
 
@@ -60,15 +65,18 @@ class Spec:
             raise SpecError("params must be an object")
         return cls(engine=str(raw["engine"]).strip().lower(), data=str(raw["data"]).strip().lower(),
                    params=params, start=_date(raw.get("start")), end=_date(raw.get("end")),
+                   oos_start=_date(raw.get("oos_start")),
                    name=str(raw.get("name") or ""), notes=str(raw.get("notes") or ""))
 
     def to_dict(self) -> dict:
         return {k: getattr(self, k) for k in FIELDS}
 
     def run_id(self, engine_version: str, data_fingerprint: str) -> str:
-        blob = json.dumps({"engine": self.engine, "v": engine_version, "data": self.data,
-                           "fp": data_fingerprint, "start": self.start, "end": self.end,
-                           "params": self.params}, sort_keys=True, default=str)
+        blob = {"engine": self.engine, "v": engine_version, "data": self.data, "fp": data_fingerprint,
+                "start": self.start, "end": self.end, "params": self.params}
+        if self.oos_start:  # only when set, so ids of runs without a split stay what they were
+            blob["oos_start"] = self.oos_start
+        blob = json.dumps(blob, sort_keys=True, default=str)
         return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
 

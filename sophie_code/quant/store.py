@@ -29,7 +29,7 @@ class RunStore:
 
     def _conn(self) -> sqlite3.Connection:
         self.home.root.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.home.runs_db)
+        conn = sqlite3.connect(self.home.runs_db, timeout=30)  # two SOPHIE windows may save at once
         conn.row_factory = sqlite3.Row
         conn.execute(SCHEMA)
         return conn

@@ -82,11 +82,19 @@ class Dataset:
 
     def fingerprint(self) -> str:
         """Changes when the data changes (size + modification time), so a run id never silently
-        points at different data. A folder is summarised by its file count, total size, newest mtime."""
+        points at different data. A folder is summarised by its file count, total size, newest mtime;
+        a qlib folder by its calendar, instrument lists and build record, which every (re)build
+        rewrites, so a 5,000-symbol universe is not stat-ed file by file."""
         p = self.p
         if p.is_file():
             st = p.stat()
             return f"{st.st_size}:{st.st_mtime_ns}"
+        if self.role == "qlib" and p.is_dir():
+            parts = [p / "calendars" / "day.txt", p / "sophie_build.json", *sorted((p / "instruments").glob("*.txt"))]
+            stats = [f"{f.name}={f.stat().st_size}:{f.stat().st_mtime_ns}" for f in parts if f.is_file()]
+            if (p / "features").is_dir():
+                stats.append(f"features={(p / 'features').stat().st_mtime_ns}")
+            return "qlib:" + ",".join(stats)
         if p.is_dir():
             n = size = newest = 0
             for f in p.rglob("*"):
@@ -273,7 +281,9 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
     with _CACHE_LOCK:
         if key in _CACHE:
             _CACHE.move_to_end(key)
-            return _CACHE[key]
+            # A shallow copy: with pandas' copy-on-write (default in pandas 3) a caller that changes
+            # a column changes only its own frame, never the cached one, and nothing is duplicated.
+            return _CACHE[key].copy(deep=False)
     if cols is None:
         cols = role["required"] + [c for c in role["optional"] if c in set(source_columns(ds)) | set(ds.columns)]
     available = set(source_columns(ds))
@@ -316,7 +326,7 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
         _CACHE[key] = df
         while len(_CACHE) > _CACHE_SIZE:
             _CACHE.popitem(last=False)
-    return df
+    return df.copy(deep=False)
 
 
 def _normalise_chain(df, ds: Dataset):
@@ -331,5 +341,8 @@ def _normalise_chain(df, ds: Dataset):
     for c in ("strike", "bid", "ask", "delta", "underlying_price"):
         if c in df.columns:
             df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
-    df = df[(df["bid"] > 0) | (df["ask"] > 0)]
+    # Unquotable (no bid and no ask) and broken quotes (negative, or bid above a real ask) would
+    # distort fills; drop them.
+    df = df[((df["bid"] > 0) | (df["ask"] > 0)) & (df["bid"] >= 0) & (df["ask"] >= 0)
+            & ~((df["ask"] > 0) & (df["bid"] > df["ask"]))]
     return df.dropna(subset=["delta", "bid", "ask"]).reset_index(drop=True)

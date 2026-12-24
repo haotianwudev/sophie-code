@@ -29,6 +29,8 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False) -> dict:
     ds = datasets.get(home, spec.data)
     if ds.role != engine.role:
         raise RunError(f"engine {engine.name} reads a {engine.role} dataset; {ds.name} is {ds.role}")
+    if spec.oos_start and ((spec.start and spec.oos_start <= spec.start) or (spec.end and spec.oos_start > spec.end)):
+        raise RunError("oos_start must fall after start and on or before end")
     errors, warns = engine.check(spec, ds)
     if errors:
         raise RunError("spec problems:\n- " + "\n- ".join(errors))
@@ -45,11 +47,42 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False) -> dict:
     result = engine.run(spec, ds, workdir)
     m = metrics.standard(result.equity, result.trades)
     m.update({k: v for k, v in result.metrics.items() if k not in m})
+    m["equity_basis"] = engine.equity_basis
+    notes = list(result.notes)
     all_warnings = warns + result.warnings + metrics.flags(m)
+    if engine.native_split:
+        notes.append("the whole result is out-of-sample: the engine's test segment")
+    elif spec.oos_start:
+        is_m, oos_m = split_metrics(result.equity, result.trades, spec.oos_start)
+        m["in_sample"], m["out_of_sample"] = is_m, oos_m
+        all_warnings += [f"out-of-sample: {f}" for f in metrics.flags(oos_m)]
+    else:
+        notes.append("in-sample only: no oos_start, so every choice was made with this period in view")
     record = {**spec.to_dict(), "engine_version": engine.version()}
-    store.save(run_id, record, m, all_warnings, result.notes, equity=result.equity, trades=result.trades)
+    store.save(run_id, record, m, all_warnings, notes, equity=result.equity, trades=result.trades)
     saved = store.get(run_id) or {}
     return {**saved, "cached": False, "seconds": round(time.monotonic() - t0, 1)}
+
+
+def split_metrics(equity, trades, oos_start: str) -> tuple[dict, dict]:
+    """Metrics before and from oos_start. Trades are assigned by entry date; the out-of-sample curve
+    starts from the last in-sample value, so its first day's return is counted."""
+    import pandas as pd
+
+    cut = pd.Timestamp(oos_start)
+    eq = equity.dropna().sort_index()
+    before, after = eq[eq.index < cut], eq[eq.index >= cut]
+    if len(before):
+        after = pd.concat([before.iloc[-1:], after])
+    t_before = t_after = None
+    if trades is not None and "entry_date" in getattr(trades, "columns", ()):
+        entry = pd.to_datetime(trades["entry_date"])
+        t_before, t_after = trades[entry < cut], trades[entry >= cut]
+    is_m, oos_m = metrics.standard(before, t_before), metrics.standard(after, t_after)
+    first_oos = eq.index[eq.index >= cut]
+    if len(first_oos) and "start" in oos_m:  # the curve borrows one in-sample point; the period does not
+        oos_m["start"] = str(first_oos[0])[:10]
+    return is_m, oos_m
 
 
 KEY_METRICS = ("total_return", "cagr", "sharpe", "psr", "max_drawdown", "ann_vol", "trades", "win_rate",
@@ -68,12 +101,21 @@ def format_run(run: dict, home: QuantHome | None = None) -> str:
     for k in KEY_METRICS:
         if k in m and m[k] is not None:
             lines.append(f"| {k} | {metrics.fmt(m[k], k)} |")
+    split = (m.get("in_sample"), m.get("out_of_sample"))
     for k, v in m.items():
         if k not in KEY_METRICS and k not in ("start", "end", "days") and not isinstance(v, (dict, list)):
             lines.append(f"| {k} | {metrics.fmt(v, k)} |")
     for k, v in m.items():
-        if isinstance(v, dict) and v:
+        if isinstance(v, dict) and v and k not in ("in_sample", "out_of_sample"):
             lines.append(f"| {k} | {', '.join(f'{a}: {metrics.fmt(b)}' for a, b in list(v.items())[:15])} |")
+    if all(isinstance(x, dict) for x in split):
+        is_m, oos_m = split
+        lines += ["", f"In-sample {is_m.get('start')} → {is_m.get('end')} vs out-of-sample "
+                      f"{oos_m.get('start')} → {oos_m.get('end')}:", "",
+                  "| metric | in-sample | out-of-sample |", "|---|---|---|"]
+        for k in KEY_METRICS:
+            if is_m.get(k) is not None or oos_m.get(k) is not None:
+                lines.append(f"| {k} | {metrics.fmt(is_m.get(k), k)} | {metrics.fmt(oos_m.get(k), k)} |")
     if run.get("warnings"):
         lines += ["", "**Warnings**"] + [f"- {w}" for w in run["warnings"]]
     if run.get("notes"):
@@ -90,6 +132,13 @@ def format_compare(runs: list[dict]) -> str:
     lines.append("| period | " + " | ".join(f"{r['metrics'].get('start')}→{r['metrics'].get('end')}" for r in runs) + " |")
     for k in keys:
         lines.append(f"| {k} | " + " | ".join(metrics.fmt(r["metrics"].get(k), k) for r in runs) + " |")
+    bases = {r["metrics"].get("equity_basis", "?") for r in runs}
+    if len(bases) > 1:
+        lines += ["", "**Not like for like:** equity bases differ (" + ", ".join(sorted(bases)) + "). Closed-trade "
+                  "equity hides open-position swings, so its volatility, drawdown and Sharpe are not "
+                  "comparable with a daily-marked curve."]
+    if len({r["engine"] for r in runs}) > 1:
+        lines += ["", "Different engines: compare return and drawdown, not engine-specific metrics."]
     diffs = _param_diffs(runs)
     if diffs:
         lines += ["", "Params that differ:"] + [f"- {k}: " + " / ".join(v) for k, v in diffs.items()]
@@ -99,7 +148,7 @@ def format_compare(runs: list[dict]) -> str:
 def _param_diffs(runs: list[dict]) -> dict:
     keys = set()
     for r in runs:
-        keys |= set(r["spec"].get("params", {})) | {"data", "start", "end"}
+        keys |= set(r["spec"].get("params", {})) | {"data", "start", "end", "oos_start"}
     out = {}
     for k in sorted(keys):
         vals = [str(r["spec"].get("params", {}).get(k, r["spec"].get(k))) for r in runs]

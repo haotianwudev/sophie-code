@@ -36,17 +36,31 @@ def install_qlib(home: QuantHome, timeout: int = 1800) -> str:
 
 
 def build_qlib_data(home: QuantHome, dataset: str, name: str | None = None, start: str | None = None,
-                    end: str | None = None, overwrite: bool = False) -> tuple[datasets.Dataset, dict]:
-    """bars dataset -> qlib folder under SOPHIE_QUANT_DATA/qlib/<name>, registered as dataset <name>."""
-    src = datasets.get(home, dataset)
-    if src.role != "bars":
-        raise datasets.DatasetError(f"{dataset} is a {src.role} dataset; build_qlib_data needs a bars dataset")
-    name = (name or f"{dataset}_qlib").lower()
-    df = datasets.load(src, start=start, end=end)
+                    end: str | None = None, overwrite: bool = False, markets: dict | None = None,
+                    benchmark: str | None = None) -> tuple[datasets.Dataset, dict]:
+    """bars dataset -> qlib folder under SOPHIE_QUANT_DATA/qlib/<name>, registered as dataset <name>.
+    markets: extra instrument lists (qlib_data.build). benchmark: another bars dataset whose symbols
+    (e.g. SPY) are added, for a stock universe that does not contain its own benchmark."""
+    import pandas as pd
+
+    frames = []
+    for ds_name in (dataset, benchmark):
+        if not ds_name:
+            continue
+        src = datasets.get(home, ds_name)
+        if src.role != "bars":
+            raise datasets.DatasetError(f"{ds_name} is a {src.role} dataset; build_qlib_data needs bars datasets")
+        frames.append(datasets.load(src, start=start, end=end))
+    df = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
     if df.empty:
         raise datasets.DatasetError(f"{dataset} has no rows in {start} .. {end}")
+    name = (name or f"{dataset}_qlib").lower()
     out = home.data_dir / "qlib" / name
-    meta = qd.build(df, out, overwrite=overwrite, source=dataset)
+    try:
+        meta = qd.build(df, out, overwrite=overwrite, source=dataset + (f" + {benchmark}" if benchmark else ""),
+                        markets=markets)
+    except ValueError as exc:
+        raise datasets.DatasetError(str(exc)) from None
     ds, _ = datasets.add(home, name, str(out), "qlib",
                          description=f"qlib bins built from {dataset}: {meta['symbols']} symbols, "
                                      f"{meta['start']} to {meta['end']}")
@@ -60,6 +74,7 @@ def status(home: QuantHome) -> str:
     for name, eng in engines.all_engines(home).items():
         ok, why = eng.available()
         lines.append(f"- engine `{name}`: " + ("ready" if ok else f"not ready ({why})"))
+    lines += [f"- {e}" for e in engines.LOAD_ERRORS]
     ds = datasets.list_datasets(home)
     lines.append(f"- datasets: {', '.join(f'`{d.name}` ({d.role})' for d in ds) or 'none yet'}")
     lines.append(f"- runs stored: {len(RunStore(home).list(limit=100000))}")

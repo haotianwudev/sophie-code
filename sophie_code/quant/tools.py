@@ -89,7 +89,9 @@ def make_tools(home: QuantHome) -> list:
     def backtest(spec: dict | str, force: bool = False) -> str:
         """Run one backtest from a spec and return its metrics and red flags. The spec:
         {"name": "...", "engine": "options" | "qlib", "data": <dataset name>, "start": "YYYY-MM-DD",
-        "end": "YYYY-MM-DD", "params": {engine params, see backtest_guide}}.
+        "end": "YYYY-MM-DD", "oos_start": "YYYY-MM-DD", "params": {engine params, see backtest_guide}}.
+        oos_start = the first date the params were NOT tuned on: metrics are then split into
+        in-sample and out-of-sample. Without it the whole result is in-sample.
         The same spec on the same data is served from the store; force=True runs it again.
         Report the numbers exactly as returned, with the warnings; never compute or invent your own."""
         try:
@@ -102,8 +104,8 @@ def make_tools(home: QuantHome) -> list:
 
     @tool
     def runs(action: str = "list", ids: list[str] | None = None, name: str = "", engine: str = "",
-             limit: int = 20) -> str:
-        """Stored backtest runs. action="list" (newest first; filter by name/engine), "show" (one id:
+             data: str = "", limit: int = 20) -> str:
+        """Stored backtest runs. action="list" (newest first; filter by name, engine, data), "show" (one id:
         metrics, warnings, spec, first trades), "compare" (2+ ids side by side, with the params that
         differ), "delete" (ids)."""
         ids = [i for i in (ids or []) if i]
@@ -128,7 +130,7 @@ def make_tools(home: QuantHome) -> list:
         if action == "delete":
             gone = [i for i in ids if store.delete(i)]
             return f"Deleted {len(gone)} run(s)."
-        rows = store.list(name=name or None, engine=engine or None, limit=limit)
+        rows = store.list(name=name or None, engine=engine or None, data=data or None, limit=limit)
         if not rows:
             return "No runs stored yet."
         lines = ["| id | name | engine | data | period | sharpe | total return | trades | flags |", "|---|---|---|---|---|---|---|---|---|"]
@@ -142,19 +144,23 @@ def make_tools(home: QuantHome) -> list:
 
     @tool
     def quant_setup(task: str, dataset: str = "", name: str = "", start: str = "", end: str = "",
-                    overwrite: bool = False) -> str:
+                    overwrite: bool = False, markets: dict | None = None, benchmark: str = "") -> str:
         """Quant setup. task="status": engines, datasets, paths. task="install_qlib": create the
         separate qlib environment (a few minutes, downloads packages). task="build_qlib_data": turn a
         bars dataset into a qlib folder (registered as dataset `name`, default <dataset>_qlib), for
-        the qlib engine; optional start/end, overwrite=True to rebuild."""
+        the qlib engine; optional start/end, overwrite=True to rebuild; markets = extra instrument
+        lists {"tech": ["AAPL", "MSFT"]} or membership periods {"sp500": [["AAPL", "2010-01-04",
+        "2025-12-30"]]}; benchmark = another bars dataset to add (e.g. one holding SPY)."""
         try:
             if task == "install_qlib":
                 return setup.install_qlib(home)
             if task == "build_qlib_data":
                 ds, meta = setup.build_qlib_data(home, dataset.strip().lower(), name.strip() or None,
-                                                 start or None, end or None, overwrite)
+                                                 start or None, end or None, overwrite, markets,
+                                                 benchmark.strip().lower() or None)
+                mk = ", ".join(f"{k} ({v})" for k, v in meta["markets"].items())
                 return f"Built `{ds.name}` at `{ds.path}`: {meta['symbols']} symbols, {meta['days']} days, " \
-                       f"{meta['start']} to {meta['end']}."
+                       f"{meta['start']} to {meta['end']}; markets: {mk}."
             return setup.status(home)
         except EXPECTED as exc:
             return f"Error: {exc}"

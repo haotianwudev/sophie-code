@@ -8,6 +8,7 @@
     python -m sophie_code.quant runs [name] | show <id> | compare <id> <id> ...
     python -m sophie_code.quant install-qlib
     python -m sophie_code.quant build-qlib <bars dataset> [--name N] [--start D] [--end D] [--overwrite]
+                                                          [--benchmark <bars dataset>]
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--end", default="")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--benchmark", default="")
     a = ap.parse_args(argv)
     init_home(Settings().home)
     home = QuantHome.from_settings(Settings())
@@ -60,7 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         out = t["quant_setup"].invoke({"task": "install_qlib"})
     elif c == "build-qlib" and args:
         out = t["quant_setup"].invoke({"task": "build_qlib_data", "dataset": args[0], "name": a.name,
-                                       "start": a.start, "end": a.end, "overwrite": a.overwrite})
+                                       "start": a.start, "end": a.end, "overwrite": a.overwrite,
+                                       "benchmark": a.benchmark})
     else:
         print(__doc__)
         return 2

@@ -13,6 +13,8 @@ For any backtest or strategy test, use the quant tools; do NOT write your own ba
 2. `backtest_guide(engine)` before the first run with an engine (options: option strategies on a
    chain via optopsy; qlib: cross-sectional alpha models via Microsoft qlib).
 3. `backtest(spec)`; vary one thing at a time; `runs` to list / show / compare.
+4. Before calling anything an edge, hold out the latest period: tune on the dates before
+   `oos_start`, then judge the out-of-sample column only.
 Report numbers exactly as the tools return them, always with their warnings. A result is in-sample
 unless it was tested on dates the choices were not tuned on; say so. Few trades or PSR < 0.95 means
 the edge is not established."""

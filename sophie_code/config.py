@@ -7,6 +7,7 @@ Everything SOPHIE keeps lives in one folder, SOPHIE_HOME (default ~/sophie-code-
     plans/          each approved plan, as Markdown
     AGENTS.md       long-term memory
     skills/         personal skills
+    quant/          datasets.json, runs.sqlite + runs/, envs/qlib (see sophie_code/quant)
 
 Precedence: CLI flag > process environment > SOPHIE_HOME/.env > built-in default.
 

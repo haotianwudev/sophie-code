@@ -239,3 +239,125 @@ def test_tools_and_plugin(chain_home, tmp_path):
     p = plugin.load(PluginContext(s, llm=None, cwd=tmp_path))
     assert p.name == "quant" and p.commands[0].name == "/quant" and "backtest" in p.prompt
     assert "1 dataset " in p.banner + " "
+
+
+# ---- review fixes (v0.13.1) ---------------------------------------------------------------------
+
+def test_option_type_pushdown_is_an_exact_allowlist():
+    pytest.importorskip("optopsy")
+    from sophie_code.quant.engines.options import CALL_ONLY, PUT_ONLY, option_types_for, strategies
+
+    assert PUT_ONLY | CALL_ONLY <= set(strategies())  # every listed name is a real strategy
+    assert option_types_for("short_puts") == ("p",) and option_types_for("short_call_condor") == ("c",)
+    for both in ("iron_condor", "short_strangles", "collar", "covered_call", "a_future_put_and_call_thing"):
+        assert option_types_for(both) is None
+
+
+def test_empty_weekdays_and_split_metrics(chain_home):
+    pytest.importorskip("optopsy")
+    with pytest.raises(runner.RunError, match="entry_weekdays"):
+        runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "entry_weekdays": []}})
+    with pytest.raises(runner.RunError, match="oos_start"):
+        runner.run_spec(chain_home, {**SPEC, "oos_start": "2020-01-01"})
+    run = runner.run_spec(chain_home, {**SPEC, "oos_start": "2021-04-01"})
+    m = run["metrics"]
+    assert m["equity_basis"] == "closed_trades"
+    assert m["in_sample"]["end"] < "2021-04-01" <= m["out_of_sample"]["start"]
+    assert m["in_sample"]["trades"] + m["out_of_sample"]["trades"] == m["trades"]
+    assert "| metric | in-sample | out-of-sample |" in runner.format_run(run)
+    plain = runner.run_spec(chain_home, SPEC)
+    assert plain["run_id"] != run["run_id"] and any("in-sample only" in n for n in plain["notes"])
+
+
+def test_compare_warns_when_equity_bases_differ():
+    a = {"run_id": "a" * 12, "engine": "options", "spec": {"name": "a", "params": {}},
+         "metrics": {"sharpe": 2.0, "equity_basis": "closed_trades"}}
+    b = {"run_id": "b" * 12, "engine": "qlib", "spec": {"name": "b", "params": {}},
+         "metrics": {"sharpe": 1.0, "equity_basis": "daily"}}
+    out = runner.format_compare([a, b])
+    assert "Not like for like" in out and "Different engines" in out
+
+
+def test_bad_quotes_dropped_and_cache_not_shared(chain_home):
+    ds = datasets.get(chain_home, "toy")
+    conn = sqlite3.connect(ds.path)
+    conn.executemany("INSERT INTO chain VALUES (?,?,?,?,?,?,?,?,?)", [
+        ("SPX", 3700.0, "P", "2021-02-19", "2021-02-01", 3000.0, 5.0, 4.0, -0.01),   # bid above ask
+        ("SPX", 3700.0, "P", "2021-02-19", "2021-02-01", 3005.0, -1.0, 2.0, -0.01),  # negative bid
+    ])
+    conn.commit()
+    conn.close()
+    df = datasets.load(ds, start="2021-02-01", end="2021-02-01")
+    assert not ((df["bid"] > df["ask"]) & (df["ask"] > 0)).any() and (df["bid"] >= 0).all()
+    df["bid"] = -99.0  # a caller mutating its frame must not change the cached one
+    again = datasets.load(ds, start="2021-02-01", end="2021-02-01")
+    assert (again["bid"] >= 0).all()
+
+
+def test_metrics_sort_their_input():
+    idx = pd.bdate_range("2021-01-01", periods=50)
+    eq = pd.Series(range(100, 150), index=idx, dtype=float)
+    m1, m2 = metrics.standard(eq), metrics.standard(eq.iloc[::-1])
+    assert m1["cagr"] == pytest.approx(m2["cagr"]) and m2["total_return"] > 0
+
+
+def test_qlib_markets_benchmark_and_fast_fingerprint(tmp_path):
+    from sophie_code.quant import setup
+
+    home = _home(tmp_path)
+    days = pd.bdate_range("2020-01-01", periods=40)
+    stocks = pd.concat([pd.DataFrame({"date": days, "symbol": s, "close": 10.0}) for s in ("AAA", "BBB", "CCC")])
+    bench = pd.DataFrame({"date": days, "symbol": "SPY", "close": 300.0})
+    stocks.to_parquet(tmp_path / "s.parquet", index=False)
+    bench.to_parquet(tmp_path / "b.parquet", index=False)
+    datasets.add(home, "stocks", str(tmp_path / "s.parquet"), "bars")
+    datasets.add(home, "bench", str(tmp_path / "b.parquet"), "bars")
+    ds, meta = setup.build_qlib_data(home, "stocks", benchmark="bench", markets={
+        "pair": ["AAA", "BBB"], "pit": [["AAA", "2020-01-10", "2020-01-31"], ["CCC", "2020-02-03", None]]})
+    root = Path(ds.path)
+    assert meta["symbols"] == 4 and (root / "features" / "spy").is_dir()
+    assert meta["markets"] == {"all": 4, "pair": 2, "pit": 2}
+    pit = (root / "instruments" / "pit.txt").read_text().splitlines()
+    assert pit[0] == "AAA\t2020-01-10\t2020-01-31" and pit[1].startswith("CCC\t2020-02-03")
+    fp = ds.fingerprint()
+    assert fp.startswith("qlib:") and "features=" in fp
+    with pytest.raises(datasets.DatasetError, match="ZZZ"):
+        setup.build_qlib_data(home, "stocks", name="x", markets={"bad": ["ZZZ"]})
+    eng = QlibEngine(_home(tmp_path, qlib_python=__import__("sys").executable))
+    spec = Spec.parse({"engine": "qlib", "data": ds.name, "start": "2020-02-10", "end": "2020-02-25",
+                       "params": {"benchmark": "SPY", "market": "pair", "topk": 1, "n_drop": 1, "region": "jp",
+                                  "segments": {"train": ["2020-01-01", "2020-01-20"], "valid": ["2020-01-24", "2020-02-05"]}}})
+    errors, _ = eng.check(spec, ds)
+    assert any("region" in e for e in errors)
+
+
+def test_engine_registry_and_isolated_worker_protocol(tmp_path):
+    import sys
+
+    from sophie_code.quant import engines
+    from sophie_code.quant.engines.isolated import IsolatedEngine
+
+    worker = tmp_path / "w.py"
+    worker.write_text("import json, sys, pathlib\n"
+                      "job = json.loads(pathlib.Path(sys.argv[1]).read_text())\n"
+                      "if job.get('fail'): raise SystemExit('boom')\n"
+                      "pathlib.Path(job['workdir'], 'out.txt').write_text(str(job['x'] * 2))\n"
+                      "print('SOPHIE_WORKER_DONE')\n")
+
+    @engines.register
+    class Echo(IsolatedEngine):
+        name, role, summary = "echo_test", "table", "test engine"
+        python = Path(sys.executable)
+
+    Echo.worker = worker
+    try:
+        eng = engines.get("echo_test")
+        assert eng.available()[0] and eng.package_version("no_such_dist") == "unknown"
+        eng.run_worker({"x": 21}, tmp_path, timeout=60)
+        assert (tmp_path / "out.txt").read_text() == "42"
+        with pytest.raises(RuntimeError, match="boom"):
+            eng.run_worker({"fail": True}, tmp_path, timeout=60)
+    finally:
+        engines._REGISTRY.pop("echo_test", None)
+    with pytest.raises(ValueError):
+        engines.register(type("Bad", (engines.Engine,), {"name": "bad", "equity_basis": "weekly"}))

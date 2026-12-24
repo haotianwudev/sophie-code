@@ -12,7 +12,7 @@ from __future__ import annotations
 import warnings as _warnings
 from pathlib import Path
 
-from sophie_code.quant.engines import Engine, EngineResult
+from sophie_code.quant.engines import Engine, EngineResult, register
 
 SIM_KEYS = {"capital": 100_000.0, "quantity": 1, "max_positions": 1, "multiplier": 100, "selector": "nearest"}
 EXTRA_KEYS = {"strategy", "entry_weekdays"}
@@ -29,6 +29,8 @@ _warnings.filterwarnings("ignore", category=RuntimeWarning, module=r"empyrical(\
 GUIDE = """## options engine (optopsy {version})
 
 Dataset role: `option_chain`. Entries are limited to [start, end]; exits may use quotes after `end`.
+Set the spec's `oos_start` to get in-sample and out-of-sample metrics side by side (trades are
+assigned by entry date).
 
 params:
 - `strategy` (required): one of {strategies}
@@ -77,21 +79,34 @@ def _strategy_keys() -> set[str]:
     return (set(StrategyParams.model_fields) | set(CalendarStrategyParams.model_fields)) - NOT_FROM_SPEC
 
 
+# Strategies whose every leg is a put / a call, listed exactly (never guessed from the name), so the
+# other half of the chain is not loaded. Anything not listed loads both: a new or multi-type strategy
+# can be slower, never wrong.
+PUT_ONLY = frozenset({
+    "long_puts", "short_puts", "long_put_spread", "short_put_spread", "put_back_spread", "put_front_spread",
+    "long_put_butterfly", "short_put_butterfly", "long_put_condor", "short_put_condor",
+    "long_put_calendar", "short_put_calendar", "long_put_diagonal", "short_put_diagonal",
+})
+CALL_ONLY = frozenset({
+    "long_calls", "short_calls", "long_call_spread", "short_call_spread", "call_back_spread", "call_front_spread",
+    "long_call_butterfly", "short_call_butterfly", "long_call_condor", "short_call_condor",
+    "long_call_calendar", "short_call_calendar", "long_call_diagonal", "short_call_diagonal",
+})
+
+
 def option_types_for(strategy: str) -> tuple[str, ...] | None:
-    """Only puts or only calls, when the name says so, so half the chain is never loaded."""
-    put, call = "put" in strategy, "call" in strategy
-    if strategy in ("covered_call", "protective_put", "collar", "cash_secured_put"):
-        return None
-    if put and not call:
+    if strategy in PUT_ONLY:
         return ("p",)
-    if call and not put:
+    if strategy in CALL_ONLY:
         return ("c",)
     return None
 
 
+@register
 class OptionsEngine(Engine):
     name = "options"
     role = "option_chain"
+    equity_basis = "closed_trades"  # optopsy marks nothing daily
     summary = "option strategies on an option chain (optopsy): short puts, spreads, condors, calendars, ..."
 
     def available(self) -> tuple[bool, str]:
@@ -104,7 +119,7 @@ class OptionsEngine(Engine):
     def version(self) -> str:
         from importlib.metadata import version
 
-        return f"optopsy-{version('optopsy')}/1"
+        return f"optopsy-{version('optopsy')}/2"
 
     def guide(self) -> str:
         from importlib.metadata import version
@@ -153,8 +168,9 @@ class OptionsEngine(Engine):
                 if width < 0.04:
                     warns.append(f"{k} band is only {width:.2f} wide: likely few or zero trades")
         days = spec.params.get("entry_weekdays")
-        if days is not None and (not isinstance(days, list) or any(str(d).lower()[:3] not in WEEKDAYS for d in days)):
-            errors.append('entry_weekdays is a list like ["mon", "wed"]')
+        if days is not None and (not isinstance(days, list) or not days
+                                 or any(str(d).lower()[:3] not in WEEKDAYS[:5] for d in days)):
+            errors.append('entry_weekdays is a non-empty list of trading days, like ["mon", "wed"]')
         return errors, warns
 
     def run(self, spec, ds, workdir: Path) -> EngineResult:
@@ -164,6 +180,9 @@ class OptionsEngine(Engine):
 
         op = _op()
         strategy, kwargs, sim, notes = self._split(spec.params)
+        # No trade outlives its contract, and every contract entered by `end` expires within max_dte
+        # of it (max_hold_days and exit_dte_tolerance only shorten a trade), so quotes to
+        # end + max_dte (+ a week for holidays) contain every exit.
         max_dte = int(kwargs.get("back_dte_max") or kwargs.get("max_entry_dte") or 90)
         load_end = None
         if spec.end:
@@ -209,6 +228,8 @@ class OptionsEngine(Engine):
         if len(log):
             extra["exit_types"] = log["exit_type"].value_counts().to_dict()
             extra["avg_days_held"] = float(log["days_held"].mean())
-            extra["optopsy_sharpe"] = float(res.summary.get("sharpe_ratio", 0.0))
+            sharpe = res.summary.get("sharpe_ratio")
+            if isinstance(sharpe, (int, float)):
+                extra["optopsy_sharpe"] = float(sharpe)
         notes.append("equity is closed-trade only (positions not marked to market daily)")
         return EngineResult(equity=equity, trades=trades, metrics=extra, notes=notes, warnings=warns)

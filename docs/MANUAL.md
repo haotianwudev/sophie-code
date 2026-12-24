@@ -315,6 +315,14 @@ SQLite, Parquet (a file or a folder) and CSV all work, on any drive.
 `/quant guide options` (or ask "how do I write a qlib spec?") shows each engine's parameters and an
 example. The same spec on the same data is not run twice: the stored result comes back instantly.
 
+**Hold out the latest period.** Add `"oos_start": "2021-10-01"` to a spec (or say "treat Q4 as
+out-of-sample"): tune only on the dates before it, and the result shows in-sample and out-of-sample
+columns side by side, with the warnings for the out-of-sample part on their own. Without it, a
+result says "in-sample only". For qlib the test period is always out-of-sample.
+
+`runs compare` warns when two runs are not like for like: options equity moves only when trades
+close, qlib's is marked daily.
+
 **3. qlib, once:**
 
 ```powershell
@@ -323,7 +331,10 @@ uv run --project F:\workspace\sophie-code python -m sophie_code.quant build-qlib
 ```
 
 Or ask SOPHIE (she asks before installing). `SOPHIE_QUANT_DATA` in `.env` says where built data
-goes (`D:\sophie-data` here). A universe of today's large caps only contains survivors, which makes
+goes (`D:\sophie-data` here). `--benchmark <bars dataset>` adds a benchmark kept in another file
+(e.g. SPY). Ask SOPHIE for extra markets: a fixed list ("a tech market of AAPL, MSFT, NVDA") or
+membership periods per symbol, which is how an index's past members are kept in the universe.
+`region` (us, cn) sets the market's rules; China's ±9.5% price limit applies by default there. A universe of today's large caps only contains survivors, which makes
 every result look better; SOPHIE warns about it.
 
 **Where things are:** `~/sophie-code-cache/quant/` holds `datasets.json`, `runs.sqlite` and

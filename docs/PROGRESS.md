@@ -3,6 +3,48 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.13.1: quant review fixes; out-of-sample split; engine registry; design docs filled in
+
+**What changed**
+- **Design docs:** DESIGN §1 (what SOPHIE adds, goals), §2 (quant state and data locations, the
+  status command), §3 (dependency rules for `quant/` and its workers), §6 (quant tests, live engine
+  checks, pilot with datasets), §8 (safety rows for quant data, qlib code, misleading results);
+  `config.py`'s home layout lists `quant/`.
+- **Correctness (from a review):**
+  - qlib: `region` (us / cn, with cn's 9.5% price limit) and `limit_threshold` params; the
+    account default agrees between engine and worker (10M); LightGBM preset by universe size
+    (qlib's CSI300 penalties below 200 instruments stop trees splitting); days with constant
+    scores are counted (`ic_days`, `flat_score_days`) and warned about.
+  - options: a `None` Sharpe from optopsy no longer raises; `entry_weekdays: []` is an error;
+    option-type pushdown uses exact allowlists instead of guessing from names. (`load_end` was
+    reviewed and kept: no trade outlives its contract, so end + max DTE + a week holds every exit;
+    now commented.)
+  - data: negative and inverted (bid > ask) quotes dropped; cached frames handed out as shallow
+    copies (copy-on-write protects the cache); qlib folders fingerprinted by calendar, instrument
+    lists and build record instead of every feature file.
+  - metrics sort their input; the `runs` tool filters by dataset; the run store waits up to 30 s
+    for a lock.
+- **Generalisation:**
+  - `oos_start` in the spec: in-sample / out-of-sample metrics side by side for every engine, flags
+    on the out-of-sample part; qlib uses it as its test start; results without it say in-sample only.
+  - `Engine.equity_basis` (daily / closed_trades) stored with each run; `runs compare` warns when
+    bases or engines differ.
+  - Engines are a registry (`@register`, `engines.BUILTIN`, entry point group
+    `sophie_code.quant_engines`, `LOAD_ERRORS` in status).
+  - `engines/isolated.py`: `IsolatedEngine`, the shared worker protocol (job.json, worker.log,
+    WORKER_DONE, timeout, cleaned env); qlib is now a subclass.
+  - qlib data: extra markets (symbol lists or point-in-time membership periods) and a benchmark
+    from another bars dataset.
+
+**Verified**
+- `uv run pytest -q`: 125 passed (7 new: allowlist vs optopsy's strategies, empty weekdays and the
+  OOS split, compare warnings, bad quotes and cache isolation, unsorted metrics, qlib markets /
+  benchmark / fingerprint / region, the registry and the worker protocol with a real subprocess);
+  ruff clean.
+- Real data: the 2021 short put with `oos_start` 2021-10-01 → in-sample 31 trades, out-of-sample 16
+  with its own small-sample and PSR warnings. qlib re-run with the small-universe preset: 17 s,
+  0 flat-score days, rank IC 0.014, excess after cost −2.1%/yr.
+
 ## 2026-12-24 — v0.13.0: quant research (option backtests on SQLite, qlib)
 
 **What changed**

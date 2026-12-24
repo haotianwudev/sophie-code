@@ -35,7 +35,8 @@ def psr(returns, sr_benchmark: float = 0.0) -> float | None:
 def standard(equity, trades=None) -> dict:
     """equity: pandas Series of account value indexed by date. trades: DataFrame with a `pnl` column."""
     out: dict = {}
-    eq = equity.dropna()
+    eq = equity.dropna().sort_index()
+    eq = eq[~eq.index.duplicated(keep="last")]
     if len(eq) >= 2 and eq.iloc[0] > 0:
         rets = eq.pct_change().dropna()
         years = max((eq.index[-1] - eq.index[0]).days / 365.25, 1 / 365.25)
