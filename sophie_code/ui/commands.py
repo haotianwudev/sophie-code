@@ -132,7 +132,8 @@ def _resume(app, arg):
     def show(text: str) -> None:
         app.markdown(text)
         if ids:
-            app.info("  /resume <n> to resume one")
+            app.pick_command = "/resume"
+            app.info("  type a number (or /resume <n>) to resume one")
 
     app.background(listing, show)
 
@@ -200,15 +201,20 @@ def _model(app, arg):
     def show(result) -> None:
         choices, current, window, h = result
         app.model_listing = [(c.provider, c.model) for c in choices]
+        app.pick_command = "/model"
         lines = ["| # | model | provider | window | price (per 1M in / out) |", "|---|---|---|---|---|"]
         for i, c in enumerate(choices, 1):
             mark = " ◀ in use" if (c.provider, c.model) == current else ""
-            lines.append(f"| {i} | `{c.model}`{mark} | {c.provider} | {_tokens_short(c.window)} | {c.price or '?'} |")
+            price = "free*" if c.limited else (c.price or "?")
+            lines.append(f"| {i} | `{c.model}`{mark} | {c.provider} | {_tokens_short(c.window)} | {price} |")
         win = f"{window:,} tokens" if window else "unknown (SOPHIE_CONTEXT_WINDOW sets it)"
         hwin = f"{h.window:,} tokens" if h.window else "unknown"
+        if any(c.limited for c in choices):
+            lines += ["", "\\* OpenCode's free models are meant for the OpenCode app: elsewhere they soon answer "
+                          "\"Free usage limit reached\". Pick a paid or the local model when that happens."]
         lines += ["", f"In use: **{s.provider}/{s.model}** · window {win} · thinking {'on' if s.think else 'off'}",
                   f"Helper (titles, auto-save, /btw, summaries): {h.label} · window {hwin} (`SOPHIE_HELPER`)", "",
-                  "`/model <n>` switches for this session (ask SOPHIE to make it the default) · "
+                  "Type a number (or `/model <n>`) to switch for this session; ask SOPHIE to make it the default · "
                   + ("" if arg.lower() == "all" else "`/model all` lists every OpenCode model · ")
                   + "`/model <name> <provider>` for any other"]
         app.markdown("\n".join(lines))
@@ -273,7 +279,8 @@ def _skills(app, arg):
                      "or to the project's `.agents/skills/` or `.claude/skills/`")
         return
     app.skills_listing = [s.name for s in skills]
-    lines = [f"**Skills** ({len(skills)}) · `/skills <n|name>` to read one · `/<name> [args]` to run it", "",
+    app.pick_command = "/skills"
+    lines = [f"**Skills** ({len(skills)}) · type a number or `/skills <n|name>` to read one · `/<name> [args]` to run it", "",
              "| # | skill | source | what it does |", "|---|---|---|---|"]
     for i, s in enumerate(skills, 1):
         desc = s.description if len(s.description) <= 110 else s.description[:109] + "…"
@@ -420,6 +427,7 @@ def _project(app, arg):
     if key in ("", "list"):
         projects, hidden = views.listed(store, archived=rest.lower() == "all")
         app.project_listing = [p.slug for p in projects]  # what the numbers mean in the next command
+        app.pick_command = "/project" if projects else None
         app.markdown(views.list_markdown(store, active, projects=projects, hidden=hidden))
     elif key == "status" and not rest:
         p = store.get(active) if active else None

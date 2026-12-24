@@ -70,7 +70,7 @@ def list_markdown(store: ProjectStore, active: str | None = None, archived: bool
                      f"{len(p.threads)} | {len(project_runs(store.root.parent, p.slug))} |")
     if hidden:
         lines.append(f"\n{hidden} archived project{'s' if hidden > 1 else ''} hidden: `/project list all`")
-    lines.append("\n`/project <n|name>` opens one (a new name creates it) · `/project delete <n|name>` deletes · "
+    lines.append("\nType a number (or `/project <n|name>`) to open one (a new name creates it) · `/project delete <n|name>` deletes · "
                  "`/project status` the open project's card · `/project off` leaves · `/project viewer` in the browser")
     return "\n".join(lines)
 

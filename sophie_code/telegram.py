@@ -460,7 +460,7 @@ class TelegramBridge:
         """One turn, as a loop: auto-approvals and plan-mode refusals resume in place (recursing once
         per approval would hit Python's recursion limit on a long auto task). A failure gets a
         report and up to MAX_RECOVERY recovery turns, as in the TUI."""
-        from sophie_code.core.errors import MAX_RECOVERY, recovery_prompt
+        from sophie_code.core.errors import MAX_RECOVERY, needs_user, recovery_prompt
 
         cfg = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 300}
         self._track_project_thread()
@@ -476,6 +476,9 @@ class TelegramBridge:
             except Exception as exc:  # noqa: BLE001 - report, then let the model find a way on
                 path = self.agent.reporter.report(exc, "telegram", thread=self.thread_id)
                 self.api.send(chat_id, f"Error: {type(exc).__name__}: {str(exc)[:500]}\nreport: {path}")
+                if (hint := needs_user(exc)) is not None:  # a recovery turn would hit the same refusal
+                    self.api.send(chat_id, hint)
+                    return
                 if tries >= MAX_RECOVERY:
                     return
                 tries += 1

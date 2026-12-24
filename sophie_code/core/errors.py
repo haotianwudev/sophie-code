@@ -150,9 +150,43 @@ TRANSIENT = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTi
              "RateLimitError", "InternalServerError", "ServiceUnavailableError", "TransientHTTPError"}
 
 
+# Errors only the user can fix: the provider refuses this key or this account (a used-up free tier,
+# no credit, an expired key). Retrying or a recovery turn would hit the same wall on the same model.
+USER_FIXABLE = {
+    "model": ("usage limit", "free usage", "quota", "insufficient balance", "insufficient_quota",
+              "credit balance", "payment required", "billing", "subscribe"),
+    "key": ("api_key_expired", "invalid api key", "invalid_api_key", "incorrect api key", "api key has expired",
+            "authentication_error", "unauthorized"),
+}
+
+
+def needs_user(exc: BaseException) -> str | None:
+    """What the user must do when the provider refuses for a reason retries cannot fix, else None."""
+    for e in _chain(exc):
+        text = str(e).lower()
+        status = getattr(e, "status_code", None)
+        if status == 402 or any(w in text for w in USER_FIXABLE["model"]):
+            return ("the provider refused this model: " + _first_line(e)
+                    + "\n  pick another with /model (a paid one, or the local one), then ask again")
+        if status == 401 or any(w in text for w in USER_FIXABLE["key"]):
+            return ("the provider rejected the API key: " + _first_line(e)
+                    + "\n  give SOPHIE a new key (paste it and say which service), /reload, then ask again")
+    return None
+
+
+def _first_line(e: BaseException) -> str:
+    import re
+
+    text = str(e)
+    hit = re.search(r"'message':\s*'([^']+)'|\"message\":\s*\"([^\"]+)\"", text)
+    msg = (hit.group(1) or hit.group(2)) if hit else text
+    return msg.split("\n")[0][:200]
+
+
 def transient(exc: BaseException) -> bool:
-    """Worth retrying as is: network blips, timeouts, rate limits, 5xx. Bad requests are not."""
-    return any(type(e).__name__ in TRANSIENT for e in _chain(exc))
+    """Worth retrying as is: network blips, timeouts, rate limits, 5xx. Bad requests are not, and
+    neither is a refusal only the user can fix (needs_user), even when it comes as a 429."""
+    return needs_user(exc) is None and any(type(e).__name__ in TRANSIENT for e in _chain(exc))
 
 
 def fault_tolerance(reporter: Reporter) -> list:

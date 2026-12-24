@@ -245,8 +245,14 @@ server if it runs, OpenCode Zen's free models (with tool calling) and a few majo
 have a Zen key (GLM 5.3, DeepSeek V4.1 Flash, Kimi K3.1 Pro, Claude Sonnet 5.6 and Opus 5.6, GPT-6.2
 Sol, Gemini Helium; `SOPHIE_MODELS=<id>,<id>` picks your own), DeepSeek's models when
 `DEEPSEEK_API_KEY` is set, each with its context window and price per 1M tokens. The model in use is
-marked, and the helper is shown under the table. `/model 3` switches to row 3 for this session;
-`/model all` lists every Zen model. To make a choice the default, ask SOPHIE ("make
+marked, and the helper is shown under the table. Type `3` (or `/model 3`) right after the list to
+switch to row 3 for this session; `/model all` lists every Zen model. A bare number picks from the
+list just shown in `/project`, `/resume` and `/skills` too; anywhere else it is an ordinary message.
+
+OpenCode's free models (`free*`, listed last) are meant for the OpenCode app: elsewhere they answer
+"Free usage limit reached" after very little use, even with a valid key. When a provider refuses
+like that (a used-up free tier, no credit, an expired key), SOPHIE stops at once and says what to do
+(pick another model with `/model`, or give her a new key) instead of retrying the same model. To make a choice the default, ask SOPHIE ("make
 flint the default model") and she updates `.env`.
 
 **Setting up by asking.** Paste a key and say what you want, e.g. *"Here is my OpenCode key: sk-… .

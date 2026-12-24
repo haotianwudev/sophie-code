@@ -26,7 +26,7 @@ from sophie_code.config import Settings, init_home, resolve_home
 from sophie_code.core.messages import text_of
 from sophie_code.models import build_model, check_model, ensure_server
 from sophie_code.core import titles
-from sophie_code.core.errors import MAX_RECOVERY, Reporter, is_connection_error, open_report, recovery_prompt
+from sophie_code.core.errors import MAX_RECOVERY, Reporter, is_connection_error, needs_user, open_report, recovery_prompt
 from sophie_code.core.threads import checkpointer_for, new_thread_id, recent_threads
 
 
@@ -49,6 +49,9 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
         except Exception as exc:  # noqa: BLE001 - report, then let the model find a way on
             path = agent.reporter.report(exc, "one-shot run", task=task[:1500])
             log(f"error: {type(exc).__name__}: {exc}\n  report → {path}")
+            if (hint := needs_user(exc)) is not None:  # a recovery turn would hit the same refusal
+                log(hint)
+                return 1
             open_report(path)
             if tries >= MAX_RECOVERY or (is_connection_error(exc) and not ensure_server(agent.settings, say=log)):
                 return 1

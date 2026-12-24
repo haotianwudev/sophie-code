@@ -190,13 +190,13 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     monkeypatch.setattr(catalog, "_deepseek", lambda s: [catalog.Choice("deepseek", "deepseek-flash", 128000, "paid")])
 
     found = catalog.available(settings)  # llamacpp/qwen4 main
-    assert [(c.provider, c.model, c.price) for c in found] == [
-        ("llamacpp", settings.model, "local"), ("opencode", "flint-v1.1-free", "free"),
-        ("deepseek", "deepseek-flash", "paid")]
+    assert [(c.provider, c.model, c.price) for c in found] == [   # Zen's free models last: limited
+        ("llamacpp", settings.model, "local"), ("deepseek", "deepseek-flash", "paid"),
+        ("opencode", "flint-v1.1-free", "free")]
     assert ("opencode", "pro") in [(c.provider, c.model) for c in catalog.available(settings, everything=True)]
     picked = catalog.available(settings.with_(featured_models="pro, gone-model"))   # a featured paid model
-    assert [(c.model, c.price) for c in picked if c.provider == "opencode"] == [("flint-v1.1-free", "free"),
-                                                                              ("pro", "$2 / $10")]
+    assert [(c.model, c.price) for c in picked if c.provider == "opencode"] == [("pro", "$2 / $10"),
+                                                                              ("flint-v1.1-free", "free")]
     other = catalog.available(settings.with_(provider="anthropic", model="claude-x"))
     assert (other[0].model, other[0].note) == ("claude-x", "in use")       # the model in use is always listed
     assert other[1].model == "qwen4-35b"                                    # the local server's own name
@@ -224,9 +224,10 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     cmd.run(app, "")
     table = app.msgs[-1]
     assert f"| 1 | `{settings.model}` ◀ in use | llamacpp | 33k | local |" in table
-    assert "| 2 | `flint-v1.1-free` | opencode | 262k | free |" in table and "deepseek-flash" in table
+    assert "| 3 | `flint-v1.1-free` | opencode | 262k | free* |" in table and "| 2 | `deepseek-flash`" in table
+    assert "Free usage limit reached" in table and app.pick_command == "/model"
     assert "Helper (titles" in table and "/model all" in table and "`pro`" not in table
-    cmd.run(app, "2")
+    cmd.run(app, "3")
     assert app.rebuilt == [{"model": "flint-v1.1-free", "provider": "opencode"}]
     cmd.run(app, "9")
     assert "no model 9" in app.msgs[-1]
@@ -234,3 +235,92 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     assert "| $2 / $10 |" in app.msgs[-1]
     cmd.run(app, "deepseek-flash deepseek")
     assert app.rebuilt[-1] == {"model": "deepseek-flash", "provider": "deepseek"}
+
+
+def test_refusals_only_the_user_can_fix_are_not_retried():
+    from sophie_code.core.errors import needs_user, transient
+
+    class RateLimitError(Exception):
+        status_code = 429
+
+    free = RateLimitError("Error code: 429 - {'type': 'error', 'error': {'type': 'FreeUsageLimitError', "
+                          "'message': 'Free usage limit reached. Free models work in OpenCode'}}")
+    hint = needs_user(free)
+    assert hint and "Free usage limit reached" in hint and "/model" in hint and not transient(free)
+    busy = RateLimitError("Error code: 429 - too many requests, slow down")
+    assert needs_user(busy) is None and transient(busy)              # a plain rate limit is still retried
+
+    class AuthenticationError(Exception):
+        status_code = 401
+
+    assert "new key" in needs_user(AuthenticationError('{"error": {"code": "api_key_expired"}}'))
+    wrapped = RuntimeError("model call failed")
+    wrapped.__cause__ = free
+    assert needs_user(wrapped) is not None
+
+
+def test_tui_quota_refusal_stops_without_recovery_and_a_number_picks(settings, workspace):
+    import asyncio
+
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from sophie_code.core.agent import build_agent
+    from sophie_code.ui.app import SophieApp
+
+    class RateLimitError(Exception):
+        status_code = 429
+
+    class Refusing(BaseChatModel):
+        calls: list = []
+
+        @property
+        def _llm_type(self):
+            return "refusing"
+
+        def _generate(self, messages, stop=None, run_manager=None, **kw):
+            self.calls.append(1)
+            raise RateLimitError("Free usage limit reached. Free models work in OpenCode")
+
+        def bind_tools(self, tools, **kw):
+            return self
+
+    llm = Refusing()
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
+    app = SophieApp(agent, agent.graph.checkpointer)
+    infos, picked = [], []
+
+    async def go():
+        async with app.run_test(size=(110, 40)) as pilot:
+            real = app.info
+            app.info = lambda t, *a: (infos.append(str(t)), real(t, *a))
+            app.query_one("#prompt").value = "hello"
+            await pilot.press("enter")
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if not app.running and any("refused this model" in t for t in infos):
+                    break
+            await pilot.pause(0.3)
+            # a bare number right after a numbered list picks from it
+            import dataclasses
+
+            from sophie_code.ui import commands as cmds
+
+            cmds.COMMANDS["/model"] = dataclasses.replace(cmds.COMMANDS["/model"], run=lambda a, arg: picked.append(arg))
+            app.pick_command = "/model"
+            app.query_one("#prompt").value = "2"
+            await pilot.press("enter")
+            await pilot.pause(0.1)
+            app.query_one("#prompt").value = "2"  # not right after a list: an ordinary message
+            app.running = True                   # (queued, never sent to the refusing model here)
+            await pilot.press("enter")
+
+    from sophie_code.ui import commands as cmds
+
+    real_model = cmds.COMMANDS["/model"]
+    try:
+        asyncio.run(go())
+    finally:
+        cmds.COMMANDS["/model"] = real_model
+    assert any("refused this model" in t and "/model" in t for t in infos)
+    assert not any("find a way to continue" in t for t in infos) and len(llm.calls) == 1  # no retry, no recovery
+    assert picked == ["2"]

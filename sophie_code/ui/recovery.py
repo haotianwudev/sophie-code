@@ -16,7 +16,7 @@ from sophie_code.ui.widgets import (
 
 from sophie_code.core.messages import text_of
 from sophie_code.config import Settings
-from sophie_code.core.errors import MAX_RECOVERY, Reporter, is_connection_error, open_report, recovery_prompt
+from sophie_code.core.errors import MAX_RECOVERY, Reporter, is_connection_error, needs_user, open_report, recovery_prompt
 from sophie_code.models import ensure_server
 
 
@@ -37,8 +37,9 @@ class RecoveryMixin:
             ctx["context_error"] = repr(exc)
         return ctx
 
-    def report_error(self, exc: BaseException, phase: str):
-        """Write and open a debug report, tell the user where it is; never raises."""
+    def report_error(self, exc: BaseException, phase: str, open_it: bool = True):
+        """Write and open a debug report, tell the user where it is; never raises. A refusal only
+        the user can fix (errors.needs_user) is saved but not opened: the message says what to do."""
         try:
             path = self._reporter().report(exc, phase, **self._error_context())
         except Exception:  # noqa: BLE001
@@ -48,12 +49,12 @@ class RecoveryMixin:
                       + (f"\n  report → {escape(str(path))}" if path else ""), "error")
         except Exception:  # noqa: BLE001 - the screen itself may be what failed
             self.notify(f"error ({phase}): {exc}" + (f" — report: {path}" if path else ""), severity="error")
-        if path:
+        if path and open_it:
             open_report(path)
         return path
 
     def _run_failed(self, exc: BaseException) -> None:
-        self.failed = (exc, self.report_error(exc, "run"))
+        self.failed = (exc, self.report_error(exc, "run", open_it=needs_user(exc) is None))
 
     @work(thread=True, group="recover", exclusive=True, exit_on_error=False)
     def _recover(self, exc: BaseException, path) -> None:

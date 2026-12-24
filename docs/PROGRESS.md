@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.18.3: quota refusals stop at once; a bare number picks from a list
+
+**What changed**
+- `errors.needs_user`: a refusal only the user can fix (402, "Free usage limit reached", quota, no credit,
+  expired or invalid key) is not retried and gets no recovery turn, in the TUI, one-shot runs and Telegram;
+  the user sees what to do (/model, or a new key). The report is saved, not opened.
+- Right after a numbered list (`/model`, `/project`, `/resume`, `/skills`), typing a bare number picks from it.
+- `/model` lists OpenCode's free models last, marked `free*` with a note.
+
+**Verified**
+- `uv run pytest -q`: all pass; new: refusal classification (a plain 429 is still retried), a TUI turn on a
+  refusing model (one call, no retry, no recovery, the hint shown), a bare number after a list.
+- Live (the user's report): `flint-v1.1-free` and `big-pickle` answered 429 FreeUsageLimitError with a valid
+  new key (`/models` 200); a paid model (`deepseek-v4.1-flash`) answered 200. Zen's free models are usable
+  only inside the OpenCode app.
+
 ## 2026-12-24 — v0.18.2: /model lists free models plus a few major paid ones
 
 **What changed**

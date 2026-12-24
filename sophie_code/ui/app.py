@@ -60,7 +60,7 @@ from sophie_code.ui.commands import COMMANDS, run_skill
 from sophie_code.core.messages import reasoning_of, text_of
 from sophie_code.tools import documents
 from sophie_code.core import titles
-from sophie_code.core.errors import MAX_RECOVERY
+from sophie_code.core.errors import MAX_RECOVERY, needs_user
 from sophie_code.core.prompts import PLAN_REMINDER
 from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
@@ -142,6 +142,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self.thought_this_message = False
         self.resume_on_start = resume
         self.recover_tries = 0
+        self.pick_command: str | None = None  # a numbered list was just shown: a bare number picks from it
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
         self.queued: list[tuple[str, Static]] = []  # mid-turn messages waiting for the model
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
@@ -581,8 +582,14 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             self.notify("still starting — one moment", timeout=2)
             event.input.value = text
             return
+        pick, self.pick_command = self.pick_command, None  # only right after the list
         if self.pending is not None:
             self.info("Answer the approval first: y / n / a", "error")
+        elif pick and text.isdigit() and self.commands.get(pick):  # "3" after /model: /model 3
+            try:
+                self.commands.get(pick).run(self, text)
+            except Exception as exc:  # noqa: BLE001
+                self.report_error(exc, f"command {pick}")
         elif text.startswith("/"):
             name, _, arg = text.partition(" ")
             cmd = self.commands.get(name)
@@ -881,7 +888,9 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         if self.failed is not None:
             exc, path = self.failed
             self.failed = None
-            if not self.cancel and self.recover_tries < MAX_RECOVERY:
+            if (hint := needs_user(exc)) is not None:  # a recovery turn would hit the same refusal
+                self.info(f"  {escape(hint)}", "error")
+            elif not self.cancel and self.recover_tries < MAX_RECOVERY:
                 self.recover_tries += 1
                 self._recover(exc, path)
             else:

@@ -233,8 +233,8 @@ first:
 |---|---|---|
 | `ToolRetryMiddleware` | transient errors in `web_search`/`web_fetch` | retries twice, then raises to the next layer |
 | `ToolErrorMiddleware` | any tool exception | report, and an error `ToolMessage` the model acts on; the turn goes on |
-| `ModelRetryMiddleware` | transient model errors (timeouts, connection, 429/5xx) | retries twice with backoff; then raises to the turn (`on_failure="error"`) |
-| turn (`tui._worker`, `cli.run_once`) | anything the graph raises | report. If the server is down, `ensure_server` restarts it. Then a recovery turn (`recovery_prompt`), at most `MAX_RECOVERY`=2 in a row, reset by a clean finish or a new user message. |
+| `ModelRetryMiddleware` | transient model errors (timeouts, connection, 429/5xx) | retries twice with backoff; then raises to the turn (`on_failure="error"`). Not for `needs_user` refusals |
+| turn (`tui._worker`, `cli.run_once`) | anything the graph raises | a `needs_user` refusal (402, used-up free tier, no credit, expired or invalid key; even as a 429): the hint (pick another model / give a new key), report saved but not opened, no recovery turn. Otherwise report. If the server is down, `ensure_server` restarts it. Then a recovery turn (`recovery_prompt`), at most `MAX_RECOVERY`=2 in a row, reset by a clean finish or a new user message. |
 | `@guarded` UI entry points | errors in input, keys, commands, worker→UI callbacks | report; the app carries on |
 | `SophieApp._handle_exception` | anything else in Textual | report, then exit cleanly (Textual has already stopped that widget's message loop) |
 | `cli.main` | startup | report, exit code 1; falls back to a printed traceback if even the report fails |
@@ -599,6 +599,8 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | `/project delete 3` could have hit a different project than the one shown as 3 | the list is ordered by `updated`, which every save (now every turn) restamps | numbers resolve against the listing the command last showed (`app.project_listing`) |
 | DeepSeek showed no context meter and summarised only at 170k tokens | LangChain has no profile for DeepSeek, so `max_input_tokens` was None and deepagents fell back to 170k | `KNOWN_WINDOWS` in models/registry.py; `SOPHIE_CONTEXT_WINDOW` for anything else |
 | The helper's label was a whole GGUF path and Qwen sampling did not apply | llama-server names its model by file path | `short_model_name` keeps the file name, lower case, without the shard suffix |
+| "Free usage limit reached" was retried and then given two recovery turns, all on the same model | it comes as a 429 RateLimitError, which `transient` retried and the turn recovered | `errors.needs_user` recognises refusals only the user can fix; `transient` excludes them and the turn stops with a hint |
+| Typing `1` after `/model` sent "1" to the model | numbers only worked as `/model 1` | `app.pick_command`: right after a numbered list, a bare number runs that command with it |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
 
 ## 8. Safety

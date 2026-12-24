@@ -37,6 +37,12 @@ class Choice:
     def free(self) -> bool:
         return self.price in ("free", "local")
 
+    @property
+    def limited(self) -> bool:
+        """OpenCode Zen's free models: refused with "Free usage limit reached" outside the OpenCode
+        app after very little use (seen 2026-12-24, with and without a valid key)."""
+        return self.provider == "opencode" and self.price == "free"
+
 
 def _local(settings: Settings) -> list[Choice]:
     from sophie_code.models.helper import local_model_id
@@ -97,12 +103,12 @@ def _zen(settings: Settings, everything: bool) -> list[Choice]:
 
 
 def available(settings: Settings, everything: bool = False) -> list[Choice]:
-    """Local first, then free hosted models, then the featured paid ones (by provider, then name).
+    """Local first, then hosted models (featured paid ones by provider, then name), then OpenCode's free
+    models: they look free but Zen allows them little use outside the OpenCode app (`limited`).
     `everything` lists every OpenCode chat model with tools (DeepSeek's are listed whenever its key is
     set)."""
     found = [*_local(settings), *_zen(settings, everything), *_deepseek(settings)]
-    order = {"local": 0, "free": 1}
-    found.sort(key=lambda c: (order.get(c.price, 2), c.provider, c.model))
+    found.sort(key=lambda c: (0 if c.price == "local" else 2 if c.limited else 1, c.provider, c.model))
     current = (resolve(settings.provider).name if resolve(settings.provider) else settings.provider, settings.model)
     if not any((c.provider, c.model) == current for c in found):  # the model in use is always listed
         found.insert(0, Choice(current[0], current[1], None, "", "in use"))
