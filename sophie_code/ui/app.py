@@ -42,6 +42,7 @@ from textual.widgets import Markdown, Static
 from sophie_code.ui import clipboard
 from sophie_code.ui.approvals import approval_widget
 from sophie_code.ui.boot import BootMixin
+from sophie_code.ui.command_menu import CommandMenu, MenuMixin
 from sophie_code.ui.guard import guarded
 from sophie_code.ui.prompt import PromptBox
 from sophie_code.ui.recovery import RecoveryMixin
@@ -64,7 +65,7 @@ from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
 
 
-class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, App):
+class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
@@ -84,6 +85,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, App):
     Collapsible > Contents {{ padding: 0 0 0 4; }}
     #todos {{ display: none; border: round $primary; padding: 0 1; margin: 0 1; max-height: 12; }}
     #spinner {{ display: none; height: 2; padding: 0 1; }}
+    #cmdmenu {{ display: none; margin: 0 1; max-height: 14; border: round $panel-lighten-2; padding: 0 1; }}
     #prompt {{ margin: 0 1; border: round $warning; height: auto; min-height: 3; max-height: 12; padding: 0 1; }}
     #prompt.mode-auto {{ border: round $success; }}
     #prompt.mode-plan {{ border: round $secondary; }}
@@ -167,11 +169,13 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, App):
                 yield Static(id="splash", classes="splash")
         yield Static(id="todos")
         yield Static(id="spinner")
+        yield CommandMenu(id="cmdmenu")
         yield PromptBox(placeholder="Ask SOPHIE…  (/help · Shift+Enter or Ctrl+J for a new line)", id="prompt")
         yield Static(id="status")
 
     def on_mount(self) -> None:
         prompt = self.query_one("#prompt", PromptBox)
+        prompt.completer = self  # the "/" menu (MenuMixin)
         prompt.focus()
         self.set_interval(1, self._status)
         self.set_interval(0.12, self._spin)
@@ -458,6 +462,12 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, App):
     # ------------------------------------------------------------------ input
 
     @guarded("input")
+    def on_text_area_changed(self, event) -> None:
+        """Every edit of the prompt: open, filter or close the "/" menu."""
+        if getattr(event.text_area, "id", None) == "prompt":
+            self.menu_update(event.text_area.text)
+
+    @guarded("input")
     def on_prompt_box_submitted(self, event: PromptBox.Submitted) -> None:
         text = event.value.strip()
         event.prompt.value = ""
@@ -524,6 +534,9 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, App):
 
     @guarded("key")
     def action_interrupt(self) -> None:
+        if self.menu_open():  # Esc first closes the "/" menu
+            self.menu_close()
+            return
         if self.pending is not None:  # as in Claude Code, Esc on an approval says no
             self.action_decide("reject")
             return

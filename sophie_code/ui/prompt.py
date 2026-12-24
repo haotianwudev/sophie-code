@@ -1,6 +1,7 @@
 """The prompt: a multi-line box that sends on Enter, as in Claude Code.
 
-    Enter            send
+    Enter            send (or, with the "/" menu open, run the highlighted command)
+    ↑ ↓ Tab          with the "/" menu open: move, complete (ui/command_menu.py)
     Shift+Enter      new line (terminals that report it: Windows Terminal, kitty, WezTerm, …)
     Ctrl+J           new line (every terminal)
     \\ then Enter     new line (the backslash is removed), as in Claude Code
@@ -29,6 +30,9 @@ class PromptBox(TextArea):
     def __init__(self, *, placeholder: str = "", id: str | None = None) -> None:
         super().__init__("", placeholder=placeholder, id=id, soft_wrap=True, show_line_numbers=False,
                          highlight_cursor_line=False, compact=True)
+        # The slash-command menu (ui/command_menu.py: MenuMixin), set by the app: while it is open,
+        # ↑ ↓ Tab Enter go to it.
+        self.completer = None
 
     @property
     def value(self) -> str:
@@ -40,6 +44,17 @@ class PromptBox(TextArea):
         self.move_cursor(self.document.end)
 
     async def _on_key(self, event: events.Key) -> None:  # deliberate: TextArea's own key handler
+        menu = self.completer
+        if menu is not None and menu.menu_open() and event.key in ("up", "down", "tab", "enter"):
+            event.stop()
+            event.prevent_default()
+            if event.key in ("up", "down"):
+                menu.menu_move(-1 if event.key == "up" else 1)
+                return
+            if menu.menu_accept(run=event.key == "enter"):
+                return
+            if event.key == "tab":
+                return
         if event.key == "enter":
             event.stop()
             event.prevent_default()

@@ -192,6 +192,13 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | Ctrl+R | fold or unfold all thinking blocks (open by default; click one to fold just it) |
 | Ctrl+T | show or hide subagent steps |
 
+Type **`/`** and the commands appear above the prompt, filtered as you type (skills and plugin
+commands included):
+- **↑ ↓** move.
+- **Tab** completes.
+- **Enter** runs; for a command that needs arguments it completes the name instead.
+- **Esc** closes.
+
 | Command | Action |
 |---|---|
 | `/help` | commands and keys |

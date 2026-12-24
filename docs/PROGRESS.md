@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.11.0: the "/" command menu
+
+**What changed**
+- Typing `/` opens a menu above the prompt with every command (with arguments and help), plugin
+  commands and skills, as in Claude Code.
+- It filters as you type: prefix matches first, then names containing the text, then help text.
+- ↑ ↓ move; Tab completes; Enter runs, or completes when the command needs `<arguments>`.
+- Esc closes it, and so does typing a space.
+- The list scrolls; rows never wrap.
+
+**Verified**
+- `uv run pytest -q`: 104 passed. New `test_command_menu.py`: matching order; "/" lists everything
+  including skills; "/pl" filters; a space closes; Esc closes and keeps the text; ↓ + Enter runs
+  `/plugins`; Tab completes `/plan `; Enter on `/btw` completes instead of running.
+- Screenshots checked: the full menu after "/", filtered after "/pl".
+
 ## 2026-12-23 — v0.10.0: Telegram bridge reviewed and shipped; 128k context
 
 **What changed**

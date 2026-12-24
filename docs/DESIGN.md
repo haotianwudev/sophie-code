@@ -83,6 +83,7 @@ sophie_code/
     remote.py                  mixin: /remote (attaches Telegram to the live session via telegram.lock)
     approvals.py  widgets.py   the approval box · ToolCall, Thinking, spinner, doodle, tips, splash, ctx meter
     prompt.py                  PromptBox: multi-line prompt (Enter sends, Shift+Enter/Ctrl+J/\ newline)
+    command_menu.py            the "/" menu: CommandMenu, match_commands, MenuMixin
     clipboard.py               copy on mouse select (OSC 52 + clip.exe), right-click paste (Win32 / pbpaste)
     commands.py                slash-command registry
 ```
@@ -142,6 +143,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `ui/guard.py` | `@guarded(phase)` for every UI entry point | |
 | `ui/approvals.py` | `approval_widget(req)`: diff, preview, command, plan or arguments | a tool's rendering |
 | `ui/prompt.py` | `PromptBox(TextArea)`: Enter posts `Submitted`, Shift+Enter / Ctrl+J / `\`+Enter add a line; `.value`/`.placeholder`/`.disabled` like the old Input | `NEWLINE_KEYS` |
+| `ui/command_menu.py` | the "/" menu: `match_commands` (prefix, then name, then help), `CommandMenu` (an `OptionList` above the prompt), `MenuMixin` (open on "/", filter per keystroke, Tab completes, Enter runs or completes when args are required); `PromptBox` forwards ↑ ↓ Tab Enter while it is open, Esc closes it first | entries come from the command registry, plugin commands and skills |
 | `ui/clipboard.py` | `copy(app, text)` (OSC 52 plus `clip.exe` on Windows), `paste_text()` (Win32 API, `pbpaste`, `wl-paste`, `xclip`) | another platform's clipboard |
 | `ui/widgets.py` | `ToolCall`, `Thinking`; the spinner (`ACTIVITY_VERBS`, `doodle`, `TIPS`, `spinner_text`); `splash_text`; `MODES`/`MODE_LABEL` | a tool's verbs; a tip; a mode label |
 | `ui/commands.py` | slash commands as a registry; `run_skill` | `@command("/name", …)`, `Plugin.commands` |
