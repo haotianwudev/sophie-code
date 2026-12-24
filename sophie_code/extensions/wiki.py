@@ -994,7 +994,6 @@ def load(ctx: PluginContext) -> Plugin | None:
         return None
     store = WikiStore(root)
     tools, ask_before = make_wiki_tools(store)
-    cats = store.categories()
     schema_hint = (
         f"Before **adding, modifying, or restructuring** any page, read `/{SCHEMA_FILE}` (or `AGENTS.md`) "
         "for the wiki's canonical taxonomy, `type:` values, frontmatter format, and workflows.\n"
