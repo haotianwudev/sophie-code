@@ -132,7 +132,9 @@ def format_compare(runs: list[dict]) -> str:
     lines.append("| period | " + " | ".join(f"{r['metrics'].get('start')}→{r['metrics'].get('end')}" for r in runs) + " |")
     for k in keys:
         lines.append(f"| {k} | " + " | ".join(metrics.fmt(r["metrics"].get(k), k) for r in runs) + " |")
-    bases = {r["metrics"].get("equity_basis", "?") for r in runs}
+    from sophie_code.quant.tearsheet import equity_basis
+
+    bases = {equity_basis(r) for r in runs}
     if len(bases) > 1:
         lines += ["", "**Not like for like:** equity bases differ (" + ", ".join(sorted(bases)) + "). Closed-trade "
                   "equity hides open-position swings, so its volatility, drawdown and Sharpe are not "

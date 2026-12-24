@@ -268,6 +268,66 @@ def _remote(app, arg):
     app.toggle_remote(arg)
 
 
+@command("/viewer", "[wiki|sql [path]|runs [id]|port|stop]", "local web viewer: Wiki, SQLite, backtest runs (read-only)", aliases=("/view",), group="Project & knowledge")
+def _viewer(app, arg):
+    from pathlib import Path
+
+    from sophie_code.extensions import viewer
+    from sophie_code.extensions.wiki import WikiStore, resolve_wiki_root
+
+    a = app.agent
+    parts = arg.split(None, 1)
+    sub = parts[0].lower() if parts else ""
+    rest = parts[1].strip() if len(parts) > 1 else ""
+
+    if sub == "stop":
+        app.info("viewer stopped" if viewer.stop_viewer(a.cwd) else "viewer is not running")
+        return
+
+    route = ""
+    port = 0
+    db_path: Path | None = None
+    if sub == "wiki":
+        route = "/"
+    elif sub == "runs":
+        route = "/runs" + (f"?id={rest}" if rest.isalnum() else "")
+    elif sub in ("sql", "sqlite"):
+        route = "/sqlite"
+        if rest:
+            p = Path(rest).expanduser()
+            db_path = p if p.is_absolute() else (a.cwd / p)
+    elif sub.isdigit() and 1 <= int(sub) <= 65535:
+        port = int(sub)
+    elif sub:
+        # Allow passing a .sqlite/.db file path directly: /viewer path/to/file.sqlite
+        p = Path(arg.strip().strip("\"'")).expanduser()
+        cand = p if p.is_absolute() else (a.cwd / p)
+        if cand.is_file():
+            route = "/sqlite"
+            db_path = cand
+        else:
+            app.info("usage: /viewer [wiki | sql [path] | runs [id] | port | stop]")
+            return
+
+    wiki_root = resolve_wiki_root(a.settings.wiki_dir, a.cwd)
+    store = WikiStore(wiki_root) if wiki_root is not None else None
+    try:
+        server, reused, url = viewer.start_viewer(
+            home=a.settings.home, cwd=a.cwd, store=store, port=port,
+            open_browser=True, route=route, db_path=db_path,
+        )
+    except OSError as exc:
+        app.info(f"could not start viewer: {exc}")
+        return
+    label = "reusing" if reused else "started"
+    app.markdown(
+        f"**SOPHIE Viewer {label}:** [{url}]({url})\n"
+        f"- Wiki: [{server.url}/]({server.url}/) · SQLite: [{server.url}/sqlite]({server.url}/sqlite)"
+        + (f" · Runs: [{server.url}/runs]({server.url}/runs)" if server.has_runs else "") + "\n"
+        "- `/viewer stop` to close it"
+    )
+
+
 @command("/tokens", "", "token usage", group="Model & settings")
 def _tokens(app, arg):
     extra = app.agent.usage()

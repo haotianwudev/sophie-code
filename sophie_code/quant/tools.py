@@ -14,7 +14,8 @@ import json
 
 from langchain_core.tools import tool
 
-from sophie_code.quant import datasets, engines, runner, setup
+from sophie_code.quant import datasets, engines, runner, setup, tearsheet
+from sophie_code.quant import sweep as sweep_mod
 from sophie_code.quant.home import QuantHome
 from sophie_code.quant.spec import SpecError
 from sophie_code.quant.store import RunStore
@@ -103,12 +104,43 @@ def make_tools(home: QuantHome) -> list:
         return runner.format_run(run, home)
 
     @tool
+    def sweep(spec: dict | str, grid: dict, oos_start: str = "", objective: str = "sharpe", n_trials: int = 0,
+              study_name: str = "") -> str:
+        """Tune params: try every combination in `grid` (lists, e.g. {"exit_dte": [14, 21],
+        "take_profit": [0.5, 0.75]}; or {"low": 0.2, "high": 0.4} ranges, sampled n_trials times,
+        default 20) on the base `spec`, choose the best by `objective` (sharpe, cagr, psr,
+        total_return) using ONLY dates before `oos_start`, then run the winner over the whole period
+        so its out-of-sample column is the honest result. Reports the Deflated Sharpe (luck-adjusted
+        for the number of trials). Always give oos_start (or put it in the spec); the same sweep
+        again resumes instead of starting over."""
+        try:
+            res = sweep_mod.run_sweep(home, spec, grid, oos_start=oos_start or None, n_trials=n_trials or None,
+                                      objective=objective, study_name=study_name or None)
+        except EXPECTED as exc:
+            return f"Error: {exc}"
+        except RuntimeError as exc:
+            return f"The engine failed: {exc}"
+        return sweep_mod.format_sweep(res, home)
+
+    @tool
     def runs(action: str = "list", ids: list[str] | None = None, name: str = "", engine: str = "",
              data: str = "", limit: int = 20) -> str:
-        """Stored backtest runs. action="list" (newest first; filter by name, engine, data), "show" (one id:
-        metrics, warnings, spec, first trades), "compare" (2+ ids side by side, with the params that
-        differ), "delete" (ids)."""
+        """Stored backtest runs. action:
+        - "list" (newest first; filter by name, engine, data)
+        - "show" (one id: metrics, warnings, spec, first trades)
+        - "compare" (2+ ids side by side, with the params that differ)
+        - "tearsheet" (one id: QuantStats risk summary + HTML tearsheet path)
+        - "delete" (ids)."""
         ids = [i for i in (ids or []) if i]
+        if action == "tearsheet":
+            if not ids:
+                return "Error: give ids=[<run id>]"
+            try:
+                m = tearsheet.summary(home, ids[0])
+                path = tearsheet.html_report(home, ids[0])
+            except Exception as exc:  # noqa: BLE001
+                return f"Error: {exc}"
+            return tearsheet.format_summary(m) + f"\n\nHTML tearsheet: `{path}`"
         if action == "show":
             if not ids:
                 return "Error: give ids=[<run id>]"
@@ -167,4 +199,4 @@ def make_tools(home: QuantHome) -> list:
         except RuntimeError as exc:
             return f"Failed: {exc}"
 
-    return [datasets_tool, dataset_add, backtest_guide, backtest, runs, quant_setup]
+    return [datasets_tool, dataset_add, backtest_guide, backtest, sweep, runs, quant_setup]

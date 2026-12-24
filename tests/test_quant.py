@@ -228,7 +228,7 @@ def test_tools_and_plugin(chain_home, tmp_path):
     from sophie_code.quant.tools import ASK_BEFORE, make_tools
 
     tools = {t.name: t for t in make_tools(chain_home)}
-    assert set(tools) == {"datasets", "dataset_add", "backtest_guide", "backtest", "runs", "quant_setup"}
+    assert set(tools) == {"datasets", "dataset_add", "backtest_guide", "backtest", "sweep", "runs", "quant_setup"}
     assert "toy" in tools["datasets"].invoke({"action": "list"})
     assert "rows" in tools["datasets"].invoke({"action": "describe", "name": "toy"})
     assert "options" in tools["backtest_guide"].invoke({}) and "qlib" in tools["backtest_guide"].invoke({})

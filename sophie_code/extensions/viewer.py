@@ -1,0 +1,1046 @@
+"""Unified local web viewer for SOPHIE (`127.0.0.1`, read-only): Wiki, SQLite explorer, quant runs.
+
+Tabs: Wiki (`/`, when a wiki is active), SQLite (`/sqlite`), Runs (`/runs`: stored backtests with
+their equity curve, metrics, in-sample / out-of-sample split and tearsheet, when the quant extra is
+installed). Launched from SOPHIE via `/viewer [wiki|sql [path]|runs [id]|port|stop]`, or standalone:
+
+    uv run python -m sophie_code.extensions.viewer --cwd F:\\workspace\\quant-wiki
+
+Security:
+- Loopback only (`127.0.0.1`) with strict DNS rebinding `Host` check.
+- The one POST (SQL) needs `Content-Type: application/json` and, when the browser sends one, a
+  same-origin `Origin`: a page on another site cannot make the browser run queries here (a
+  cross-site "simple" POST would otherwise execute even though its answer is unreadable).
+- Allowlisted database IDs only (never accepts arbitrary filesystem paths over HTTP).
+- SQLite opened with `mode=ro` + `PRAGMA query_only = ON`, checked by `tools.sql.check_sql`,
+  capped at 200 rows per page (max 1000 for queries), and guarded by `tools.sql._watchdog`.
+- Reuses `wiki_viewer.py`'s Wiki API and local-first HTML (pinned KaTeX SRI, zero web fonts).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import sqlite3
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from sophie_code.extensions import wiki_viewer
+from sophie_code.extensions.wiki import WikiStore
+from sophie_code.tools import sql as sql_tools
+
+_SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".next"}
+_ACTIVE: dict[str, "UnifiedViewerServer"] = {}
+_ACTIVE_LOCK = threading.Lock()
+MAX_PREVIEW_ROWS = 200
+MAX_QUERY_ROWS = 1000
+
+
+def _db_id(path: Path) -> str:
+    return hashlib.sha1(str(path.resolve()).encode("utf-8")).hexdigest()[:10]
+
+
+def discover_sqlite_dbs(home: Path | None, cwd: Path, extra: list[Path] | None = None) -> dict[str, dict]:
+    """Return `{db_id: {"id", "name", "path", "source", "size"}}` for known SQLite databases."""
+    found: dict[str, dict] = {}
+
+    def add(p: Path, source: str, label: str = "") -> None:
+        try:
+            rp = p.expanduser().resolve()
+        except OSError:
+            return
+        if not rp.is_file():
+            return
+        try:
+            with rp.open("rb") as f:
+                if not f.read(16).startswith(b"SQLite format 3"):
+                    return
+            size = rp.stat().st_size
+        except OSError:
+            return
+        did = _db_id(rp)
+        if did not in found:
+            found[did] = {"id": did, "name": label or rp.name, "path": str(rp), "source": source, "size": size}
+
+    for p in extra or []:
+        add(p, "opened")
+
+    # Order = the sidebar's order, and the first is opened by default: the user's data first,
+    # SOPHIE's own bookkeeping last.
+    if home is not None:
+        ds_file = home / "quant" / "datasets.json"
+        if ds_file.is_file():
+            try:
+                data = json.loads(ds_file.read_text(encoding="utf-8"))
+                for name, entry in (data or {}).items():
+                    p_str = entry.get("path", "")
+                    if p_str and Path(p_str).suffix.lower() in sql_tools.SQLITE_SUFFIXES:
+                        add(Path(p_str), "dataset", f"{name} ({Path(p_str).name})")
+            except (OSError, ValueError):
+                pass
+
+    if cwd.is_dir():
+        for root_dir, dirs, files in _walk_limited(cwd, max_depth=2):
+            dirs[:] = [d for d in sorted(dirs) if d not in _SKIP_DIRS]
+            for fn in sorted(files):
+                if Path(fn).suffix.lower() in sql_tools.SQLITE_SUFFIXES:
+                    add(root_dir / fn, "workspace")
+
+    if home is not None:
+        for rel, label in (
+            ("quant/runs.sqlite", "runs.sqlite (quant)"),
+            ("quant/sweeps.sqlite", "sweeps.sqlite (optuna)"),
+            ("threads.sqlite", "threads.sqlite (chats)"),
+        ):
+            add(home / rel, "home", label)
+
+    return found
+
+
+def _walk_limited(base: Path, max_depth: int = 2):
+    import os
+
+    base_depth = len(base.parts)
+    for root, dirs, files in os.walk(base):
+        rp = Path(root)
+        if len(rp.parts) - base_depth >= max_depth:
+            dirs[:] = []
+        yield rp, dirs, files
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
+
+
+def sqlite_schema(path: Path) -> dict:
+    conn = sql_tools.connect_ro(path)
+    timer = sql_tools._watchdog(conn)
+    try:
+        rows = conn.execute(
+            "SELECT name, type, sql FROM sqlite_master "
+            "WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name"
+        ).fetchall()
+        objects = []
+        for name, kind, ddl in rows:
+            qn = _q(name)
+            cols = [
+                {"name": c[1], "type": c[2] or "ANY", "pk": bool(c[5]), "notnull": bool(c[3])}
+                for c in conn.execute(f"PRAGMA table_info({qn})").fetchall()
+            ]
+            indexes = [r[1] for r in conn.execute(f"PRAGMA index_list({qn})").fetchall()]
+            approx_rows: int | None = None
+            if kind == "table":
+                try:
+                    n = conn.execute(f"SELECT MAX(rowid) FROM {qn}").fetchone()[0]
+                    approx_rows = int(n or 0)
+                except sqlite3.OperationalError:
+                    approx_rows = None
+            objects.append({
+                "name": name,
+                "type": kind,
+                "approx_rows": approx_rows,
+                "columns": cols,
+                "indexes": indexes,
+                "sql": ddl or "",
+            })
+        return {"path": str(path), "name": path.name, "objects": objects}
+    finally:
+        timer.cancel()
+        conn.close()
+
+
+def sqlite_rows(path: Path, table: str, limit: int = 50, offset: int = 0) -> dict:
+    limit = max(1, min(int(limit), MAX_PREVIEW_ROWS))
+    offset = max(0, int(offset))
+    conn = sql_tools.connect_ro(path)
+    timer = sql_tools._watchdog(conn)
+    try:
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?",
+            (table,),
+        ).fetchone()
+        if not exists:
+            raise ValueError(f"no table or view named {table!r}")
+        cur = conn.execute(f"SELECT * FROM {_q(table)} LIMIT ? OFFSET ?", (limit + 1, offset))
+        cols = [d[0] for d in cur.description or []]
+        raw = cur.fetchmany(limit + 1)
+        more = len(raw) > limit
+        return {"table": table, "columns": cols, "rows": [_json_row(r) for r in raw[:limit]],
+                "offset": offset, "limit": limit, "more": more}
+    finally:
+        timer.cancel()
+        conn.close()
+
+
+def sqlite_query(path: Path, sql: str, max_rows: int = 200) -> dict:
+    problem = sql_tools.check_sql(sql)
+    if problem:
+        raise ValueError(problem)
+    max_rows = max(1, min(int(max_rows), MAX_QUERY_ROWS))
+    conn = sql_tools.connect_ro(path)
+    timer = sql_tools._watchdog(conn)
+    try:
+        cleaned = sql_tools._strip_comments(sql).rstrip(";").strip()
+        cur = conn.execute(cleaned)
+        cols = [d[0] for d in cur.description or []]
+        raw = cur.fetchmany(max_rows + 1)
+        more = len(raw) > max_rows
+        return {"columns": cols, "rows": [_json_row(r) for r in raw[:max_rows]],
+                "count": min(len(raw), max_rows), "more": more}
+    except sqlite3.OperationalError as exc:
+        msg = str(exc) + (f" (stopped after {sql_tools.TIMEOUT:.0f}s)" if "interrupted" in str(exc) else "")
+        raise ValueError(msg) from None
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(str(exc)) from None
+    finally:
+        timer.cancel()
+        conn.close()
+
+
+def _json_row(row: tuple) -> list[Any]:
+    out = []
+    for v in row:
+        if isinstance(v, float) and not math.isfinite(v):
+            out.append(str(v))  # NaN / inf are not JSON; the browser would fail to parse the page
+        elif v is None or isinstance(v, (int, float, bool)):
+            out.append(v)
+        elif isinstance(v, bytes):
+            out.append(f"<blob {len(v)} bytes>")
+        else:
+            s = str(v)
+            out.append(s if len(s) <= 400 else s[:399] + "…")
+    return out
+
+
+def _wiki_html_with_sqlite_link(has_runs: bool = False) -> str:
+    """Reuse wiki_viewer's local-first HTML with SQLite (and Runs) tab links in the header."""
+    style = ("height:29px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;"
+             "color:var(--muted);text-decoration:none;font-size:12.5px;font-weight:500;")
+    nav = f'<a href="/sqlite" style="{style}">SQLite</a>' + (f'<a href="/runs" style="{style}">Runs</a>' if has_runs else "")
+    return wiki_viewer._HTML.replace("</nav>", f"{nav}</nav>", 1)
+
+
+def quant_available() -> bool:
+    import importlib.util
+
+    return all(importlib.util.find_spec(m) is not None for m in ("pandas", "pyarrow"))
+
+
+def runs_payload(home: Path, limit: int = 300) -> dict:
+    from sophie_code.quant.home import QuantHome
+    from sophie_code.quant.store import RunStore
+
+    if not (Path(home) / "quant" / "runs.sqlite").is_file():
+        return {"runs": []}
+    qh = QuantHome(root=Path(home) / "quant", data_dir=Path(home), qlib_python=Path(home))
+    out = []
+    for r in RunStore(qh).list(limit=limit):
+        m = r["metrics"]
+        out.append({"id": r["run_id"], "name": r["spec"].get("name", ""), "engine": r["engine"], "data": r["data"],
+                    "created": r["created"], "start": m.get("start"), "end": m.get("end"),
+                    "sharpe": m.get("sharpe"), "total_return": m.get("total_return"), "trades": m.get("trades"),
+                    "oos": "out_of_sample" in m, "warnings": len(r["warnings"])})
+    return {"runs": out}
+
+
+def run_payload(home: Path, run_id: str, max_points: int = 600) -> dict | None:
+    """One run: record, equity (downsampled to max_points), first trades, tearsheet presence."""
+    from sophie_code.quant.home import QuantHome
+    from sophie_code.quant.store import RunStore
+
+    qh = QuantHome(root=Path(home) / "quant", data_dir=Path(home), qlib_python=Path(home))
+    store = RunStore(qh)
+    run = store.get(run_id)
+    if not run or run["run_id"] != run_id:
+        return None
+    eq = store.equity(run_id)
+    points = []
+    if eq is not None and len(eq):
+        eq = eq.sort_index()
+        step = max(1, -(-len(eq) // max_points))  # ceiling, so the result fits max_points
+        sample = eq.iloc[sorted(set(range(0, len(eq), step)) | {len(eq) - 1})]  # keep the last point
+        points = [[str(i)[:10], float(v)] for i, v in sample.items() if math.isfinite(float(v))]
+    trades = store.trades(run_id)
+    tr = {"columns": [], "rows": [], "total": 0}
+    if trades is not None and len(trades):
+        cols = [c for c in ("entry_date", "exit_date", "description", "exit_type", "pnl") if c in trades.columns]
+        head = trades[cols].head(100)
+        tr = {"columns": cols, "total": int(len(trades)),
+              "rows": [_json_row(tuple(str(v)[:10] if c.endswith("_date") else v for c, v in zip(cols, row)))
+                       for row in head.itertuples(index=False)]}
+    from sophie_code.quant.tearsheet import equity_basis
+
+    def clean(d):
+        if isinstance(d, dict):
+            return {k: clean(v) for k, v in d.items()}
+        if isinstance(d, float) and not math.isfinite(d):
+            return None
+        return d
+
+    return {"id": run_id, "spec": run["spec"], "engine": run["engine"], "data": run["data"],
+            "created": run["created"], "metrics": clean(run["metrics"]), "warnings": run["warnings"],
+            "notes": run["notes"], "equity_basis": equity_basis(run), "equity": points, "trades": tr,
+            "tearsheet": (store.folder(run_id) / "tearsheet.html").is_file()}
+
+
+def _make_handler(server_obj: "UnifiedViewerServer"):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+        def _send(self, code: int, body: bytes, content_type: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code: int, data: Any) -> None:
+            self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+        def _host_ok(self) -> bool:
+            port = self.server.server_address[1]
+            return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+        def do_GET(self) -> None:  # noqa: N802
+            if not self._host_ok():
+                self._json(403, {"error": "forbidden host"})
+                return
+            parsed = urlparse(self.path)
+            route = parsed.path
+            qs = parse_qs(parsed.query)
+            store = server_obj.store
+
+            # Root: Wiki if available, else SQLite explorer
+            if route in ("/", "/index.html"):
+                if store is not None:
+                    self._send(200, _wiki_html_with_sqlite_link(server_obj.has_runs).encode("utf-8"), "text/html; charset=utf-8")
+                else:
+                    self._send(200, server_obj.page(_SQLITE_HTML), "text/html; charset=utf-8")
+                return
+            if route in ("/sqlite", "/sqlite/"):
+                self._send(200, server_obj.page(_SQLITE_HTML), "text/html; charset=utf-8")
+                return
+            if route in ("/runs", "/runs/"):
+                if not server_obj.has_runs:
+                    self._json(404, {"error": "quant runs need the quant extra"})
+                    return
+                self._send(200, server_obj.page(_RUNS_HTML), "text/html; charset=utf-8")
+                return
+            if route == "/api/runs" and server_obj.has_runs:
+                self._json(200, runs_payload(server_obj.home))
+                return
+            if route == "/api/run" and server_obj.has_runs:
+                data = run_payload(server_obj.home, qs.get("id", [""])[0])
+                self._json(200, data) if data is not None else self._json(404, {"error": "run not found"})
+                return
+            if route == "/runs/tearsheet" and server_obj.has_runs:
+                rid = qs.get("id", [""])[0]
+                if not (rid.isalnum() and len(rid) == 12):  # run ids are 12 hex chars; never a path
+                    self._json(404, {"error": "run not found"})
+                    return
+                f = Path(server_obj.home) / "quant" / "runs" / rid / "tearsheet.html"
+                if not f.is_file():
+                    self._json(404, {"error": "no tearsheet yet: ask SOPHIE for one, or /quant tearsheet <id>"})
+                    return
+                self._send(200, f.read_bytes(), "text/html; charset=utf-8")
+                return
+
+            # SQLite API (allowlisted DB IDs only)
+            if route == "/api/sqlite/dbs":
+                dbs = server_obj.refresh_dbs()
+                self._json(200, {"dbs": list(dbs.values())})
+                return
+            if route == "/api/sqlite/state":
+                try:
+                    since = int(qs.get("since", ["0"])[0])
+                except ValueError:
+                    since = 0
+                st = server_obj.get_sql_state(since)
+                self._json(200, st)
+                return
+            if route == "/api/sqlite/schema":
+                db = server_obj.get_db(qs.get("db", [""])[0])
+                if db is None:
+                    self._json(404, {"error": "database not found"})
+                    return
+                try:
+                    self._json(200, sqlite_schema(Path(db["path"])))
+                except (sqlite3.DatabaseError, ValueError, OSError) as exc:
+                    self._json(400, {"error": str(exc)})
+                return
+            if route == "/api/sqlite/rows":
+                db = server_obj.get_db(qs.get("db", [""])[0])
+                table = qs.get("table", [""])[0]
+                if db is None or not table:
+                    self._json(404, {"error": "database or table not found"})
+                    return
+                try:
+                    limit = int(qs.get("limit", ["50"])[0])
+                    offset = int(qs.get("offset", ["0"])[0])
+                    self._json(200, sqlite_rows(Path(db["path"]), table, limit=limit, offset=offset))
+                except (sqlite3.DatabaseError, ValueError, OSError) as exc:
+                    self._json(400, {"error": str(exc)})
+                return
+
+            # Wiki API (reused directly from wiki_viewer)
+            if store is None:
+                self._json(404, {"error": "no wiki active"})
+                return
+            if route == "/api/meta":
+                self._json(200, wiki_viewer._meta_payload(store))
+                return
+            if route == "/api/pages":
+                self._json(
+                    200,
+                    wiki_viewer._pages_payload(
+                        store,
+                        category=qs.get("category", [""])[0],
+                        page_type=qs.get("type", [""])[0],
+                        query=qs.get("q", [""])[0],
+                    ),
+                )
+                return
+            if route == "/api/page":
+                path = qs.get("path", [""])[0]
+                data = wiki_viewer._page_payload(store, path)
+                self._json(200, data) if data is not None else self._json(404, {"error": f"page not found: {path}"})
+                return
+            if route == "/api/doc":
+                name = qs.get("name", [""])[0]
+                doc = wiki_viewer._safe_doc_path(store.root, name)
+                if doc is None:
+                    self._json(404, {"error": f"document not found: {name}"})
+                else:
+                    self._json(200, {"name": name, "content": doc.read_text(encoding="utf-8", errors="replace")})
+                return
+            if route == "/api/raw":
+                self._json(200, wiki_viewer._raw_payload(store, query=qs.get("q", [""])[0]))
+                return
+            if route == "/api/lint":
+                self._json(200, store.lint())
+                return
+            if route == "/api/log":
+                self._json(200, {"entries": store.recent_log(60)})
+                return
+            self._json(404, {"error": "not found"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            if not self._host_ok():
+                self._json(403, {"error": "forbidden host"})
+                return
+            if urlparse(self.path).path != "/api/sqlite/query":
+                self._json(404, {"error": "not found"})
+                return
+            # JSON only (a cross-site form or text/plain POST would need no CORS preflight), and
+            # same-origin when the browser says where the request comes from.
+            ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+            origin = self.headers.get("Origin")
+            port = self.server.server_address[1]
+            if ctype != "application/json" or (origin and origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}")):
+                self._json(403, {"error": "cross-origin or non-JSON request refused"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(min(length, 65536)).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                self._json(400, {"error": "invalid JSON body"})
+                return
+            db = server_obj.get_db(str(body.get("db") or ""))
+            if db is None:
+                self._json(404, {"error": "database not found"})
+                return
+            try:
+                res = sqlite_query(Path(db["path"]), str(body.get("sql") or ""), int(body.get("max_rows") or 200))
+                self._json(200, res)
+            except (sqlite3.DatabaseError, ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+
+    return Handler
+
+
+class UnifiedViewerServer:
+    """Running loopback server exposing both Wiki and SQLite explorer tabs."""
+
+    def __init__(self, *, home: Path | None, cwd: Path, store: WikiStore | None = None, port: int = 0) -> None:
+        self.home = home
+        self.cwd = cwd.resolve()
+        self.store = store
+        self.has_runs = home is not None and quant_available()
+        self.extra_dbs: list[Path] = []
+        self._dbs_lock = threading.Lock()
+        self._dbs = discover_sqlite_dbs(home, self.cwd, self.extra_dbs)
+        self._state_lock = threading.Lock()
+        self._sql_state: dict[str, Any] = {"seq": 0, "db": "", "table": "", "sql": "", "result": None, "error": "", "note": ""}
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), _make_handler(self))
+        self.port = self.httpd.server_address[1]
+        self.url = f"http://127.0.0.1:{self.port}"
+        self._thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self._closed = False
+
+    def page(self, html: str) -> bytes:
+        """A tab page with the nav set to what this server has."""
+        return (html.replace("__HAS_WIKI__", "true" if self.store is not None else "false")
+                .replace("__HAS_RUNS__", "true" if self.has_runs else "false").encode("utf-8"))
+
+    def add_db(self, path: Path) -> str | None:
+        rp = path.expanduser().resolve()
+        if not rp.is_file():
+            return None
+        with self._dbs_lock:
+            if rp not in self.extra_dbs:
+                self.extra_dbs.append(rp)
+            self._dbs = discover_sqlite_dbs(self.home, self.cwd, self.extra_dbs)
+            return _db_id(rp) if _db_id(rp) in self._dbs else None
+
+    def refresh_dbs(self) -> dict[str, dict]:
+        with self._dbs_lock:
+            self._dbs = discover_sqlite_dbs(self.home, self.cwd, self.extra_dbs)
+            return dict(self._dbs)
+
+    def get_db(self, db_id: str) -> dict | None:
+        with self._dbs_lock:
+            return self._dbs.get(db_id)
+
+    def push_sql(self, path: Path, sql: str = "", table: str = "", max_rows: int = 200, note: str = "") -> dict:
+        """Open `path` in the viewer and push a table preview or read-only SQL query to the browser."""
+        did = self.add_db(path)
+        if did is None:
+            raise ValueError(f"not a readable SQLite database: {path}")
+        result = None
+        err = ""
+        if sql.strip():
+            try:
+                result = sqlite_query(Path(self.get_db(did)["path"]), sql, max_rows=max_rows)
+            except (sqlite3.DatabaseError, ValueError, OSError) as exc:
+                err = str(exc)
+        elif table.strip():
+            try:
+                result = sqlite_rows(Path(self.get_db(did)["path"]), table.strip(), limit=50, offset=0)
+            except (sqlite3.DatabaseError, ValueError, OSError) as exc:
+                err = str(exc)
+        with self._state_lock:
+            seq = self._sql_state["seq"] + 1
+            self._sql_state = {
+                "seq": seq, "db": did, "table": table.strip(), "sql": sql.strip(),
+                "result": result, "error": err, "note": note.strip(),
+            }
+            return dict(self._sql_state)
+
+    def get_sql_state(self, since: int = 0) -> dict:
+        with self._state_lock:
+            if self._sql_state["seq"] <= since:
+                return {"changed": False, "seq": self._sql_state["seq"]}
+            return {"changed": True, **self._sql_state}
+
+    def start(self) -> "UnifiedViewerServer":
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self.httpd.shutdown()
+            self.httpd.server_close()
+
+    @property
+    def alive(self) -> bool:
+        return not self._closed and self._thread.is_alive()
+
+
+def start_viewer(
+    *,
+    home: Path | None,
+    cwd: Path,
+    store: WikiStore | None = None,
+    port: int = 0,
+    open_browser: bool = True,
+    route: str = "",
+    db_path: Path | None = None,
+) -> tuple[UnifiedViewerServer, bool, str]:
+    """Start (or reuse) the unified viewer for `cwd`. Returns `(server, reused, target_url)`."""
+    key = str(cwd.resolve())
+    with _ACTIVE_LOCK:
+        existing = _ACTIVE.get(key)
+        if existing is not None and existing.alive:
+            server, reused = existing, True
+            if server.store is None and store is not None:  # started without a wiki (e.g. by a tool)
+                server.store = store
+        else:
+            server = UnifiedViewerServer(home=home, cwd=cwd, store=store, port=port).start()
+            _ACTIVE[key] = server
+            reused = False
+    target = server.url + route
+    if db_path is not None:
+        did = server.add_db(db_path)
+        if did:
+            target = f"{server.url}/sqlite?db={did}"
+    if open_browser:
+        webbrowser.open(target)
+    return server, reused, target
+
+
+def stop_viewer(cwd: Path) -> bool:
+    key = str(cwd.resolve())
+    with _ACTIVE_LOCK:
+        server = _ACTIVE.pop(key, None)
+    if server is None:
+        return False
+    server.stop()
+    return True
+
+
+def main(argv: list[str] | None = None) -> None:
+    from sophie_code.config import Settings, init_home, resolve_home
+    from sophie_code.extensions.wiki import resolve_wiki_root
+
+    ap = argparse.ArgumentParser(description="Unified local web viewer for SOPHIE (Wiki + SQLite).")
+    ap.add_argument("--cwd", default=".", help="Workspace directory")
+    ap.add_argument("--port", type=int, default=0, help="Port on 127.0.0.1 (default: ephemeral)")
+    ap.add_argument("--no-open", action="store_true", help="Do not open a browser window")
+    ap.add_argument("--db", default="", help="Extra SQLite file to open")
+    args = ap.parse_args(argv)
+
+    init_home(resolve_home())
+    settings = Settings()
+    cwd = Path(args.cwd).expanduser().resolve()
+    wiki_root = resolve_wiki_root(settings.wiki_dir, cwd)
+    store = WikiStore(wiki_root) if wiki_root is not None else None
+    db_path = Path(args.db) if args.db else None
+    server, _, url = start_viewer(home=settings.home, cwd=cwd, store=store, port=args.port,
+                                  open_browser=not args.no_open, db_path=db_path)
+    print(f"SOPHIE Viewer running at {url} (Ctrl+C to stop)")
+    try:
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        print("\nStopping viewer...")
+        server.stop()
+
+
+_SQLITE_HTML = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SOPHIE Viewer — SQLite</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #0f131d; --panel-2: #171d2b; --border: #232b3d;
+    --text: #e8edf5; --text-soft: #c5cedf; --muted: #8492a9;
+    --accent: #6ea8fe; --accent-soft: rgba(110,168,254,0.14);
+    --green: #34d399; --red: #fb7185; --code-bg: #080a0f;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header {
+    height: 54px; display: flex; align-items: center; gap: 14px; padding: 0 18px;
+    background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .brand { font-weight: 700; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
+  .mark {
+    width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #6ea8fe, #a78bfa); color: #fff; font-size: 12px; font-weight: 800;
+  }
+  nav.tabs { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 9px; border: 1px solid var(--border); }
+  nav.tabs a {
+    height: 28px; padding: 0 12px; border-radius: 6px; display: inline-flex; align-items: center;
+    color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500;
+  }
+  nav.tabs a.active { color: var(--text); background: var(--panel-2); }
+  .pill { font-size: 11px; color: var(--green); background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.3); padding: 2px 8px; border-radius: 999px; }
+  .layout { flex: 1; display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
+  aside { background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: 14px; }
+  main { overflow: auto; padding: 18px 22px 60px; display: flex; flex-direction: column; gap: 14px; }
+  .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin: 12px 0 6px; }
+  .label:first-child { margin-top: 0; }
+  .item {
+    display: block; width: 100%; text-align: left; border: 1px solid transparent;
+    background: transparent; color: var(--text); padding: 7px 9px; border-radius: 8px;
+    cursor: pointer; font-family: inherit; margin-bottom: 2px;
+  }
+  .item:hover { background: var(--panel-2); }
+  .item.active { background: var(--accent-soft); border-color: rgba(110,168,254,0.35); color: var(--accent); }
+  .item .t { font-size: 12.8px; font-weight: 600; display: block; word-break: break-word; }
+  .item .m { font-size: 11px; color: var(--muted); display: block; margin-top: 2px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px; }
+  textarea {
+    width: 100%; min-height: 88px; resize: vertical; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--code-bg); color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; padding: 10px;
+  }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  button.btn {
+    height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #08111f; }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .err { color: var(--red); font-size: 12.5px; font-family: ui-monospace, monospace; white-space: pre-wrap; }
+  .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 9px; max-height: 60vh; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid rgba(148,163,184,0.12); text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  th { background: var(--panel-2); position: sticky; top: 0; color: var(--text); font-weight: 700; }
+  tr:hover td { background: rgba(110,168,254,0.06); }
+  .null { color: var(--muted); font-style: italic; }
+  .cols { font-size: 12px; color: var(--text-soft); font-family: ui-monospace, monospace; line-height: 1.6; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
+  <nav class="tabs">
+    <a id="wikiTab" href="/">Wiki</a>
+    <a class="active" href="/sqlite">SQLite</a>
+    <a id="runsTab" href="/runs">Runs</a>
+  </nav>
+  <span class="pill">read-only</span>
+</header>
+<div class="layout">
+  <aside>
+    <div class="label">Databases</div>
+    <div id="dbList" class="muted">Loading…</div>
+    <div class="label">Tables &amp; Views</div>
+    <div id="tableList" class="muted">Select a database</div>
+  </aside>
+  <main>
+    <div class="card">
+      <div id="schemaInfo" class="muted">Pick a database on the left to inspect its schema, preview rows, or run read-only SQL.</div>
+    </div>
+    <div class="card">
+      <textarea id="sqlInput" placeholder="SELECT * FROM ... LIMIT 50  (Ctrl+Enter to run, read-only)"></textarea>
+      <div class="row">
+        <button class="btn primary" id="runBtn">Run SQL</button>
+        <button class="btn" id="prevBtn" disabled>← Prev</button>
+        <button class="btn" id="nextBtn" disabled>Next →</button>
+        <span id="status" class="muted"></span>
+      </div>
+      <div id="errBox" class="err" style="margin-top:8px;"></div>
+    </div>
+    <div class="table-wrap" id="resultWrap" style="display:none;"></div>
+  </main>
+</div>
+<script>
+const HAS_WIKI = __HAS_WIKI__;
+if (!HAS_WIKI) document.getElementById("wikiTab").style.display = "none";
+if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
+
+const state = { db: "", table: "", offset: 0, limit: 50, more: false };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtBytes = b => b >= 1073741824 ? (b/1073741824).toFixed(2)+" GB" : b >= 1048576 ? (b/1048576).toFixed(1)+" MB" : b >= 1024 ? (b/1024).toFixed(0)+" KB" : b+" B";
+
+function renderTable(cols, rows) {
+  const wrap = document.getElementById("resultWrap");
+  if (!cols || !cols.length) { wrap.style.display = "none"; return; }
+  const th = cols.map(c => `<th>${esc(c)}</th>`).join("");
+  const tr = rows.map(r => "<tr>" + r.map(v => v === null ? `<td class="null">NULL</td>` : `<td title="${esc(v)}">${esc(v)}</td>`).join("") + "</tr>").join("");
+  wrap.innerHTML = `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  wrap.style.display = "block";
+}
+
+async function loadDbs() {
+  const res = await fetch("/api/sqlite/dbs").then(r => r.json());
+  const el = document.getElementById("dbList");
+  if (!res.dbs || !res.dbs.length) {
+    el.innerHTML = `<div class="muted">No SQLite databases found.<br>Use <code>/viewer sql &lt;path&gt;</code>.</div>`;
+    return;
+  }
+  el.innerHTML = res.dbs.map(d =>
+    `<button class="item" data-db="${esc(d.id)}" title="${esc(d.path)}">` +
+    `<span class="t">${esc(d.name)}</span>` +
+    `<span class="m">${esc(d.source)} · ${fmtBytes(d.size)}</span></button>`
+  ).join("");
+  el.querySelectorAll(".item").forEach(btn => btn.onclick = () => selectDb(btn.dataset.db));
+  const wanted = new URLSearchParams(location.search).get("db");
+  const pick = (wanted && res.dbs.find(d => d.id === wanted)) ? wanted : res.dbs[0].id;
+  selectDb(pick);
+}
+
+async function selectDb(id) {
+  state.db = id; state.table = ""; state.offset = 0;
+  document.querySelectorAll("#dbList .item").forEach(b => b.classList.toggle("active", b.dataset.db === id));
+  const data = await fetch(`/api/sqlite/schema?db=${encodeURIComponent(id)}`).then(r => r.json());
+  const el = document.getElementById("tableList");
+  if (data.error) { el.innerHTML = `<div class="err">${esc(data.error)}</div>`; return; }
+  if (!data.objects.length) { el.innerHTML = `<div class="muted">Empty database</div>`; return; }
+  el.innerHTML = data.objects.map(o =>
+    `<button class="item" data-table="${esc(o.name)}">` +
+    `<span class="t">${esc(o.name)}</span>` +
+    `<span class="m">${o.type}${o.approx_rows !== null ? " · ~"+o.approx_rows.toLocaleString()+" rows" : ""} · ${o.columns.length} cols</span></button>`
+  ).join("");
+  el.querySelectorAll(".item").forEach(btn => btn.onclick = () => selectTable(btn.dataset.table, data.objects));
+  selectTable(data.objects[0].name, data.objects);
+}
+
+async function selectTable(name, objects) {
+  state.table = name; state.offset = 0;
+  document.querySelectorAll("#tableList .item").forEach(b => b.classList.toggle("active", b.dataset.table === name));
+  const obj = objects.find(o => o.name === name);
+  if (obj) {
+    const cols = obj.columns.map(c => `${esc(c.name)} <span class="muted">${esc(c.type)}${c.pk ? " PK" : ""}</span>`).join(", ");
+    document.getElementById("schemaInfo").innerHTML =
+      `<strong>${esc(obj.name)}</strong> <span class="muted">(${obj.type}${obj.approx_rows !== null ? " · ~"+obj.approx_rows.toLocaleString()+" rows" : ""})</span>` +
+      `<div class="cols" style="margin-top:6px;">${cols}</div>`;
+  }
+  document.getElementById("sqlInput").value = `SELECT * FROM "${name.replace(/"/g, '""')}" LIMIT ${state.limit} OFFSET 0`;
+  await loadRows();
+}
+
+async function loadRows() {
+  document.getElementById("errBox").textContent = "";
+  const url = `/api/sqlite/rows?db=${encodeURIComponent(state.db)}&table=${encodeURIComponent(state.table)}&limit=${state.limit}&offset=${state.offset}`;
+  const data = await fetch(url).then(r => r.json());
+  if (data.error) { document.getElementById("errBox").textContent = data.error; return; }
+  state.more = data.more;
+  renderTable(data.columns, data.rows);
+  document.getElementById("prevBtn").disabled = state.offset <= 0;
+  document.getElementById("nextBtn").disabled = !state.more;
+  document.getElementById("status").textContent = `${data.table}: rows ${state.offset}–${state.offset + data.rows.length - 1}${state.more ? "+" : ""}`;
+}
+
+async function runQuery() {
+  document.getElementById("errBox").textContent = "";
+  const sql = document.getElementById("sqlInput").value.trim();
+  if (!sql || !state.db) return;
+  const r = await fetch("/api/sqlite/query", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ db: state.db, sql, max_rows: 200 }),
+  });
+  const data = await r.json();
+  if (!r.ok || data.error) { document.getElementById("errBox").textContent = data.error || "query failed"; return; }
+  renderTable(data.columns, data.rows);
+  document.getElementById("prevBtn").disabled = true;
+  document.getElementById("nextBtn").disabled = true;
+  document.getElementById("status").textContent = `${data.count} row(s)${data.more ? " (capped at 200)" : ""}`;
+}
+
+document.getElementById("runBtn").onclick = runQuery;
+document.getElementById("prevBtn").onclick = () => { state.offset = Math.max(0, state.offset - state.limit); loadRows(); };
+document.getElementById("nextBtn").onclick = () => { state.offset += state.limit; loadRows(); };
+document.getElementById("sqlInput").addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runQuery(); }
+});
+loadDbs();
+let lastSeq = 0;
+setInterval(async () => {
+  try {
+    const st = await fetch(`/api/sqlite/state?since=${lastSeq}`).then(r => r.json());
+    if (!st.changed) return;
+    lastSeq = st.seq;
+    if (st.db && st.db !== state.db) {
+      await loadDbs();
+      if (state.db !== st.db) await selectDb(st.db);
+    }
+    if (st.sql) document.getElementById("sqlInput").value = st.sql;
+    document.getElementById("errBox").textContent = st.error || "";
+    if (st.result && st.result.columns) {
+      renderTable(st.result.columns, st.result.rows);
+      const count = st.result.count ?? st.result.rows.length;
+      const prefix = st.note ? `[SOPHIE] ${st.note} · ` : "[SOPHIE] ";
+      document.getElementById("status").textContent = `${prefix}${count} row(s)${st.result.more ? "+" : ""}`;
+    }
+  } catch (_) {}
+}, 1000);
+</script>
+</body>
+</html>
+"""
+
+_RUNS_BODY = r"""<body>
+<header>
+  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
+  <nav class="tabs">
+    <a id="wikiTab" href="/">Wiki</a>
+    <a href="/sqlite">SQLite</a>
+    <a class="active" href="/runs">Runs</a>
+  </nav>
+  <span class="pill">read-only</span>
+</header>
+<div class="layout">
+  <aside>
+    <div class="label">Backtest runs</div>
+    <input id="filter" placeholder="filter by name, engine, data" style="width:100%;height:30px;border-radius:7px;border:1px solid var(--border);background:var(--code-bg);color:var(--text);padding:0 8px;margin-bottom:6px;">
+    <label class="muted" style="display:block;margin-bottom:8px"><input type="checkbox" id="trials"> show sweep trials</label>
+    <div id="runList" class="muted">Loading…</div>
+  </aside>
+  <main id="detail"><div class="card muted">Pick a run on the left. Runs come from SOPHIE's <code>backtest</code> and <code>sweep</code> tools.</div></main>
+</div>
+<script>
+const HAS_WIKI = __HAS_WIKI__;
+if (!HAS_WIKI) document.getElementById("wikiTab").style.display = "none";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PCT = /return|drawdown|cagr|ann_vol|win_rate/;
+function fmt(k, v) {
+  if (v === null || v === undefined) return "-";
+  if (typeof v === "number") {
+    if (PCT.test(k)) return (v * 100).toFixed(1) + "%";
+    if (Number.isInteger(v) && (k === "trades" || Math.abs(v) >= 100)) return v.toLocaleString();
+    return Math.abs(v) >= 100 ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : v.toFixed(3);
+  }
+  if (typeof v === "object") return Object.entries(v).slice(0, 12).map(([a, b]) => `${a}: ${typeof b === "number" ? b.toFixed(3) : b}`).join(", ");
+  return String(v);
+}
+let RUNS = [];
+async function loadRuns() {
+  RUNS = (await fetch("/api/runs").then(r => r.json())).runs || [];
+  renderList();
+  const want = new URLSearchParams(location.search).get("id");
+  const first = document.querySelector("#runList .item");  // the first run the list shows
+  if (want && RUNS.find(r => r.id === want)) show(want); else if (first) show(first.dataset.id);
+}
+function renderList() {
+  const q = document.getElementById("filter").value.toLowerCase();
+  const el = document.getElementById("runList");
+  const trials = document.getElementById("trials").checked;
+  const isTrial = r => /#\d+$/.test(r.name || "");  // sweep trials are named <study>#<n>
+  const rows = RUNS.filter(r => (trials || !isTrial(r)) && (!q || `${r.name} ${r.engine} ${r.data}`.toLowerCase().includes(q)));
+  if (!rows.length) { el.innerHTML = `<div class="muted">No runs${q ? " match" : " yet"}.</div>`; return; }
+  el.innerHTML = rows.map(r => `<button class="item" data-id="${esc(r.id)}">` +
+    `<span class="t">${esc(r.name || r.id)}</span>` +
+    `<span class="m">${esc(r.engine)} · ${esc(r.data)} · ${esc(r.start)}→${esc(r.end)}</span>` +
+    `<span class="m">sharpe ${fmt("sharpe", r.sharpe)} · ${fmt("total_return", r.total_return)}${r.trades != null ? " · " + r.trades + " trades" : ""}${r.oos ? " · OOS" : ""}${r.warnings ? " · ⚠" + r.warnings : ""}</span></button>`).join("");
+  el.querySelectorAll(".item").forEach(b => b.onclick = () => show(b.dataset.id));
+}
+document.getElementById("filter").oninput = renderList;
+document.getElementById("trials").onchange = renderList;
+
+function chart(points, cut) {
+  if (!points.length) return `<div class="muted">No equity curve.</div>`;
+  const W = 900, H = 260, P = 34;
+  const ys = points.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), span = (hi - lo) || 1;
+  const t0 = Date.parse(points[0][0]), t1 = Date.parse(points[points.length - 1][0]), tw = (t1 - t0) || 1;
+  const x = d => P + (Date.parse(d) - t0) / tw * (W - 2 * P), y = v => H - P - (v - lo) / span * (H - 2 * P);
+  const path = points.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  let split = "";
+  if (cut && Date.parse(cut) > t0 && Date.parse(cut) < t1) {
+    const cx = x(cut).toFixed(1);
+    split = `<rect x="${cx}" y="${P/2}" width="${(W - P - cx).toFixed(1)}" height="${H - 1.5*P}" fill="rgba(110,168,254,0.07)"/>` +
+            `<line x1="${cx}" x2="${cx}" y1="${P/2}" y2="${H - P}" stroke="#6ea8fe" stroke-dasharray="4 4"/>` +
+            `<text x="${+cx + 6}" y="${P/2 + 12}" fill="#6ea8fe" font-size="11">out-of-sample →</text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${split}` +
+    `<text x="${P}" y="14" fill="#8492a9" font-size="11">${hi.toLocaleString(undefined,{maximumFractionDigits:0})}</text>` +
+    `<text x="${P}" y="${H - P + 14}" fill="#8492a9" font-size="11">${lo.toLocaleString(undefined,{maximumFractionDigits:0})} · ${esc(points[0][0])}</text>` +
+    `<text x="${W - P}" y="${H - P + 14}" fill="#8492a9" font-size="11" text-anchor="end">${esc(points[points.length-1][0])}</text>` +
+    `<path d="${path}" fill="none" stroke="#34d399" stroke-width="1.6"/></svg>`;
+}
+const KEYS = ["total_return","cagr","sharpe","psr","max_drawdown","ann_vol","trades","win_rate","profit_factor","avg_win","avg_loss","worst_trade","ic","rank_ic","icir","excess_return_with_cost","information_ratio"];
+function metricsTable(m) {
+  const isM = m.in_sample, oos = m.out_of_sample;
+  const keys = KEYS.filter(k => m[k] !== undefined && m[k] !== null);
+  if (isM && oos) {
+    return `<table><thead><tr><th>metric</th><th>whole</th><th>in-sample</th><th>out-of-sample</th></tr></thead><tbody>` +
+      keys.map(k => `<tr><td>${k}</td><td>${fmt(k, m[k])}</td><td>${fmt(k, isM[k])}</td><td>${fmt(k, oos[k])}</td></tr>`).join("") + `</tbody></table>`;
+  }
+  const extra = Object.keys(m).filter(k => !KEYS.includes(k) && !["start","end","days","in_sample","out_of_sample"].includes(k));
+  return `<table><tbody>` + keys.concat(extra).map(k => `<tr><td>${esc(k)}</td><td>${esc(fmt(k, m[k]))}</td></tr>`).join("") + `</tbody></table>`;
+}
+async function show(id) {
+  document.querySelectorAll("#runList .item").forEach(b => b.classList.toggle("active", b.dataset.id === id));
+  history.replaceState(null, "", "/runs?id=" + encodeURIComponent(id));
+  const r = await fetch(`/api/run?id=${encodeURIComponent(id)}`).then(x => x.json());
+  const el = document.getElementById("detail");
+  if (r.error) { el.innerHTML = `<div class="card err">${esc(r.error)}</div>`; return; }
+  const sp = r.spec || {};
+  const basis = r.equity_basis === "closed_trades"
+    ? `<span class="pill" style="color:#fbbf24;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.35)">closed-trade equity</span>`
+    : `<span class="pill">daily equity</span>`;
+  const warn = (r.warnings || []).length ? `<div class="card"><div class="label">Warnings</div>${r.warnings.map(w => `<div class="err">• ${esc(w)}</div>`).join("")}</div>` : "";
+  const notes = (r.notes || []).length ? `<div class="muted">${r.notes.map(esc).join(" · ")}</div>` : "";
+  const ts = r.tearsheet ? `<a href="/runs/tearsheet?id=${esc(r.id)}" target="_blank" style="color:var(--accent)">open tearsheet ↗</a>`
+                         : `<span class="muted">no tearsheet yet (ask SOPHIE, or <code>/quant tearsheet ${esc(r.id)}</code>)</span>`;
+  let trades = "";
+  if (r.trades && r.trades.rows.length) {
+    trades = `<div class="card"><div class="label">Trades (${r.trades.rows.length} of ${r.trades.total})</div><div class="table-wrap"><table><thead><tr>` +
+      r.trades.columns.map(c => `<th>${esc(c)}</th>`).join("") + `</tr></thead><tbody>` +
+      r.trades.rows.map(row => `<tr>${row.map((v, i) => `<td>${esc(r.trades.columns[i] === "pnl" && typeof v === "number" ? v.toFixed(2) : v)}</td>`).join("")}</tr>`).join("") +
+      `</tbody></table></div></div>`;
+  }
+  el.innerHTML =
+    `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>${esc(sp.name || r.id)}</strong>` +
+    `<span class="muted">${esc(r.engine)} on ${esc(r.data)} · run ${esc(r.id)} · ${esc(r.created)}</span>${basis}${ts}</div>${notes}</div>` +
+    `<div class="card">${chart(r.equity, sp.oos_start)}</div>` + warn +
+    `<div class="card"><div class="label">Metrics</div><div class="table-wrap">${metricsTable(r.metrics || {})}</div></div>` + trades +
+    `<div class="card"><div class="label">Spec</div><pre class="cols" style="white-space:pre-wrap">${esc(JSON.stringify(sp, null, 1))}</pre></div>`;
+}
+loadRuns();
+</script>
+</body>
+</html>
+"""
+_RUNS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — SQLite", "SOPHIE Viewer — Runs")
+              + _RUNS_BODY)
+
+
+def _dataset_path(home: Path, name: str) -> Path | None:
+    """A registered quant dataset's SQLite file, by dataset name (e.g. spx_2021)."""
+    f = Path(home) / "quant" / "datasets.json"
+    try:
+        entry = json.loads(f.read_text(encoding="utf-8")).get(name.strip().lower()) if f.is_file() else None
+    except (OSError, ValueError):
+        return None
+    p = Path(entry["path"]) if entry and entry.get("path") else None
+    return p if p and p.suffix.lower() in sql_tools.SQLITE_SUFFIXES and p.is_file() else None
+
+
+def make_viewer_tools(home: Path, cwd: Path, wiki_dir: str | None = None) -> list:
+    from langchain_core.tools import tool
+
+    from sophie_code.extensions.wiki import resolve_wiki_root
+    from sophie_code.tools.files import resolve_path
+
+    @tool
+    def viewer_sql(path: str, sql: str = "", table: str = "", note: str = "") -> str:
+        """Show a SQLite database in the user's browser (SOPHIE's local read-only viewer, SQLite tab)
+        and push a read-only query result or a table preview into it. `path`: a .sqlite/.db file
+        (workspace or absolute path) or a registered dataset name such as spx_2021. The first call
+        opens the browser; later calls update the same tab."""
+        p = resolve_path(path, cwd)
+        if not p.is_file():
+            p = _dataset_path(home, path) or p
+        if not p.is_file():
+            return f"error: no SQLite file or dataset named {path}"
+        wiki_root = resolve_wiki_root(wiki_dir, cwd)
+        store = WikiStore(wiki_root) if wiki_root is not None else None
+        server, reused, _ = start_viewer(home=home, cwd=cwd, store=store, open_browser=False)
+        try:
+            st = server.push_sql(p, sql=sql, table=table, note=note)
+        except Exception as exc:  # noqa: BLE001
+            return f"error: {exc}"
+        url = f"{server.url}/sqlite?db={st['db']}"
+        if not reused:  # nobody is looking at a fresh server yet: open the tab the push goes to
+            webbrowser.open(url)
+        if st["error"]:
+            return f"viewer updated ({url}), query error: {st['error']}"
+        res = st.get("result") or {}
+        count = res.get("count", len(res.get("rows", [])))
+        return f"Updated the SQLite viewer at {url} ({count} row(s) shown)."
+
+    return [viewer_sql]
+
+
+def load(ctx):
+    from sophie_code.extensions.plugins import Plugin
+
+    return Plugin(
+        name="viewer",
+        tools=make_viewer_tools(ctx.settings.home, ctx.cwd, getattr(ctx.settings, "wiki_dir", None)),
+        prompt=(
+            "## Local Viewer (`/viewer`)\n"
+            "When the user wants to browse a SQLite database or see a query result in the browser, call "
+            "`viewer_sql(path, sql=..., table=..., note=...)` (path may be a dataset name); it updates the "
+            "live SQLite tab. Stored backtests are on the viewer's Runs tab (`/viewer runs <id>`)."
+        ),
+    )
+
+
+if __name__ == "__main__":
+    main()

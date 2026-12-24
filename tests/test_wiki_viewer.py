@@ -142,9 +142,7 @@ def test_start_reuse_and_stop_viewer(tmp_path, monkeypatch):
         assert wiki_viewer.stop_viewer(store) is False
 
 
-def test_wiki_viewer_slash_command(tmp_path, monkeypatch):
-    opened = []
-    monkeypatch.setattr(wiki_viewer.webbrowser, "open", lambda url: opened.append(url) or True)
+def test_wiki_viewer_slash_command_points_to_unified_viewer(tmp_path):
     store = _seed(tmp_path / "w")
     cmd = wiki._command(store)
 
@@ -159,14 +157,8 @@ def test_wiki_viewer_slash_command(tmp_path, monkeypatch):
             self.msgs.append(("info", text))
 
     app = FakeApp()
-    try:
-        cmd.run(app, "viewer")
-        assert app.msgs and "http://127.0.0.1:" in app.msgs[-1][1]
-        assert len(opened) == 1
-        cmd.run(app, "viewer stop")
-        assert app.msgs[-1] == ("info", "wiki viewer stopped")
-    finally:
-        wiki_viewer.stop_viewer(store)
+    cmd.run(app, "viewer")
+    assert app.msgs and "/viewer" in app.msgs[-1][1]
 
 
 def test_dns_rebinding_hosts_are_refused_and_page_is_local_first(tmp_path):

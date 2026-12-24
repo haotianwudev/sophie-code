@@ -3,6 +3,56 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.14.0: sweeps, tearsheets and the unified viewer, reviewed
+
+Sweeps, tearsheets and the unified viewer (Wiki + SQLite tabs, `viewer_sql` live pushes) were first
+written by another worker; this release is that work after review, with the fixes below.
+
+**What changed**
+- **Sweeps** (`quant/sweep.py`, `sweep` tool, `python -m sophie_code.quant sweep`): Optuna over a
+  grid, in `quant/sweeps.sqlite`.
+  - Study identity = hash of spec, grid, oos_start, objective, engine version and data: a rerun
+    resumes, a changed grid is a new study (before: a reused name mixed experiments and returned
+    another grid's best params).
+  - Lists are swept exhaustively with `GridSampler` (before: TPE repeated combinations, 6 trials
+    for 4 combos, all counted in the DSR); ranges use seeded TPE.
+  - Trials end the day before `oos_start` and are scored on equity before it and trades closed
+    before it (before: trades entered in-sample but closed out-of-sample helped pick the winner).
+  - Failed or zero-trade trials are recorded and skipped, never stop the sweep.
+  - DSR uses the trials' own Sharpe dispersion (standard error when fewer than 3 trials) and
+    distinct parameter sets for N; warnings for closed-trade equity, DSR < 0.95, no oos_start.
+  - The winner runs once over the whole period with `oos_start` (one record with IS / OOS columns),
+    replacing the separate split-day run. qlib (`native_split`) is refused.
+- **Tearsheets** (`quant/tearsheet.py`, `runs(action="tearsheet")`, `/quant tearsheet <id>` opens
+  the report): only metrics the run lacks (Sharpe and drawdown dropped); closed-trade equity
+  warning; `up_days` / `flat_days` over all days instead of QuantStats' win days; `nan` shown as
+  `-`; QuantStats / seaborn / matplotlib warnings silenced; old runs take their engine's basis.
+  `/quant tearsheet` runs off the UI thread.
+- **Unified viewer** (`extensions/viewer.py`, `/viewer`, replaces `/wiki viewer`): Wiki + SQLite
+  tabs, plus after review:
+  - **Runs tab**: stored runs (sweep trials hidden unless asked), SVG equity with the
+    out-of-sample period shaded, whole / in-sample / out-of-sample metrics, warnings, trades, a
+    link to the tearsheet; `/viewer runs [id]`.
+  - Security: the SQL POST needs `application/json` and a same-origin `Origin` (a cross-site
+    `text/plain` POST used to execute); non-finite values go out as strings (invalid JSON before).
+  - `viewer_sql` accepts dataset names, uses `SOPHIE_WIKI_DIR` (a tool-started server had no Wiki
+    tab, and `/viewer` then reused it), opens the browser on first use; a reused server adopts a
+    wiki store it lacks.
+  - Database list: your datasets and workspace files first, SOPHIE's own last (it used to open the
+    chat history by default).
+- Docs: DESIGN (tree, modules, quant section, safety, testing, 9 lessons), MANUAL (§7 commands, §11
+  sweeps / tearsheets / runs, §13 viewer).
+
+**Verified**
+- `uv run pytest -q`: 138 passed; ruff clean. New: 6 sweep / tearsheet tests, 3 viewer tests
+  (cross-site and non-finite, Runs tab, `viewer_sql`).
+- Real sweep on `spx_2021` (exit_dte × take_profit × delta, Q4 out-of-sample): 8 of 8 combinations
+  once each, DSR with trial dispersion, winner's run with IS / OOS columns and the closed-trade
+  warning. Tearsheet on an options run: warning, 81% flat days, `tail_ratio` "-", no warnings
+  printed.
+- Viewer live on quant-wiki + the real home (headless Chrome screenshots): Runs tab chart, shading,
+  metrics and trades; SQLite tab lists spx_2021 first; tearsheet route 200.
+
 ## 2026-12-24 — v0.13.1: quant review fixes; out-of-sample split; engine registry; design docs filled in
 
 **What changed**

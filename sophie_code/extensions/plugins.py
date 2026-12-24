@@ -27,6 +27,7 @@ ENTRY_POINT_GROUP = "sophie_code.plugins"
 BUILTIN = (
     "sophie_code.extensions.mcp:load",
     "sophie_code.extensions.wiki:load",
+    "sophie_code.extensions.viewer:load",
     "sophie_code.quant.plugin:load",
 )
 

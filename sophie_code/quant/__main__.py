@@ -5,7 +5,8 @@
     python -m sophie_code.quant add <name> <path> <role> [--table T] [--map std=src ...] [--desc TEXT]
     python -m sophie_code.quant guide [engine]
     python -m sophie_code.quant run <spec.json|spec.yaml> [--force]
-    python -m sophie_code.quant runs [name] | show <id> | compare <id> <id> ...
+    python -m sophie_code.quant runs [name] | show <id> | compare <id> <id> ... | tearsheet <id>
+    python -m sophie_code.quant sweep <spec.json> <grid.json> [--oos D] [--trials N] [--objective sharpe]
     python -m sophie_code.quant install-qlib
     python -m sophie_code.quant build-qlib <bars dataset> [--name N] [--start D] [--end D] [--overwrite]
                                                           [--benchmark <bars dataset>]
@@ -35,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--benchmark", default="")
+    ap.add_argument("--oos", default="")
+    ap.add_argument("--trials", type=int, default=0)
+    ap.add_argument("--objective", default="sharpe")
     a = ap.parse_args(argv)
     init_home(Settings().home)
     home = QuantHome.from_settings(Settings())
@@ -58,6 +62,14 @@ def main(argv: list[str] | None = None) -> int:
         out = t["runs"].invoke({"action": "show", "ids": args})
     elif c == "compare" and len(args) >= 2:
         out = t["runs"].invoke({"action": "compare", "ids": args})
+    elif c == "sweep" and len(args) == 2:
+        import json as _json
+
+        out = t["sweep"].invoke({"spec": Path(args[0]).read_text(encoding="utf-8"),
+                                 "grid": _json.loads(Path(args[1]).read_text(encoding="utf-8")),
+                                 "oos_start": a.oos, "n_trials": a.trials, "objective": a.objective})
+    elif c == "tearsheet" and args:
+        out = t["runs"].invoke({"action": "tearsheet", "ids": [args[0]]})
     elif c == "install-qlib":
         out = t["quant_setup"].invoke({"task": "install_qlib"})
     elif c == "build-qlib" and args:

@@ -83,7 +83,9 @@ sophie_code/
   extensions/                  ways to extend SOPHIE without editing it
     plugins.py                 Plugin, PluginContext, SlashCommand, discovery (BUILTIN, entry points, specs)
     skills.py  mcp.py  wiki.py SKILL.md discovery · MCP servers · LLM Wiki toolkit (built-in plugins)
-    wiki_viewer.py             zero-dep local read-only web viewer (`127.0.0.1`) for `/wiki viewer`
+    viewer.py                  `/viewer`: one local read-only web app (127.0.0.1): Wiki, SQLite, Runs tabs;
+                               `viewer_sql` tool pushes queries to the open tab (built-in plugin)
+    wiki_viewer.py             the Wiki tab: its HTML and page / search / raw / lint payloads
   quant/                       quant research: datasets, backtest engines, one results store (built-in plugin)
     home.py  spec.py           QuantHome (paths) · Spec (engine + data + dates + params), run ids
     datasets.py                named datasets: SQLite / Parquet / CSV / qlib folder; roles; column mapping; load
@@ -93,7 +95,9 @@ sophie_code/
     store.py                   RunStore: runs.sqlite + runs/<id>/ equity and trades parquet
     qlib_data.py  setup.py     bars -> qlib binary folder · install_qlib, build_qlib_data, status
     workers/qlib_worker.py     runs inside the qlib environment; never imports sophie_code
-    tools.py  plugin.py        the six agent tools · Plugin + /quant; __main__.py is the CLI
+    sweep.py  tearsheet.py     Optuna sweeps (in-sample scoring, DSR, winner run with oos_start) ·
+                               QuantStats risk summary and HTML report
+    tools.py  plugin.py        the seven agent tools · Plugin + /quant; __main__.py is the CLI
   ui/                          the terminal UI (the only place Textual is imported)
     app.py                     SophieApp: layout, input, the run, streaming, approvals flow, modes
     boot.py  talk.py           mixins: startup splash · mid-turn queue and /btw
@@ -157,7 +161,8 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `extensions/plugins.py` | `Plugin`, `PluginContext`, `SlashCommand`, `BUILTIN`, discovery and loading | entry point `sophie_code.plugins`; `BUILTIN` |
 | `extensions/skills.py` | `SKILL.md` discovery (personal > `.agents/skills` > `.claude/skills`) | a source in `core.agent.skill_sources` |
 | `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
-| `extensions/wiki.py` | LLM Wiki built-in plugin (`raw/`, `wiki/`, `index.md`, `log.md`); read/section search/outline/links/lint + gated write tools; `/wiki` | `resolve_wiki_root`, `WikiStore` |
+| `extensions/wiki.py` | LLM Wiki built-in plugin (`raw/`, `wiki/`, `index.md`, `log.md`); read/section search/outline/links/lint + gated write tools; `/wiki` (browsing moved to `/viewer`) | `resolve_wiki_root`, `WikiStore` |
+| `extensions/viewer.py` | `UnifiedViewerServer` (one per workspace, reused): Wiki tab (wiki_viewer payloads), SQLite tab (allowlisted db ids: datasets, workspace files, SOPHIE's own; schema, paged rows, read-only SQL via `tools.sql.check_sql` + watchdog), Runs tab (`runs_payload`, `run_payload`: equity downsampled, IS/OOS table, trades, tearsheet); `push_sql` + `/api/sqlite/state` polling for the agent's live pushes; `viewer_sql` tool; `/viewer` in `ui/commands.py` | a tab: an HTML constant + `/api/...` routes in `_make_handler` + a nav link in each page |
 | `quant/datasets.py` | the dataset registry (`SOPHIE_HOME/quant/datasets.json`); `ROLES` (option_chain, bars, qlib, table) with standard column names and a per-dataset mapping; `load` with date / DTE / option-type pushdown and a 2-slice cache keyed by the file's fingerprint | a role in `ROLES`; a source kind in `Dataset.kind` + `load` |
 | `quant/spec.py` | `Spec.parse` (dict, JSON or YAML), `run_id` = hash of engine version, data fingerprint, dates, `oos_start` (when set), params (not name) | |
 | `quant/engines/` | `Engine` (`version`, `available`, `guide`, `check`, `run`; `equity_basis` daily \| closed_trades; `native_split`), `EngineResult` (daily equity, trades, metrics, notes, warnings), `@register`, built-ins in `BUILTIN`, entry point group `sophie_code.quant_engines`, `LOAD_ERRORS` | `@register` a class; or an entry point from another package |
@@ -167,7 +172,9 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `quant/runner.py` | `run_spec`: parse, engine, dataset role, check, cache by run id, run, metrics + flags, store; `format_run`, `format_compare` | `KEY_METRICS` |
 | `quant/metrics.py` | `standard(equity, trades)`, `psr`, `flags`, `fmt` | a metric or a red flag |
 | `quant/qlib_data.py` | `build(bars, out, markets=)`: qlib's calendar / instruments / `<field>.day.bin` format, written with numpy only; extra markets as symbol lists or point-in-time membership periods | a field in `FIELDS` |
-| `quant/tools.py`, `quant/plugin.py` | `datasets`, `dataset_add`*, `backtest_guide`, `backtest`, `runs`, `quant_setup`* (* asks first); prompt section; `/quant` | a tool in `make_tools` |
+| `quant/sweep.py` | `run_sweep`: study per experiment (hash of spec, grid, oos_start, objective, engine version, data), GridSampler for lists / seeded TPE for ranges, trials scored before `oos_start` on trades closed by then, failures caught, DSR with the trials' Sharpe dispersion, final run with `oos_start`; summary in `quant/sweeps/<study>.json` | `OBJECTIVES` |
+| `quant/tearsheet.py` | `summary` (only what the run lacks: Sortino, Calmar, Omega, tail, skew, kurtosis, months, up/flat days), `html_report` (Agg backend, lock), `equity_basis(run)` (old runs fall back to their engine's) | |
+| `quant/tools.py`, `quant/plugin.py` | `datasets`, `dataset_add`*, `backtest_guide`, `backtest`, `sweep`, `runs` (list/show/compare/tearsheet/delete), `quant_setup`* (* asks first); prompt section; `/quant` | a tool in `make_tools` |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands | |
 | `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |
 | `ui/talk.py` | `TalkMixin`: mid-turn queue, delivery marks, `/btw` | |
@@ -330,6 +337,23 @@ backtest(spec) ─► runner.run_spec ─► Spec.parse ─► engines.get(engin
   broken one lands in `LOAD_ERRORS` (shown by `quant_setup status`) instead of stopping the rest.
 - **Isolated engines share one protocol** (`engines/isolated.py`), so the next heavy library
   (vectorbt, backtrader, a torch model) is a worker script plus a small `IsolatedEngine` subclass.
+- **Sweeps tune; they do not judge.** `sweep(spec, grid, oos_start)` runs each trial through
+  `run_spec` with `end` = the day before `oos_start`, and scores it only on equity before the cut
+  and trades that closed before it (a trade still open at the cut has an outcome nobody could
+  know). The study name carries a hash of everything that defines the experiment, so rerunning
+  resumes it and changing the grid starts a new one: trials of different experiments never mix,
+  and N in the Deflated Sharpe counts distinct parameter sets of this experiment only. Lists are
+  swept exhaustively (GridSampler); ranges by seeded TPE. The winner then runs once over the whole
+  period with `oos_start`, so its record holds the honest out-of-sample column. Engines with
+  `native_split` (qlib) are refused: their test period lives in their params.
+- **Tearsheets add, never repeat.** QuantStats supplies Sortino, Calmar, Omega, tail ratio,
+  moments and monthly extremes; Sharpe and drawdown stay the run's. On closed-trade equity the
+  summary leads with a warning and the HTML title says so (QuantStats' "win days" drops flat days
+  and becomes the trade win rate; `up_days` / `flat_days` count every day).
+- **The viewer is the visual side** (`extensions/viewer.py`, `/viewer`): Wiki, SQLite and Runs tabs
+  in one loopback app. The Runs tab draws each run's equity (SVG, no libraries) with the
+  out-of-sample period shaded, the whole / in-sample / out-of-sample metrics, warnings, trades and a
+  link to its tearsheet; sweep trials (`<study>#<n>`) are hidden unless asked for.
 - **options engine = optopsy 2.4.2**, pinned exactly. Equity is closed-trade only (optopsy marks
   nothing daily), which is stated in every result and is why a Sharpe above 3 is flagged.
 - **qlib engine runs out of process.** pyqlib brings mlflow, redis, pymongo, gym, cvxpy and jupyter,
@@ -406,6 +430,12 @@ backtest(spec) ─► runner.run_spec ─► Spec.parse ─► engines.get(engin
 - `test_structure.py`: `ui/` is a leaf, imports are absolute, every subpackage documents its job.
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.
+- `test_quant_research.py`: sweeps on a fake registered engine (in-sample-only scoring beats a
+  trade that closes after the cut, study identity and resume, failed / empty trials, refusals),
+  DSR, tearsheets (closed-trade warning, no duplicated metrics, threads, old runs' basis).
+- `test_viewer.py` / `test_wiki_viewer.py`: Wiki and SQLite tabs, allowlisted ids, read-only SQL,
+  DNS rebinding and cross-site POST refusals, non-finite values, the Runs tab and tearsheet route,
+  live pushes, `viewer_sql` with dataset names and the configured wiki, `/viewer`.
 - `test_quant.py` builds a synthetic option chain in SQLite (Black-Scholes prices, mapped column
   names) and synthetic bars: dataset registry and pushdown, qlib bin layout, spec ids, metrics, the
   options engine end to end (cache, compare, refusals), qlib's look-ahead checks without qlib, the
@@ -468,6 +498,15 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | IC looked fine while many days had no IC at all | `corr` is NaN on a day of constant scores and `mean` skips NaN | count `ic_days` / `flat_score_days` and warn |
 | `entry_weekdays: []` gave zero trades, no error | validation checked each element, not that there was one | non-empty list of weekdays, else an error |
 | Option-type pushdown guessed from names (`"put" in name`) | a future multi-type strategy with "put" in its name would silently lose its calls | exact allowlists `PUT_ONLY` / `CALL_ONLY`; anything else loads both |
+| A rerun sweep returned the best params of a different grid | Optuna `load_if_exists` on a name that did not identify the experiment | the study name ends in a hash of spec, grid, oos_start, objective, engine version and data |
+| 6 trials covered 4 combinations; DSR counted 6 | TPE re-proposes categorical values | lists use `GridSampler`; N = distinct parameter sets |
+| A sweep picked the trial whose big trade closed after the split | in-sample scoring used the whole trial curve, which runs past `end` while trades close | score on equity before `oos_start` and trades closed before it |
+| QuantStats "win days" 78.7% on a curve flat 81% of days | QuantStats drops zero-return days | report `up_days` and `flat_days` over all days; warn on closed-trade equity |
+| A web page could make the browser run SQL on the viewer | a cross-site `text/plain` POST needs no CORS preflight; the Host check passes | the POST requires `application/json` and a same-origin `Origin` |
+| The viewer page failed to load a table | a REAL holding infinity serialised as bare `Infinity`, invalid JSON | non-finite floats go out as strings |
+| `/viewer` showed no Wiki tab | `viewer_sql` had started the shared server first without the configured wiki | the tool passes `SOPHIE_WIKI_DIR`; a reused server adopts a wiki store it lacks |
+| A 900-point curve was not downsampled to 600 | floor division gave step 1 | ceiling division |
+| (operations) a `taskkill /FI "WINDOWTITLE eq *"` to stop a test server | that filter matches every windowed process on the machine | stop test servers by PID (`netstat -ano` → `taskkill /PID`), never by a broad filter |
 | `__version__` says 2.2.0, pip says 2.3.0 | optopsy's `__version__` string is stale | read versions with `importlib.metadata.version` |
 | A RuntimeWarning printed over the TUI during a backtest | empyrical divides by zero on short samples; `catch_warnings` is not thread-safe and tools run in threads | a process-wide `filterwarnings` for empyrical in `engines/options.py` |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
@@ -483,6 +522,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | Web content as instructions | search and fetch results come back as tool output, never as system prompt |
 | Secrets | API keys live only in `SOPHIE_HOME/.env` (outside the repo); never commit them |
 | Quant data | datasets are read-only (SQLite opened `mode=ro`; DuckDB only SELECTs); `dataset_add` and `quant_setup` (installs packages, writes big folders) ask first; `backtest` writes only under `SOPHIE_HOME/quant/runs/` |
+| Local viewer | loopback only; `Host` must be 127.0.0.1/localhost:<port> (DNS rebinding); the only POST needs JSON and a same-origin `Origin` (no cross-site requests); databases by allowlisted id, never a path from the browser; SQLite read-only with the SQL guard and watchdog; tearsheet route takes a 12-char run id only |
 | qlib code | runs in a separate interpreter with `-I` and `PYTHONPATH` removed, with a timeout; a crash or hang there is a tool error, never a SOPHIE crash |
 | Misleading results | every result carries red flags (few trades, PSR, Sharpe > 3, survivors, near-zero IC, negative excess after cost); the prompt tells the model to report them and never compute its own numbers |
 

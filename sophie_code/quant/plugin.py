@@ -12,7 +12,9 @@ For any backtest or strategy test, use the quant tools; do NOT write your own ba
 1. `datasets` to see the data (register a file with `dataset_add`).
 2. `backtest_guide(engine)` before the first run with an engine (options: option strategies on a
    chain via optopsy; qlib: cross-sectional alpha models via Microsoft qlib).
-3. `backtest(spec)`; vary one thing at a time; `runs` to list / show / compare.
+3. `backtest(spec)` for one run; vary one thing at a time. To tune, `sweep(spec, grid, oos_start)`
+   instead of many backtests: it picks on in-sample dates only and reports the Deflated Sharpe.
+   `runs` to list / show / compare / tearsheet.
 4. Before calling anything an edge, hold out the latest period: tune on the dates before
    `oos_start`, then judge the out-of-sample column only.
 Report numbers exactly as the tools return them, always with their warnings. A result is in-sample
@@ -35,13 +37,28 @@ def _command(tools: dict) -> SlashCommand:
             app.markdown(tools["runs"].invoke({"action": "show", "ids": [rest]}))
         elif sub == "compare" and rest:
             app.markdown(tools["runs"].invoke({"action": "compare", "ids": rest.split()}))
+        elif sub == "tearsheet" and rest:
+            app.info("building the tearsheet…")
+
+            def shown(text: str) -> None:
+                app.markdown(text)
+                marker = "HTML tearsheet: `"
+                if marker in text:  # open the report in the browser, like /wiki viewer
+                    import webbrowser
+                    from pathlib import Path
+
+                    webbrowser.open(Path(text.rsplit(marker, 1)[-1].rstrip("`")).as_uri())
+
+            # QuantStats takes seconds: off the UI thread
+            app.background(lambda: tools["runs"].invoke({"action": "tearsheet", "ids": [rest]}), shown)
         elif sub == "guide":
             app.markdown(tools["backtest_guide"].invoke({"engine": rest}))
         else:
-            app.info("usage: /quant [status | datasets [name] | runs [name] | run <id> | compare <id> <id>... | guide [engine]]")
+            app.info("usage: /quant [status | datasets [name] | runs [name] | run <id> | compare <id> <id>... "
+                     "| tearsheet <id> | guide [engine]]")
 
     return SlashCommand(
-        name="/quant", usage="/quant [status|datasets|runs|run <id>|compare <ids>|guide [engine]]",
+        name="/quant", usage="/quant [status|datasets|runs|run <id>|compare <ids>|tearsheet <id>|guide [engine]]",
         help="Quant research: datasets, engines, stored backtest runs and comparisons",
         run=run, group="Project & knowledge",
     )

@@ -969,28 +969,7 @@ def _command(store: WikiStore) -> SlashCommand:
                 return
             app.markdown("\n".join(f"- `{h['path']}` — **{h['title']}** ({h['score']})\n  {h['summary']}" for h in hits))
         elif sub in ("viewer", "view"):
-            from sophie_code.extensions.wiki_viewer import start_viewer, stop_viewer
-
-            arg_val = rest.strip().lower()
-            if arg_val == "stop":
-                if stop_viewer(store):
-                    app.info("wiki viewer stopped")
-                else:
-                    app.info("wiki viewer is not running")
-                return
-            port = 0
-            if arg_val:
-                if not arg_val.isdigit() or not (1 <= int(arg_val) <= 65535):
-                    app.info("usage: /wiki viewer [port|stop]")
-                    return
-                port = int(arg_val)
-            try:
-                server, reused = start_viewer(store, port=port, open_browser=True)
-            except OSError as exc:
-                app.info(f"could not start wiki viewer: {exc}")
-                return
-            label = "reusing" if reused else "started"
-            app.markdown(f"**Wiki Viewer {label}:** [{server.url}]({server.url})\n- `/wiki viewer stop` to close it")
+            app.info("`/wiki viewer` has been replaced by `/viewer` (Wiki + SQLite in one viewer)")
         else:
             cats = store.categories()
             total = sum(cats.values())
@@ -1003,11 +982,11 @@ def _command(store: WikiStore) -> SlashCommand:
                 "",
                 "Categories: " + ", ".join(f"`{k}` ({v})" for k, v in cats.items()),
                 "",
-                "`/wiki viewer` · `/wiki lint` · `/wiki index` · `/wiki log` · `/wiki search <query>` · `/wiki links <path>`",
+                "`/viewer` · `/wiki lint` · `/wiki index` · `/wiki log` · `/wiki search <query>` · `/wiki links <path>`",
             ]
             app.markdown("\n".join(lines))
 
-    return SlashCommand("/wiki", "[viewer [port|stop]|lint|index|log|search <q>|links <path>]", "LLM Wiki viewer, status, lint, index, search and links", run, group="Project & knowledge")
+    return SlashCommand("/wiki", "[lint|index|log|search <q>|links <path>]", "LLM Wiki status, lint, index, search and links (browse with `/viewer`)", run, group="Project & knowledge")
 
 
 def load(ctx: PluginContext) -> Plugin | None:

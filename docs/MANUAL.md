@@ -211,8 +211,9 @@ commands included):
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
-| `/wiki`, `/wiki viewer [port\|stop]\|lint\|index\|log\|search <q>\|links <path>` | LLM Wiki local web viewer, status, health lint, index rebuild, recent log, search, and page link graph |
-| `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|guide [engine]` | quant research: engines and datasets, stored backtest runs, side-by-side comparison, an engine's spec guide (§11) |
+| `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<port>\|stop` | the local web viewer: Wiki, SQLite databases, backtest runs with charts (read-only, opens your browser) |
+| `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, page link graph |
+| `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model [name [provider]]` | show or switch the model mid-session |
@@ -323,6 +324,19 @@ result says "in-sample only". For qlib the test period is always out-of-sample.
 `runs compare` warns when two runs are not like for like: options equity moves only when trades
 close, qlib's is marked daily.
 
+**Tune with a sweep, not by hand.** "Sweep exit_dte 14/21 and take_profit 0.5/0.75 on spx_2021, Q4
+out-of-sample" runs every combination, picks the best using only dates before `oos_start` (and
+only trades that closed before it), then runs the winner over the whole year so you see its
+out-of-sample column. It reports the **Deflated Sharpe**: the chance the winner's Sharpe beats what
+the best of N tries would reach by luck. The same sweep again resumes; a changed grid is a new
+sweep. (qlib is not swept: its test period is in its own settings.) From the command line:
+`python -m sophie_code.quant sweep spec.json grid.json --oos 2021-10-01`.
+
+**Tearsheets and charts.** `/quant tearsheet <id>` builds a QuantStats report (Sortino, Calmar,
+monthly returns, drawdown periods…) and opens it; for options runs it warns that most days are
+flat. `/viewer runs` shows every stored run with its equity curve (out-of-sample shaded),
+metrics, warnings and trades.
+
 **3. qlib, once:**
 
 ```powershell
@@ -383,11 +397,13 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   `wiki_append_log`.
 - **Format:** pages live at `wiki/<category>/<slug>.md` with `[[category/slug|Title]]` wikilinks
   and `related:` frontmatter. `raw/` is never modified.
-- **Web viewer:** run `/wiki viewer` (or `/wiki view`, optional `[port|stop]`) to open a local
-  read-only browser UI (`127.0.0.1`) with full-text search, category filters, clickable wikilinks,
-  KaTeX math rendering, outline TOC, outbound/backlink/suggested link rails, `CATALOG.md` /
-  `catalogs/*.md` browsing, `raw/` file search, lint health, and log history. You can also launch
-  it standalone with `uv run python -m sophie_code.extensions.wiki_viewer <wiki-dir> [--port N]`.
+- **Web viewer:** `/viewer` (Wiki tab) opens a local read-only browser UI (`127.0.0.1`) with
+  full-text search, category filters, clickable wikilinks, KaTeX math, outline TOC,
+  outbound/backlink/suggested link rails, `CATALOG.md` / `catalogs/*.md` browsing, `raw/` file
+  search, lint health and log history. The same app has a **SQLite** tab (your datasets, workspace
+  databases and SOPHIE's own: schema, paged rows, read-only SQL; SOPHIE can push a query into it
+  with `viewer_sql`, e.g. "show me puts by month in the viewer") and a **Runs** tab for backtests.
+  Standalone: `uv run python -m sophie_code.extensions.viewer --cwd <folder> [--port N] [--db file]`.
 
 ## 14. Using SOPHIE from your phone (Telegram)
 
