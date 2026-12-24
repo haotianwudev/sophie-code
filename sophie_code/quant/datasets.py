@@ -326,6 +326,14 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
     if dc and end:
         where.append(f"{_q(dc)} <= ?")
         params.append(str(end)[:10] + ("T23:59:59" if ds.kind == "sqlite" else ""))
+    if (start or end) and "year" in available and _has_year_partitions(ds):
+        # year=YYYY folders: let DuckDB skip whole years instead of opening every file's footer
+        if start:
+            where.append("year >= ?")
+            params.append(int(str(start)[:4]))
+        if end:
+            where.append("year <= ?")
+            params.append(int(str(end)[:4]))
     if ds.role == "option_chain" and max_dte is not None:
         e, qd = _q(ds.src("expiration")), _q(ds.src("quote_date"))
         if ds.kind == "sqlite":
@@ -406,3 +414,126 @@ def _normalise_chain(df, ds: Dataset):
     df = df[((df["bid"] > 0) | (df["ask"] > 0)) & (df["bid"] >= 0) & (df["ask"] >= 0)
             & ~((df["ask"] > 0) & (df["bid"] > df["ask"]))]
     return df.dropna(subset=["delta", "bid", "ask"]).reset_index(drop=True)
+
+
+PARQUET_MARKER = "_sophie_parquet.json"   # written by to_parquet; only such folders are ever replaced
+
+
+def _has_year_partitions(ds: Dataset) -> bool:
+    return ds.kind == "parquet" and ds.p.is_dir() and any(ds.p.glob("year=*"))
+
+
+def to_parquet(home: QuantHome, name: str, *, out_dir: str | Path | None = None, register_as: str | None = None,
+               overwrite: bool = False) -> tuple[Path, dict]:
+    """Copy a SQLite / CSV / Parquet dataset into ZSTD-compressed Parquet partitioned by year
+    (`<out>/year=YYYY/data.parquet`) and register it. Non-destructive: the source is only read.
+
+    SQLite is read through the stdlib one year at a time using the date index (bounded memory, no DuckDB
+    extension download); CSV and Parquet go through DuckDB. Written to a temporary folder first and
+    swapped in only after the row count matches the source, so a failure leaves nothing half-written. An
+    existing destination is replaced only with `overwrite` and only if this function created it (it holds
+    `_sophie_parquet.json`), so `--out` can never wipe an unrelated folder. Rows with no date are left
+    out and counted. Column names and types are kept, so the dataset's mapping and spot still apply.
+    """
+    import json
+    import shutil
+    import uuid
+
+    import pandas as pd
+
+    ds = get(home, name.strip().lower())
+    if ds.kind == "qlib" or ds.role == "qlib":
+        raise DatasetError(f"{ds.name} is a qlib folder, not a table")
+    new_name = (register_as or f"{ds.name}_pq").strip().lower()
+    if new_name == ds.name:
+        raise DatasetError("register the Parquet copy under a new name; the source stays registered as it is")
+    existing = {d.name for d in list_datasets(home)}
+    if new_name in existing and not overwrite:
+        raise DatasetError(f"a dataset named {new_name!r} exists; pick another name or pass overwrite")
+    dest = Path(out_dir).expanduser().resolve() if out_dir else (home.data_dir / "parquet" / new_name).resolve()
+    src = ds.p.resolve()
+    if dest == src or src.is_relative_to(dest) or dest.is_relative_to(src):
+        raise DatasetError(f"{dest} overlaps the source {src}")
+    if dest.exists() and any(dest.iterdir()):
+        if not overwrite:
+            raise FileExistsError(f"{dest} is not empty; pass overwrite to rebuild it")
+        if not (dest / PARQUET_MARKER).is_file():
+            raise DatasetError(f"{dest} was not written by to_parquet (no {PARQUET_MARKER}); refusing to replace it")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.parent / f".{dest.name}.tmp-{uuid.uuid4().hex[:8]}"
+    tmp.mkdir()
+
+    dc = ds.src(ds.date_col) if ds.date_col else None
+    # Columns not written into the files: the source's own hive keys, and any `year` column when the
+    # output is partitioned by year (the folder name supplies it; a column too would collide on read).
+    hive = {"year", "month", "day"} if _has_year_partitions(ds) else set()
+    skip = {c for c in source_columns(ds) if c in hive or (dc and c.lower() == "year")}
+    source_rows = dropped = 0
+    try:
+        with _duck() as con:
+            def write(frame_sql: str, target: Path, params=None) -> None:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                t = target.as_posix().replace("'", "''")
+                con.execute(f"COPY ({frame_sql}) TO '{t}' (FORMAT PARQUET, COMPRESSION ZSTD)", params or [])
+
+            if ds.kind == "sqlite":
+                with _connect(ds.p) as conn:
+                    t = _q(ds.table)
+                    source_rows = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                    if dc:
+                        lo, hi = conn.execute(f"SELECT MIN({_q(dc)}), MAX({_q(dc)}) FROM {t}").fetchone()
+                        dropped = conn.execute(f"SELECT COUNT(*) FROM {t} WHERE {_q(dc)} IS NULL").fetchone()[0]
+                        if lo is not None and not (str(lo)[:4].isdigit() and str(hi)[:4].isdigit()):
+                            raise DatasetError(f"{dc} holds {lo!r}..{hi!r}; the converter needs ISO dates "
+                                               "(YYYY-MM-DD...) in SQLite")
+                        for year in range(int(str(lo)[:4]), int(str(hi)[:4]) + 1) if lo is not None else []:
+                            chunk = pd.read_sql_query(f"SELECT * FROM {t} WHERE {_q(dc)} >= ? AND {_q(dc)} < ?",
+                                                      conn, params=[f"{year}-01-01", f"{year + 1}-01-01"])
+                            chunk = chunk.drop(columns=[c for c in chunk.columns if c in skip])
+                            if len(chunk):
+                                con.register("chunk", chunk)
+                                write("SELECT * FROM chunk", tmp / f"year={year}" / "data.parquet")
+                                con.unregister("chunk")
+                    else:
+                        chunk = pd.read_sql_query(f"SELECT * FROM {t}", conn)
+                        con.register("chunk", chunk)
+                        write("SELECT * FROM chunk", tmp / "data.parquet")
+            else:
+                frm = _duck_from(ds)
+                source_rows = con.execute(f"SELECT COUNT(*) FROM {frm}").fetchone()[0]
+                cols = source_columns(ds)
+                keep = ", ".join(_q(c) for c in cols if c not in skip)
+                if dc:
+                    ycol = f"YEAR(TRY_CAST({_q(dc)} AS TIMESTAMP))"
+                    dropped = con.execute(f"SELECT COUNT(*) FROM {frm} WHERE {ycol} IS NULL").fetchone()[0]
+                    years = [r[0] for r in con.execute(f"SELECT DISTINCT {ycol} AS y FROM {frm} WHERE y IS NOT NULL ORDER BY y").fetchall()]
+                    # a hive-partitioned source is read one year= folder at a time, not rescanned per year
+                    hive_year = " AND year = ?" if _has_year_partitions(ds) else ""
+                    for year in years:
+                        write(f"SELECT {keep} FROM {frm} WHERE {ycol} = ?{hive_year}", tmp / f"year={year}" / "data.parquet",
+                              [year, year] if hive_year else [year])
+                else:
+                    write(f"SELECT {keep} FROM {frm}", tmp / "data.parquet")
+            written = con.execute(
+                f"SELECT COUNT(*) FROM read_parquet('{tmp.as_posix()}/**/*.parquet', hive_partitioning = true)"
+            ).fetchone()[0] if any(tmp.rglob("*.parquet")) else 0
+        if written != source_rows - dropped:
+            raise DatasetError(f"row count check failed: source {source_rows} (- {dropped} without a date) "
+                               f"but {written} written; nothing was replaced")
+        files = list(tmp.rglob("*.parquet"))
+        meta = {"source": ds.name, "dataset": new_name, "path": str(dest), "files": len(files),
+                "rows": written, "rows_without_date": dropped,
+                "parquet_bytes": sum(f.stat().st_size for f in files),
+                "source_bytes": src.stat().st_size if src.is_file() else sum(f.stat().st_size for f in src.rglob("*") if f.is_file()),
+                "partitioned_by": "year" if dc else None, "columns_not_copied": sorted(skip)}
+        (tmp / PARQUET_MARKER).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        if dest.exists():
+            shutil.rmtree(dest)  # verified above: ours (marker) and overwrite was asked for
+        tmp.replace(dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    desc = f"{ds.description} [Parquet copy of {ds.name}]" if ds.description else f"Parquet (ZSTD) copy of {ds.name}"
+    add(home, new_name, str(dest), ds.role, columns=dict(ds.columns), description=desc,
+        spot=dict(ds.spot) if ds.spot else None)
+    return dest, meta

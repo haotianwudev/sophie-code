@@ -38,6 +38,16 @@ def _fmt_describe(d: dict) -> str:
     return "\n".join(lines)
 
 
+def format_parquet(meta: dict) -> str:
+    ratio = (f", {meta['source_bytes'] / meta['parquet_bytes']:.1f}x smaller"
+             if meta["source_bytes"] and meta["parquet_bytes"] else "")
+    out = (f"Copied `{meta['source']}` to `{meta['dataset']}` at `{meta['path']}`: {meta['rows']:,} rows in "
+           f"{meta['files']} file(s), {meta['parquet_bytes'] / 1e6:.1f} MB{ratio}; the source is unchanged.")
+    if meta.get("rows_without_date"):
+        out += f" {meta['rows_without_date']:,} rows had no date and were left out."
+    return out
+
+
 def make_tools(home: QuantHome, project: str | None = None) -> list:
     """`project`: the open project (Settings.project); every run made through these tools is tagged."""
     store = RunStore(home)
@@ -191,12 +201,18 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
         """Quant setup. task="status": engines, datasets, paths. task="install_qlib": create the
         separate qlib environment (a few minutes, downloads packages). task="build_qlib_data": turn a
         bars dataset into a qlib folder (registered as dataset `name`, default <dataset>_qlib), for
-        the qlib engine; optional start/end, overwrite=True to rebuild; markets = extra instrument
+        the qlib engine. task="to_parquet": copy a SQLite/CSV/Parquet dataset into ZSTD Parquet
+        partitioned by year (registered as `name`, default <dataset>_pq; the source is untouched); use
+        it for big market data, SQLite stays for SOPHIE's own state. For build_qlib_data: optional start/end, overwrite=True to rebuild; markets = extra instrument
         lists {"tech": ["AAPL", "MSFT"]} or membership periods {"sp500": [["AAPL", "2010-01-04",
         "2025-12-30"]]}; benchmark = another bars dataset to add (e.g. one holding SPY)."""
         try:
             if task == "install_qlib":
                 return setup.install_qlib(home)
+            if task == "to_parquet":
+                dest, meta = datasets.to_parquet(home, dataset.strip().lower(), register_as=name.strip() or None,
+                                                 overwrite=overwrite)
+                return format_parquet(meta)
             if task == "build_qlib_data":
                 ds, meta = setup.build_qlib_data(home, dataset.strip().lower(), name.strip() or None,
                                                  start or None, end or None, overwrite, markets,

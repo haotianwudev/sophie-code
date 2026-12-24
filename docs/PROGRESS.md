@@ -3,6 +3,39 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.16.2: SQLite/CSV -> Parquet converter, reviewed; year pruning
+
+Storage convention: **SQLite for SOPHIE's own state** (threads, runs, sweeps), **ZSTD Parquet partitioned
+by year, read through DuckDB, for market data**.
+
+**What changed**
+- `datasets.to_parquet` (first written by another worker; reviewed and rewritten), the CLI
+  `python -m sophie_code.quant to-parquet <dataset> [--name N] [--out DIR] [--overwrite]`, and the agent's
+  `quant_setup(task="to_parquet")` (asks first). Writes `<out>/year=YYYY/data.parquet`, registers the copy
+  (default `<dataset>_pq`, under `SOPHIE_QUANT_DATA/parquet/`), never touches the source.
+- Fixes from the review:
+  - it ran `INSTALL sqlite`, a DuckDB extension download, so it failed offline: SQLite is now read with the
+    stdlib a year at a time through the date index (bounded memory, nothing downloaded);
+  - `--overwrite` ran `rmtree` on whatever `--out` named: only folders holding the converter's
+    `_sophie_parquet.json` are ever replaced, and source/destination overlap is refused;
+  - `SELECT *, YEAR(..) AS year` failed on sources with a `year` column (the unified archive has hive
+    `year/month/day`): those columns are not copied, the folders supply `year`;
+  - the copy lost its spot settings (`column`, `symbol`): the whole `spot` and mapping are kept;
+  - registering could silently replace a dataset, the source's own name included: refused without
+    `overwrite`, and never the source's name;
+  - no atomicity or checks: written to a temporary folder, swapped in only when the row count matches;
+    rows without a date are counted and reported, not dropped silently.
+- `datasets.load` prunes `year=` folders by the requested dates (fewer files opened), on any
+  hive-partitioned Parquet dataset; a partitioned source is converted one year folder at a time.
+
+**Verified**
+- `uv run pytest -q`: all pass; `test_quant_parquet.py` (3 tests): SQLite round trip offline with a `year`
+  column and a dateless row, the overwrite guard leaves a foreign folder intact, name guards, a
+  hive-partitioned source with a series spot.
+- Real data: `spx_2021` (391 MB SQLite, 4,181,910 rows) -> 39.6 MB Parquet (9.9x smaller) in 21 s; loading a
+  year of puts 5.7 s -> 1.1 s; the 2021 short put gives the same 33 trades and return from both.
+  Year pruning on `spx_chain` (4,174 daily files): 6.0 s -> 4.6 s for the same 1,235,286 rows.
+
 ## 2026-12-24 — v0.16.1: parallel dataset and backtest calls no longer collide in DuckDB
 
 - Two error reports from the live research session (`dataset_add` for cboe_put and bxm, and two

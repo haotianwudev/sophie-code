@@ -314,6 +314,12 @@ An option chain without a price column (like the unified SPX archive) takes the 
 another dataset: `--spot spx_features:spx_close` (a series column) or `--spot spx_daily` (a bars close).
 Entry filters use a `series` dataset: `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
 
+**Big data goes to Parquet.** SOPHIE keeps her own state in SQLite, but multi-year market data is
+smaller and faster as Parquet: `python -m sophie_code.quant to-parquet spx_2021` (or ask SOPHIE) copies a
+dataset into ZSTD Parquet, one folder per year, under `SOPHIE_QUANT_DATA\parquet\`, and registers it as
+`spx_2021_pq`. The original stays as it is. A year of SPX chains went from 391 MB to 40 MB and loads in
+1 s instead of 6. `--overwrite` only ever replaces a folder the converter made itself.
+
 **2. Engines**
 
 | Engine | For | Notes |

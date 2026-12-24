@@ -170,7 +170,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
 | `extensions/wiki.py` | LLM Wiki built-in plugin (`raw/`, `wiki/`, `index.md`, `log.md`); read/section search/outline/links/lint + gated write tools; `/wiki` (browsing moved to `/viewer`) | `resolve_wiki_root`, `WikiStore` |
 | `extensions/viewer.py` | `UnifiedViewerServer` (one per workspace, reused): Wiki tab (wiki_viewer payloads), SQLite tab (allowlisted db ids: datasets, workspace files, SOPHIE's own; schema, paged rows, read-only SQL via `tools.sql.check_sql` + watchdog), Runs tab (`runs_payload`, `run_payload`: equity downsampled, IS/OOS table, trades, tearsheet); `push_sql` + `/api/sqlite/state` polling for the agent's live pushes; `viewer_sql` tool; `/viewer` in `ui/commands.py` | a tab: an HTML constant + `/api/...` routes in `_make_handler` + a nav link in each page |
-| `quant/datasets.py` | the dataset registry (`SOPHIE_HOME/quant/datasets.json`); `ROLES` (option_chain, bars, series, qlib, table) with standard column names and a per-dataset mapping; `load` with date / DTE / option-type pushdown and a 2-slice cache keyed by the file's fingerprint; an option chain without a price column takes `underlying_price` from its `spot` (a bars close or a series column) by date | a role in `ROLES`; a source kind in `Dataset.kind` + `load` |
+| `quant/datasets.py` | the dataset registry (`SOPHIE_HOME/quant/datasets.json`); `ROLES` (option_chain, bars, series, qlib, table) with standard column names and a per-dataset mapping; `load` with date / DTE / option-type pushdown and a 2-slice cache keyed by the file's fingerprint; an option chain without a price column takes `underlying_price` from its `spot` (a bars close or a series column) by date; `year=` folders pruned by the requested dates; `to_parquet` (any table -> ZSTD Parquet by year, verified, atomic, marker-guarded) | a role in `ROLES`; a source kind in `Dataset.kind` + `load` |
 | `quant/spec.py` | `Spec.parse` (dict, JSON or YAML), `run_id` = hash of engine version, data fingerprint, dates, `oos_start` (when set), params (not name) | |
 | `quant/engines/` | `Engine` (`version`, `available`, `guide`, `check`, `run`; `equity_basis` daily \| closed_trades; `native_split`), `EngineResult` (daily equity, trades, metrics, notes, warnings), `@register`, built-ins in `BUILTIN`, entry point group `sophie_code.quant_engines`, `LOAD_ERRORS` | `@register` a class; or an entry point from another package |
 | `quant/engines/isolated.py` | `IsolatedEngine`: job.json → `<python> -I worker.py` → worker.log + outputs, `WORKER_DONE`, timeout, cleaned env, `package_version` from dist-info | subclass with `python`, `worker`, `setup_hint` |
@@ -358,6 +358,10 @@ backtest(spec) ─► runner.run_spec ─► Spec.parse ─► engines.get(engin
                                     └─ RunStore.save               runs.sqlite + runs/<id>/*.parquet
 ```
 
+- **Storage convention:** SQLite for SOPHIE's own state (threads, runs, sweeps: small, transactional,
+  written row by row); ZSTD Parquet partitioned by year, read through DuckDB, for market data (big,
+  append-by-day, read by column and date). `to_parquet` moves a dataset from the first to the second
+  without touching the source; a year of SPX chains goes from 391 MB to 40 MB and loads 5x faster.
 - **Datasets are named once** (`dataset_add`, or `python -m sophie_code.quant add`). A role fixes the
   standard column names an engine can rely on; a mapping covers sources that name them differently.
   SQLite is read through the stdlib so its date index is used; Parquet and CSV through DuckDB.
@@ -538,6 +542,8 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | optopsy wanted `rich<15`, Textual `rich>=14.2` | two dependencies' caps meet only at rich 14.x | the lock holds rich 14.3; check both before bumping either |
 | `optopsy` cannot be locked for Python 3.11 / 3.14 | optopsy 2.4.2 supports 3.12–3.13 only | an environment marker in the `quant` extra; the options engine reports itself unavailable elsewhere |
 | `Relations no longer have fetchone()` | DuckDB 2.0 removed result methods on relations | run SQL on a connection: `con.execute(sql).fetch*()`, never `duckdb.sql(...).fetchone()` |
+| A converter failed offline | `INSTALL sqlite` downloads a DuckDB extension on first use | read SQLite through the stdlib (`sqlite3`), hand frames to DuckDB with `register` |
+| `--overwrite` could have deleted any folder named by `--out` | `rmtree(dest)` with no check of what dest is | replace only folders carrying the tool's own marker file; refuse source/destination overlap |
 | `ResourceInUseException: connection is busy with another call` in `dataset_add` / `backtest` | the model ran two tools in parallel and both used `duckdb.execute`, DuckDB's one module-wide connection, which refuses a second caller instead of waiting | every call opens its own in-memory connection (`datasets._duck()`); never call `duckdb.execute` / `duckdb.sql` directly (`test_parallel_dataset_calls_…`) |
 | qlib worker: "filesystem tracking backend … maintenance mode" | recent mlflow refuses `./mlruns` | qlib's exp manager uses `sqlite:///<run>/mlflow.db` |
 | Same optopsy config, different trades in two repos | optopsy 2.4 changed the default fill to `spread` and stopped 2.3's early-exit scan from running past `exit_dte` | pin optopsy exactly; the engine version is in every run id |
