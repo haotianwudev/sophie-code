@@ -207,6 +207,13 @@ def _mcp(app, arg):
                  "project's `.mcp.json`, in Claude Code's format (see the manual)")
 
 
+@command("/wiki", "[lint|index|log|search <q>|links <path>]", "LLM Wiki status, lint, index, search and links")
+def _wiki(app, arg):
+    # Replaced by the wiki plugin's own /wiki when a wiki root is detected (see wiki.py).
+    app.markdown("_no LLM Wiki active_ — open a folder with `wiki/` plus `index.md`, `raw/`, or `log.md`, "
+                 "or set `SOPHIE_WIKI_DIR` in `~/sophie-code-cache/.env`")
+
+
 @command("/tokens", "", "token usage")
 def _tokens(app, arg):
     extra = app.agent.usage()

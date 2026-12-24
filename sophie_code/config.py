@@ -53,6 +53,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_PLUGINS", "", "extra plugins, comma separated module:attr"),
         ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
         ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
+        ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
     ]),
     ("API keys (only the providers you use)", [
         ("DEEPSEEK_API_KEY", "", ""),
@@ -139,6 +140,8 @@ class Settings:
     )
     # Load plugins advertised through the `sophie_code.plugins` entry point group.
     entry_point_plugins: bool = True
+    # Optional LLM Wiki root; when unset, auto-detected if cwd has wiki/ plus index.md, raw/, or log.md.
+    wiki_dir: str | None = field(default_factory=lambda: _env("SOPHIE_WIKI_DIR"))
 
     def with_(self, **changes) -> "Settings":
         """A copy with the given fields changed; None values are ignored (unset CLI flags)."""

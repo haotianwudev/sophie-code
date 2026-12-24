@@ -74,7 +74,7 @@ sophie_code/
     documents.py               the reader registry behind read_document (PDF … Parquet, SQLite)
   extensions/                  ways to extend SOPHIE without editing it
     plugins.py                 Plugin, PluginContext, SlashCommand, discovery (BUILTIN, entry points, specs)
-    skills.py  mcp.py          SKILL.md discovery · MCP servers (a built-in plugin)
+    skills.py  mcp.py  wiki.py SKILL.md discovery · MCP servers · LLM Wiki toolkit (built-in plugins)
   ui/                          the terminal UI (the only place Textual is imported)
     app.py                     SophieApp: layout, input, the run, streaming, approvals flow, modes
     boot.py  talk.py           mixins: startup splash · mid-turn queue and /btw
@@ -95,7 +95,7 @@ sophie_code/
                                                           interrupt  APPROVAL_TOOLS + Plugin.ask_before)
                                                             ▲
                          extensions.load_plugins(PluginContext(settings, llm, cwd, as_of))
-                         BUILTIN (mcp) · entry points "sophie_code.plugins" · --plugin · SOPHIE_PLUGINS
+                         BUILTIN (mcp, wiki) · entry points "sophie_code.plugins" · --plugin · SOPHIE_PLUGINS
 ```
 
 **Dependency rules** (enforced by `tests/test_structure.py`):
@@ -130,6 +130,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `extensions/plugins.py` | `Plugin`, `PluginContext`, `SlashCommand`, `BUILTIN`, discovery and loading | entry point `sophie_code.plugins`; `BUILTIN` |
 | `extensions/skills.py` | `SKILL.md` discovery (personal > `.agents/skills` > `.claude/skills`) | a source in `core.agent.skill_sources` |
 | `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
+| `extensions/wiki.py` | LLM Wiki built-in plugin (`raw/`, `wiki/`, `index.md`, `log.md`); read/section search/outline/links/lint + gated write tools; `/wiki` | `resolve_wiki_root`, `WikiStore` |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands | |
 | `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |
 | `ui/talk.py` | `TalkMixin`: mid-turn queue, delivery marks, `/btw` | |

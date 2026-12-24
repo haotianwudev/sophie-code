@@ -208,10 +208,19 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
             return
         mode = MODE_LABEL[self.mode]
         name = escape(self.conv_title) if self.conv_title else self.thread_id
+        extras = []
+        for p in self.agent.plugins:
+            if p.status is not None:
+                try:
+                    if seg := p.status():
+                        extras.append(escape(seg))
+                except Exception:  # noqa: BLE001 - never break the status bar
+                    pass
+        tail = "".join(f"  [dim]│[/]  {e}" for e in extras)
         self.query_one("#status", Static).update(
             f"{mode}  [dim]│[/]  {self.agent.settings.model}  [dim]│[/]  "
             f"{context_meter(self.context_used, self.agent.context_window)}  [dim]│[/]  {name}  [dim]│[/]  "
-            f"{self.tokens:,} tok"
+            f"{self.tokens:,} tok{tail}"
         )
 
     def _spin(self) -> None:

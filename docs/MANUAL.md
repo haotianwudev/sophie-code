@@ -190,6 +190,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
+| `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, and page link graph |
 | `/model [name [provider]]` | show or switch the model mid-session |
 | `/think [on/off]` | show or switch thinking |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
@@ -275,7 +276,23 @@ Code:
 - **Checking:** `/mcp` shows what loaded and what failed. A broken server never stops SOPHIE. Each
   stdio server's log is in `~/sophie-code-cache/logs/mcp-<server>.log`.
 
-## 12. When something goes wrong
+## 12. LLM Wiki
+
+Open any folder following the LLM Wiki layout (`raw/` immutable sources, `wiki/` agent-owned
+Markdown pages, `index.md` catalog, `log.md` append-only trail, `AGENTS.md` schema) and SOPHIE
+activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
+`~/sophie-code-cache/.env`.
+
+- **Read & search (no approval):** `wiki_index`, `wiki_search`, `wiki_search_sections`,
+  `wiki_outline`, `wiki_read`, `wiki_links` (outbound links, inbound backlinks, suggested
+  cross-links), `wiki_log`, `wiki_lint`.
+- **Write (asks for approval in ask/plan mode):** `wiki_write_page` (writes valid YAML frontmatter,
+  rebuilds `index.md`, appends to `log.md`, and suggests cross-links), `wiki_rebuild_index`,
+  `wiki_append_log`.
+- **Format:** pages live at `wiki/<category>/<slug>.md` with `[[category/slug|Title]]` wikilinks
+  and `related:` frontmatter. `raw/` is never modified.
+
+## 13. When something goes wrong
 
 SOPHIE never crashes on an error.
 1. It writes a debug report to `~/sophie-code-cache/errors/<time>-<Error>.txt` and opens it in your

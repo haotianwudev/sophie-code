@@ -39,6 +39,7 @@ ACTIVITY_VERBS: dict[str, tuple[str, ...]] = {
     "ls": ("Looking around",), "edit_file": ("Editing", "Polishing"), "write_file": ("Writing", "Drafting"),
     "write_todos": ("Planning", "Making a list"), "task": ("Delegating", "Briefing a helper"),
     "mcp__": ("Calling out", "Phoning a server"),
+    "wiki_": ("Indexing", "Reading the wiki", "Cross-linking"),
 }
 TIPS = (
     "Type while I work — your message reaches me at my next step.",
@@ -63,7 +64,7 @@ def activity_verbs(tool: str | None, thinking: bool) -> tuple[str, ...]:
         return ACTIVITY_VERBS["thinking"]
     if tool:
         for key, verbs in ACTIVITY_VERBS.items():
-            if tool == key or (key.endswith("__") and tool.startswith(key)):
+            if tool == key or (key.endswith("_") and tool.startswith(key)):
                 return verbs
     return VERBS
 

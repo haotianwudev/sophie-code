@@ -24,7 +24,7 @@ from sophie_code.config import Settings
 
 ENTRY_POINT_GROUP = "sophie_code.plugins"
 # Shipped with SOPHIE and always loaded first; a loader may return None when it has nothing to add.
-BUILTIN = ("sophie_code.extensions.mcp:load",)
+BUILTIN = ("sophie_code.extensions.mcp:load", "sophie_code.extensions.wiki:load")
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,8 @@ class Plugin:
     commands: list = field(default_factory=list)
     # Token or cost counters shown by /tokens.
     usage: Callable[[], dict] | None = None
+    # Short live status segment shown in the status bar (keep it fast / cached).
+    status: Callable[[], str] | None = None
     # One line for the startup banner.
     banner: str = ""
 

@@ -3,6 +3,45 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — LLM Wiki built-in plugin + quant-wiki test copy
+
+**What changed**
+- **New built-in plugin `sophie_code/extensions/wiki.py`** (registered in `plugins.BUILTIN`,
+  configured by `SOPHIE_WIKI_DIR` or auto-detected when `<cwd>/wiki/` exists with `index.md`,
+  `raw/`, or `log.md`). Follows the LLM Wiki pattern (`raw/` immutable sources, `wiki/`
+  agent-owned pages, `index.md` catalog, `log.md` append-only trail, `AGENTS.md` schema).
+- **Read, search & link tools (no approval):** `wiki_index`, `wiki_search`, `wiki_search_sections`,
+  `wiki_outline`, `wiki_read` (whole page or single section; includes backlinks/suggested links),
+  `wiki_links` (outbound check, inbound backlinks, topic-based cross-link suggestions), `wiki_log`,
+  `wiki_lint`.
+- **Write tools (gated by `Plugin.ask_before`):** `wiki_write_page` (enforces YAML frontmatter,
+  blocks path traversal and absolute paths outside `wiki/`, rebuilds `index.md`, appends to
+  `log.md`, returns suggested cross-links), `wiki_rebuild_index`, `wiki_append_log`.
+- **Slash command `/wiki`:** status, `lint`, `index`, `log`, `search <q>`, `links <path>`.
+- **UI & config:** added `SOPHIE_WIKI_DIR` to `config.py`, `wiki_` spinner verbs to
+  `ui/widgets.py`, and an optional `Plugin.status` hook in `extensions/plugins.py` so active wiki
+  folders show in both the startup banner (`wiki <path> · N pages · F fields · R raw · SCHEMA ✓ · index ✓`)
+  and the live status bar (`wiki <name> Np/Ff/Rr`, cached and invalidated on wiki writes).
+- **Test copy:** copied and reorganized 284 Sophie client wiki pages in `F:\workspace\quant-wiki`
+  into the multi-field LLM Wiki layout (`core`, `factor-investing`, `options-vol`, `market-making`,
+  `stat-arb`, `macro`, `equities-research`, `ai-ml`, `synthesis`) with `field:` and `type:`
+  (`concept | strategy | method | source | synthesis`), backfilled `summary`/`topics` into
+  frontmatter, added `raw/{papers,books,transcripts,notes}`, `SCHEMA.md` (canonical operating
+  manual inside the wiki), `AGENTS.md`, `index.md`, and `log.md`. `extensions/wiki.py` now
+  auto-detects `SCHEMA.md` and instructs SOPHIE to read `/SCHEMA.md` + `index.md` before adding,
+  modifying, or restructuring pages.
+
+**Verified**
+- `uv run pytest -q tests/test_wiki.py tests/test_structure.py`: **10 passed in 1.46s**.
+- `wiki_lint` on `F:\workspace\quant-wiki` (284 pages, 204,586 words, 8 populated fields):
+  **0 category collisions**, **0 broken links**, **0 missing frontmatter**, **0 index drift**;
+  frontmatter coverage `title=284/284`, `date=284/284`, `field=284/284`, `type=284/284`,
+  `summary=284/284`, `topics=74/284`; 229 orphan pages remaining to cross-link.
+
+**Next**
+- Clean up the real `quant-wiki` findings (`form-13f` merge, missing frontmatter, backlink orphan
+  pages) and test a live `raw/` paper ingest.
+
 ## 2026-12-23 — v0.8.0: multi-line prompt, context meter, CI
 
 **What changed**
