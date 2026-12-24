@@ -3,6 +3,23 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.7.1: second-pass review fixes
+
+**What changed**
+- `web_fetch` matches content types case-insensitively (`TEXT/HTML` is text).
+- `McpHub.close()` is idempotent.
+- The spinner tracks running tools by tool-call id, so parallel calls keep it on a tool that is
+  still running.
+- The `/resume` listing guards threads with no user message.
+- Excel opens a workbook once for all sheets.
+- `describe` notes when its timeout stopped it.
+- The background helper is a plain `@guarded` method.
+- The DESIGN line count (about 3,900) was already current.
+
+**Verified**
+- `uv run pytest -q`: 72 passed, no warnings; `ruff --select F` clean. New tests: upper-case
+  content type, double `close()`, parallel tool calls.
+
 ## 2026-12-23 — v0.7.0: livelier loading, a better-shaped UI, review fixes
 
 **What changed**

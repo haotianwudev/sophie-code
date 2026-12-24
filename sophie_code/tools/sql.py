@@ -165,7 +165,7 @@ def describe(path: Path, sample_rows: int = 1) -> str:
                 parts.append("  sample: " + ", ".join(f"{c[1]}={row[i]!r}" for i, c in enumerate(cols))[:400])
         return "\n".join(parts)
     except sqlite3.OperationalError as exc:
-        return f"error describing {path.name}: {exc}"
+        return f"error describing {path.name}: {exc}" + (f" (stopped after {TIMEOUT:.0f}s)" if "interrupted" in str(exc) else "")
     finally:
         timer.cancel()
         conn.close()

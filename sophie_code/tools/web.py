@@ -162,7 +162,7 @@ def web_fetch(url: str, max_chars: int = 20000) -> str:
         except httpx.HTTPStatusError as exc:
             _raise_transient(exc)
             return f"HTTP {r.status_code} {r.url}: {r.reason_phrase}"
-        kind = r.headers.get("content-type", "")
+        kind = r.headers.get("content-type", "").lower()  # header values are case-sensitive; types are not
         if not ("html" in kind or kind.startswith("text/") or "json" in kind or "xml" in kind):
             size = r.headers.get("content-length", "unknown")
             return f"HTTP {r.status_code}: {kind or 'unknown'} content ({size} bytes) is not text"

@@ -106,12 +106,17 @@ class McpHub:
         self.stack = AsyncExitStack()
         self.servers: dict[str, Server] = {}
         self.signature: str = ""
+        self._closed = False
 
     def run(self, coro, timeout: float):
         return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
 
     def close(self) -> None:
-        """Close every session (stdio servers' processes end), then stop the loop and its thread."""
+        """Close every session (stdio servers' processes end), then stop the loop and its thread.
+        Safe to call more than once."""
+        if self._closed:
+            return
+        self._closed = True
         try:
             self.run(self.stack.aclose(), 10)
         except Exception:  # noqa: BLE001 - shutting down: nothing useful to do with it

@@ -124,3 +124,4 @@ def test_replacing_or_shutting_down_the_hub_stops_its_loop_and_servers(settings,
     second = mcp._HUB
     mcp.shutdown()
     assert mcp._HUB is None and not second.thread.is_alive()
+    second.close()  # closing twice is harmless

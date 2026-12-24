@@ -65,3 +65,12 @@ def test_fetch_refuses_binary_without_downloading_it(monkeypatch):
     monkeypatch.setattr(httpx, "stream", lambda method, url, **kw: client.stream(method, url, **kw))
     out = web.web_fetch.invoke({"url": "https://example.com/big.zip"})
     assert "application/zip" in out and "999999999 bytes" in out and "not text" in out
+
+
+def test_fetch_accepts_upper_case_content_types(monkeypatch):
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={"Content-Type": "TEXT/HTML; charset=UTF-8"},
+                                       content=b"<html><body><p>Hello</p></body></html>")))
+    monkeypatch.setattr(httpx, "stream", lambda method, url, **kw: client.stream(method, url, **kw))
+    out = web.web_fetch.invoke({"url": "https://example.com/"})
+    assert "Hello" in out and "not text" not in out

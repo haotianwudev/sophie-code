@@ -75,7 +75,8 @@ def _resume(app, arg):
         for i, tid in enumerate(ids, 1):
             msgs = app.history(tid)
             named = titles.get(app.checkpointer, tid)
-            first = transcript([next((m for m in msgs if m.type == "human"), None)] if msgs else [], 200)
+            first_msg = next((m for m in msgs if m.type == "human"), None)
+            first = transcript([first_msg], 200) if first_msg is not None else ""
             label = f"**{named[0]}**" if named else (first.removeprefix("User: ")[:70] or "(empty)")
             turns = titles.user_turns(msgs)
             lines.append(f"{i:>2}. {label} · {turns} turn{'s' if turns != 1 else ''} · `{tid}`")

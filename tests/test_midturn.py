@@ -139,3 +139,21 @@ def test_btw_answers_without_touching_the_conversation(settings, workspace):
 
     shown, msgs = asyncio.run(go())
     assert shown == 1 and msgs == []
+
+
+def test_parallel_tool_calls_keep_the_spinner_on_a_running_tool(settings, workspace):
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="x")))
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def go():
+        async with app.run_test():
+            two = AIMessage(content="", id="a1", tool_calls=[
+                {"name": "grep", "id": "g1", "args": {}}, {"name": "web_search", "id": "w1", "args": {}}])
+            app._apply_update({"messages": [two]})
+            both = app.current_tool
+            app._apply_update({"messages": [ToolMessage(content="ok", tool_call_id="w1")]})
+            one_left = app.current_tool
+            app._apply_update({"messages": [ToolMessage(content="ok", tool_call_id="g1")]})
+            return both, one_left, app.current_tool
+
+    assert asyncio.run(go()) == ("web_search", "grep", None)

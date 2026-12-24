@@ -217,12 +217,17 @@ def _excel(path: Path, o: Options) -> str:
             return f"no sheet {o.sheet!r}; sheets: {', '.join(names)}"
         chosen = [key]
     parts = [f"Excel, sheets: {', '.join(names)}"]
-    for name in chosen:
-        if windows is not None:
-            window = windows[name]
-        else:
-            window = pd.read_excel(path, sheet_name=name, skiprows=range(1, o.offset + 1), nrows=o.rows)
-        parts.append(_describe_window(window, sizes[name], o, f"sheet '{name}'"))
+    book = pd.ExcelFile(path) if windows is None else None  # opened once for every sheet read
+    try:
+        for name in chosen:
+            if windows is not None:
+                window = windows[name]
+            else:
+                window = pd.read_excel(book, sheet_name=name, skiprows=range(1, o.offset + 1), nrows=o.rows)
+            parts.append(_describe_window(window, sizes[name], o, f"sheet '{name}'"))
+    finally:
+        if book is not None:
+            book.close()
     return _cut("\n\n".join(parts), o.max_chars, "pass sheet= to read one sheet")
 
 

@@ -108,7 +108,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         self.boot_cwd = (cwd or Path.cwd()).resolve()  # the --cwd, for reports before the agent exists
         self.steps: list[tuple[str, str]] = []
         self.boot_started = time.time()
-        self.current_tool: str | None = None
+        self.active_tools: dict[str, str] = {}  # tool_call_id -> name, for calls still running
         self.tip = random.randrange(len(TIPS))
         self.checkpointer = checkpointer
         self.thread_id = new_thread_id()
@@ -135,6 +135,11 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
         self.queued: list[tuple[str, Static]] = []  # mid-turn messages waiting for the model
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
+
+    @property
+    def current_tool(self) -> str | None:
+        """The most recently started tool that is still running (parallel calls each count)."""
+        return next(reversed(self.active_tools.values()), None)
 
     @property
     def ready(self) -> bool:
@@ -365,7 +370,11 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         except Exception as exc:  # noqa: BLE001
             self.call_from_thread(self.report_error, exc, "background")
             return
-        self.call_from_thread(guarded("ui")(lambda self_, r: then(r)), self, result)
+        self.call_from_thread(self._background_done, then, result)
+
+    @guarded("ui")
+    def _background_done(self, then, result) -> None:
+        then(result)
 
     def toggle_mode(self) -> None:
         self.action_cycle_mode()
@@ -528,7 +537,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         if isinstance(payload, dict):  # a new message: a new turn. Resuming after an approval keeps
             self.started = time.time()  # the turn's clock, its token count and the tool at work.
             self.live_chars = 0
-            self.current_tool = None
+            self.active_tools.clear()
         self.verb = random.choice(VERBS)
         self._worker(payload)
 
@@ -623,8 +632,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
                 self.answer = None
                 usage = getattr(m, "usage_metadata", None) or {}
                 self.tokens += usage.get("total_tokens", 0)
-                if m.tool_calls:
-                    self.current_tool = m.tool_calls[-1]["name"]
+                for tc in m.tool_calls or []:
+                    self.active_tools[tc["id"]] = tc["name"]
                 for tc in m.tool_calls or []:
                     if tc["name"] == "write_todos":
                         continue
@@ -632,7 +641,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
                     self.tool_widgets[tc["id"]] = w
                     self._mount(w)
             elif isinstance(m, ToolMessage):
-                self.current_tool = None
+                self.active_tools.pop(m.tool_call_id, None)
                 w = self.tool_widgets.get(m.tool_call_id)
                 if w is not None:
                     w.set_result(text_of(m), error=getattr(m, "status", "") == "error")
