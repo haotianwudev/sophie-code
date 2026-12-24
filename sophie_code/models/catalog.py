@@ -16,7 +16,7 @@ from sophie_code.models.registry import known_window, resolve
 DEEPSEEK_MODELS = ("deepseek-flash", "deepseek-v4-pro")   # when its model list cannot be read
 # OpenCode Zen's paid models worth listing by default: one current model per major family.
 # SOPHIE_MODELS (comma separated ids) replaces it; an id Zen no longer serves is skipped.
-FEATURED = ("deepseek-v4.1-flash", "glm-5.3", "kimi-k3.1-pro", "claude-sonnet-5-6", "gpt-6.2-sol")
+FEATURED = ("glm-5.3", "kimi-k3.1-pro", "claude-sonnet-5-6", "gpt-6.2-sol")   # DeepSeek: its own API
 
 
 def featured(settings: Settings) -> tuple[str, ...]:
@@ -68,7 +68,7 @@ def _deepseek(settings: Settings) -> list[Choice]:
         ids = [m["id"] for m in r.json().get("data") or []] if r.status_code == 200 else []
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         ids = []
-    return [Choice("deepseek", m, known_window("deepseek", m), "paid") for m in (ids or DEEPSEEK_MODELS)]
+    return [Choice("deepseek", m, known_window("deepseek", m), "DeepSeek credit") for m in (ids or DEEPSEEK_MODELS)]
 
 
 def _price(m: dict) -> str:
@@ -130,14 +130,16 @@ def _gemini(settings: Settings, everything: bool) -> list[Choice]:
 
 
 def available(settings: Settings, everything: bool = False) -> list[Choice]:
-    """A short list by default: the local model, then the featured paid ones in FEATURED's order.
-    `everything` adds every OpenCode chat model with tools (its free ones last: they look free, but
-    Zen allows them little use outside the OpenCode app) and DeepSeek's own API models."""
-    found = [*_local(settings), *_gemini(settings, everything), *_zen(settings, everything),
-             *(_deepseek(settings) if everything else [])]
+    """A short list by default: the local model, the Gemini key's newest models, DeepSeek's own API
+    (when its key is set), then the featured Zen models in FEATURED's order. `everything` adds every
+    Gemini and OpenCode chat model with tools (Zen's free ones last: they look free, but Zen allows
+    them little use outside the OpenCode app)."""
+    found = [*_local(settings), *_gemini(settings, everything), *_deepseek(settings),
+             *_zen(settings, everything)]
     rank = {m: i for i, m in enumerate(featured(settings))}
+    group = {"gemini": 0, "deepseek": 1}
     found.sort(key=lambda c: (0 if c.price == "local" else 2 if c.limited else 1,
-                              c.provider != "gemini", rank.get(c.model, len(rank)), c.provider))
+                              group.get(c.provider, 2), rank.get(c.model, len(rank))))  # stable: newest first kept
     current = (resolve(settings.provider).name if resolve(settings.provider) else settings.provider, settings.model)
     if not any((c.provider, c.model) == current for c in found):  # the model in use is always listed
         found.insert(0, Choice(current[0], current[1], None, "", "in use"))

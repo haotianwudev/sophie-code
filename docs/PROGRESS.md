@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.19.1: DeepSeek's own API in the short /model list
+
+**What changed**
+- `/model` lists DeepSeek's API models (its live list) whenever DEEPSEEK_API_KEY is set; Zen's resold
+  `deepseek-v4.1-flash` left FEATURED as a duplicate. Order: local, Gemini, DeepSeek, Zen picks.
+
+**Verified**
+- SOPHIE's `.env` and sophie-pipeline's hold the same DeepSeek key (fingerprints compared, keys not shown).
+- `sophie --check --provider deepseek --model deepseek-flash`: tool call ok. Live list: 10 rows.
+- `uv run pytest -q`: all pass.
+
 ## 2026-12-24 — v0.19.0: Gemini (Google AI Studio); a short /model list
 
 **What changed**

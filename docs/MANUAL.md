@@ -242,12 +242,12 @@ commands included):
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
 
 **Choosing a model.** `/model` shows a short numbered list: the local llama.cpp server if it runs,
-the three newest Gemini models when `GEMINI_API_KEY` is set, and five major paid OpenCode Zen models
-when you have a Zen key (DeepSeek V4.1 Flash, GLM 5.3, Kimi K3.1 Pro, Claude Sonnet 5.6, GPT-6.2 Sol;
-`SOPHIE_MODELS=<id>,<id>` picks your own), each with its window and price per 1M tokens, and the
+the three newest Gemini models when `GEMINI_API_KEY` is set, DeepSeek's own API models when
+`DEEPSEEK_API_KEY` is set, and four major paid OpenCode Zen models when you have a Zen key (GLM 5.3,
+Kimi K3.1 Pro, Claude Sonnet 5.6, GPT-6.2 Sol; `SOPHIE_MODELS=<id>,<id>` picks your own), each with its window and price per 1M tokens, and the
 model in use marked. Type a number right after the list to switch for this session; ask SOPHIE
 ("make gemini-4-hydrogen the default") to keep it. `/model all` lists everything: every Gemini and Zen
-model, DeepSeek's own API, and Zen's free models (`free*`). A bare number picks from the list just
+model, and Zen's free models (`free*`). A bare number picks from the list just
 shown in `/project`, `/resume` and `/skills` too; anywhere else it is an ordinary message.
 
 OpenCode's free models are meant for the OpenCode app: elsewhere they answer "Free usage limit
