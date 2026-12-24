@@ -23,9 +23,14 @@ def new_thread_id() -> str:
 
 
 def recent_threads(checkpointer, limit: int = 15) -> list[str]:
-    rows = checkpointer.conn.execute(
-        "SELECT thread_id, MAX(checkpoint_id) c FROM checkpoints WHERE checkpoint_ns='' "
-        "GROUP BY thread_id ORDER BY c DESC LIMIT ?",
-        (limit,),
-    ).fetchall()
+    """Newest first. Under the checkpointer's lock: a worker may be writing checkpoints on the same
+    connection (check_same_thread=False) at the same moment."""
+    if not hasattr(checkpointer, "conn"):
+        return []
+    with checkpointer.lock:
+        rows = checkpointer.conn.execute(
+            "SELECT thread_id, MAX(checkpoint_id) c FROM checkpoints WHERE checkpoint_ns='' "
+            "GROUP BY thread_id ORDER BY c DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
     return [r[0] for r in rows]

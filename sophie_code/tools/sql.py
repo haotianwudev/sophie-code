@@ -25,23 +25,68 @@ TIMEOUT = 60.0
 MAX_ROWS = 2000
 
 
+def _watchdog(conn: sqlite3.Connection) -> threading.Timer:
+    """Interrupt whatever `conn` is running after TIMEOUT seconds; cancel it when done."""
+    timer = threading.Timer(TIMEOUT, conn.interrupt)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 def connect_ro(path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
     conn.execute("PRAGMA query_only = ON")
     return conn
 
 
+QUOTES = {"'": "'", '"': '"', "`": "`", "[": "]"}
+
+
+def scan(sql: str) -> tuple[str, int]:
+    """(the SQL without comments, the number of statement-ending `;`), honouring quoted strings and
+    identifiers ('…', "…", `…`, […]), so `SELECT 'a--b'` and `SELECT 'a;b'` are left alone."""
+    out, semis, i, n = [], 0, 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c in QUOTES:
+            close = QUOTES[c]
+            j = i + 1
+            while j < n:
+                if sql[j] == close:
+                    if close != "]" and j + 1 < n and sql[j + 1] == close:  # '' escapes a quote
+                        j += 2
+                        continue
+                    break
+                j += 1
+            out.append(sql[i:j + 1])
+            i = j + 1
+        elif sql.startswith("--", i):
+            j = sql.find("\n", i)
+            i = n if j == -1 else j
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+            out.append(" ")
+        else:
+            if c == ";":
+                semis += 1
+            out.append(c)
+            i += 1
+    return "".join(out).strip(), semis
+
+
 def _strip_comments(sql: str) -> str:
-    sql = re.sub(r"--[^\n]*", "", sql)
-    return re.sub(r"/\*.*?\*/", "", sql, flags=re.S).strip()
+    return scan(sql)[0]
 
 
 def check_sql(sql: str) -> str | None:
     """An error message if `sql` is not a single read-only statement, else None."""
-    body = _strip_comments(sql).rstrip(";").strip()
+    body, semis = scan(sql)
+    trailing = body.endswith(";")
+    body = body.rstrip(";").strip()
     if not body:
         return "empty query"
-    if ";" in body:
+    if semis > (1 if trailing else 0) or (semis and not trailing):
         return "one statement per call"
     if not READ_ONLY.match(body):
         return "read-only: use SELECT, WITH, PRAGMA, EXPLAIN or VALUES"
@@ -67,10 +112,9 @@ def run_query(path: Path, sql: str, max_rows: int = 200) -> str:
         return f"error: {problem}"
     max_rows = max(1, min(int(max_rows), MAX_ROWS))
     conn = connect_ro(path)
-    timer = threading.Timer(TIMEOUT, conn.interrupt)
-    timer.start()
+    timer = _watchdog(conn)
     try:
-        cur = conn.execute(_strip_comments(sql).rstrip(";"))
+        cur = conn.execute(_strip_comments(sql).rstrip(";").strip())
         cols = [d[0] for d in cur.description or []]
         rows = cur.fetchmany(max_rows + 1)
     except sqlite3.OperationalError as exc:
@@ -99,8 +143,10 @@ def _row_count(conn: sqlite3.Connection, q: str, kind: str) -> str:
 
 
 def describe(path: Path, sample_rows: int = 1) -> str:
-    """Every table and view: approximate row count, columns with types, indexes, a sample row."""
+    """Every table and view: approximate row count, columns with types, indexes, a sample row.
+    Under the same TIMEOUT watchdog as queries, since a slow view could otherwise hang it."""
     conn = connect_ro(path)
+    timer = _watchdog(conn)
     try:
         objects = conn.execute(
             "SELECT name, type FROM sqlite_master WHERE type IN ('table','view') "
@@ -118,7 +164,10 @@ def describe(path: Path, sample_rows: int = 1) -> str:
             for row in conn.execute(f"SELECT * FROM {q} LIMIT {int(sample_rows)}").fetchall():
                 parts.append("  sample: " + ", ".join(f"{c[1]}={row[i]!r}" for i, c in enumerate(cols))[:400])
         return "\n".join(parts)
+    except sqlite3.OperationalError as exc:
+        return f"error describing {path.name}: {exc}"
     finally:
+        timer.cancel()
         conn.close()
 
 

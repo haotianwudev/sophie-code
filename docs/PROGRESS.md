@@ -3,6 +3,48 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.7.0: livelier loading, a better-shaped UI, review fixes
+
+**What changed**
+- **Startup splash:** SOPHIE opens at once; the agent is built behind an animated splash
+  (shimmering logo, doodle, steps ticking off) instead of a blank terminal. Startup failures stay on
+  screen with a report.
+- **Spinner:** activity verbs per tool (Pondering, Running, Surfing, Querying…), a pencil doodle, the
+  tool at work, token count, and a rotating tip line. The turn's clock and tokens carry across
+  approvals.
+- **Shape:** the prompt border follows the mode (ask amber, auto green, plan cyan); user messages
+  have a left bar; the status bar has clear segments.
+- **Review fixes** (from a review of v0.6.0, all checked against the code):
+  - `web_search`/`web_fetch` raise transient failures, so retries finally fire; `web_fetch`
+    streams with a 5 MB cap.
+  - `/resume` listing locks the shared connection and runs off the UI thread.
+  - Error reports carry milliseconds and never overwrite each other; `is_connection_error` is
+    aligned with `TRANSIENT`.
+  - The SQL scanner honours quoted strings; `describe` has the timeout watchdog.
+  - MCP: old hubs stop their loop and thread, an `atexit` hook closes sessions, and long tool
+    names get a hash suffix.
+  - The splash reports with the `--cwd`, and fatal UI errors during startup are reported.
+  - Queued messages return to the one-line prompt joined by spaces.
+  - Thinking re-renders at most every 80 ms; Excel reads only the requested rows.
+- **Structure:** `ui/app.py` split by job: `boot.py`, `talk.py`, `recovery.py` (mixins),
+  `approvals.py`, `guard.py`; 919 → 715 lines. Stale `tui.py` references fixed.
+- **Root cause of a startup crash:** `_on_ready` was run by Textual's Ready event, before the agent
+  existed. The name guard now rejects `on_*`/`_on_*` helpers and checks mixins.
+
+**Verified**
+- `uv run pytest -q`: 70 passed, four runs in a row. New: test_look (spinner, doodle, splash,
+  startup, startup failure), test_web (retries, 404, binary refusal), SQL quoting, MCP hub shutdown
+  and long names.
+- Live, Qwen4, screenshots checked:
+  - the splash while the model came up
+  - "Crunching… ∿~≈∿✎ · execute" with a tip during a 6 s command, in auto mode (green prompt)
+  - the finished screen
+- This turn also caught the spinner losing track of the tool after an auto-approval; fixed.
+
+**Next**
+- See v0.2.0's list: multi-line input (Shift+Enter), `preserve_thinking`, a context meter,
+  `/mcp reload`, MCP resources and prompts, CI.
+
 ## 2026-12-23 — v0.6.0: talk while it works, MCP, SQLite, package layout
 
 **What changed**

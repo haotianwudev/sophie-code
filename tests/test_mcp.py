@@ -31,9 +31,9 @@ def _echo(**extra):
 
 @pytest.fixture(autouse=True)
 def fresh_hub():
-    mcp._HUB = None
+    mcp.shutdown()
     yield
-    mcp._HUB = None
+    mcp.shutdown()
 
 
 def test_config_merges_personal_and_project_and_expands_vars(tmp_path, monkeypatch):
@@ -105,3 +105,22 @@ def test_slash_mcp_lists_servers_and_tools(settings, workspace):
     asyncio.run(go())
     text = "\n".join(shown)
     assert "**echo** — 2 tools" in text and "`mcp__echo__shout`" in text
+
+
+def test_long_tool_names_stay_unique_within_64_chars():
+    a = mcp.tool_name("a_server_with_a_long_name", "get_the_quarterly_report_for_the_region_north")
+    b = mcp.tool_name("a_server_with_a_long_name", "get_the_quarterly_report_for_the_region_south")
+    assert len(a) <= 64 and len(b) <= 64 and a != b
+    assert mcp.tool_name("echo", "add") == "mcp__echo__add"
+
+
+def test_replacing_or_shutting_down_the_hub_stops_its_loop_and_servers(settings, workspace):
+    _config(workspace, echo=_echo(trust=True))
+    build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="x")))
+    first = mcp._HUB
+    _config(workspace, echo=_echo(trust=True), echo2=_echo(trust=True))  # config changed: new hub
+    build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="x")))
+    assert mcp._HUB is not first and not first.thread.is_alive() and first.loop.is_closed()
+    second = mcp._HUB
+    mcp.shutdown()
+    assert mcp._HUB is None and not second.thread.is_alive()

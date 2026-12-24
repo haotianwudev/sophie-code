@@ -194,17 +194,35 @@ def _parquet(path: Path, o: Options) -> str:
 
 @reader(".xlsx", ".xlsm", ".xls")
 def _excel(path: Path, o: Options) -> str:
+    """Sheet names and sizes from the workbook's metadata; then only the requested rows of the
+    requested sheets are read (old .xls files, which openpyxl cannot open, are read by pandas)."""
     pd = _need("pandas", "pandas")
-    _need("openpyxl", "openpyxl")
-    sheets = pd.read_excel(path, sheet_name=None)
-    names = list(sheets)
+    if path.suffix.lower() == ".xls":
+        sheets = pd.read_excel(path, sheet_name=None)
+        sizes = {n: len(df) for n, df in sheets.items()}
+        windows = {n: df.iloc[o.offset: o.offset + o.rows] for n, df in sheets.items()}
+    else:
+        openpyxl = _need("openpyxl", "openpyxl")
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        try:
+            sizes = {ws.title: max(0, (ws.max_row or 1) - 1) for ws in wb.worksheets}
+        finally:
+            wb.close()
+        windows = None
+    names = list(sizes)
+    chosen = names
     if o.sheet is not None:
         key = names[int(o.sheet)] if str(o.sheet).isdigit() and int(o.sheet) < len(names) else o.sheet
-        if key not in sheets:
+        if key not in sizes:
             return f"no sheet {o.sheet!r}; sheets: {', '.join(names)}"
-        sheets = {key: sheets[key]}
+        chosen = [key]
     parts = [f"Excel, sheets: {', '.join(names)}"]
-    parts += [_describe_frame(df, o, f"sheet '{name}'") for name, df in sheets.items()]
+    for name in chosen:
+        if windows is not None:
+            window = windows[name]
+        else:
+            window = pd.read_excel(path, sheet_name=name, skiprows=range(1, o.offset + 1), nrows=o.rows)
+        parts.append(_describe_window(window, sizes[name], o, f"sheet '{name}'"))
     return _cut("\n\n".join(parts), o.max_chars, "pass sheet= to read one sheet")
 
 

@@ -7,7 +7,7 @@
         /~sophie/  SOPHIE_HOME: memory + skills
     interrupt_on: APPROVAL_TOOLS ────────────┘
 
-The UI (tui.py) and the one-shot runner (cli.py) only ever talk to `Agent.graph`.
+The UI (ui/app.py) and the one-shot runner (cli.py) only ever talk to `Agent.graph`.
 """
 
 from __future__ import annotations

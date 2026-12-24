@@ -25,6 +25,7 @@ wrapped so the (synchronous) graph can call it. A server that fails to start is 
 from __future__ import annotations
 
 import asyncio
+import atexit
 import json
 import os
 import re
@@ -109,6 +110,17 @@ class McpHub:
     def run(self, coro, timeout: float):
         return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
 
+    def close(self) -> None:
+        """Close every session (stdio servers' processes end), then stop the loop and its thread."""
+        try:
+            self.run(self.stack.aclose(), 10)
+        except Exception:  # noqa: BLE001 - shutting down: nothing useful to do with it
+            pass
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        self.thread.join(timeout=5)
+        if not self.thread.is_alive():
+            self.loop.close()
+
     async def _open(self, name: str, conn: dict):
         from langchain_mcp_adapters.sessions import create_session
         from langchain_mcp_adapters.tools import load_mcp_tools
@@ -160,7 +172,7 @@ class McpHub:
             response_format = "content"
 
         return StructuredTool(
-            name=f"mcp__{_safe(server)}__{_safe(t.name)}"[:64],
+            name=tool_name(server, t.name),
             description=f"[MCP server {server}] {t.description or t.name}",
             args_schema=t.args_schema,
             func=call,
@@ -172,8 +184,35 @@ def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
 
 
+MAX_TOOL_NAME = 64  # what model APIs accept
+
+
+def tool_name(server: str, tool: str) -> str:
+    """`mcp__<server>__<tool>`; past 64 characters, cut and end in a short hash of the full name so
+    two long names that share a prefix never collide."""
+    import hashlib
+
+    full = f"mcp__{_safe(server)}__{_safe(tool)}"
+    if len(full) <= MAX_TOOL_NAME:
+        return full
+    digest = hashlib.sha1(full.encode()).hexdigest()[:8]
+    return f"{full[:MAX_TOOL_NAME - 9]}_{digest}"
+
+
 _HUB: McpHub | None = None
 _HUB_LOCK = threading.Lock()
+
+
+def shutdown() -> None:
+    """At exit: close the sessions so stdio servers do not outlive SOPHIE (they can linger on Windows)."""
+    global _HUB
+    with _HUB_LOCK:
+        if _HUB is not None:
+            _HUB.close()
+            _HUB = None
+
+
+atexit.register(shutdown)
 
 
 def hub_for(servers: dict[str, dict], cwd: Path, log_dir: Path) -> McpHub:
@@ -184,10 +223,7 @@ def hub_for(servers: dict[str, dict], cwd: Path, log_dir: Path) -> McpHub:
     with _HUB_LOCK:
         if _HUB is None or _HUB.signature != signature:
             if _HUB is not None:
-                try:
-                    _HUB.run(_HUB.stack.aclose(), 10)
-                except Exception:  # noqa: BLE001
-                    pass
+                _HUB.close()
             _HUB = McpHub(log_dir)
             _HUB.signature = signature
             _HUB.start(servers, cwd)

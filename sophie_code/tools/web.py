@@ -112,14 +112,35 @@ def _pick_backend() -> tuple[str, Callable, str | None]:
     raise RuntimeError(f"unknown SOPHIE_SEARCH backend {forced!r}; known: {', '.join(SEARCH_BACKENDS)}")
 
 
+class TransientHTTPError(RuntimeError):
+    """A 429 or 5xx answer: worth retrying (core.errors.transient knows this name)."""
+
+
+MAX_FETCH_BYTES = 5_000_000
+
+
+def _raise_transient(exc: httpx.HTTPStatusError) -> None:
+    code = exc.response.status_code
+    if code == 429 or code >= 500:
+        raise TransientHTTPError(f"HTTP {code} from {exc.request.url}") from exc
+
+
 @tool
 def web_search(query: str, max_results: int = 8) -> str:
     """Search the internet. Returns titles, URLs and snippets; read a promising result with
     web_fetch. Use for recent facts, library docs, error messages, or anything not in the repo."""
+    # Network errors, timeouts, 429 and 5xx raise: ToolRetryMiddleware retries them, then
+    # ToolErrorMiddleware turns what is left into an error result (core/errors.py). Permanent
+    # problems (a bad key, a 4xx) come back as text the model can act on.
     try:
         name, fn, key = _pick_backend()
         results = fn(query, max(1, min(max_results, 20)), key)
-    except Exception as exc:  # noqa: BLE001 - the model should see why search failed
+    except httpx.HTTPStatusError as exc:
+        _raise_transient(exc)
+        return f"error: search failed: HTTP {exc.response.status_code}"
+    except RuntimeError as exc:  # an unknown SOPHIE_SEARCH backend
+        if isinstance(exc, TransientHTTPError):
+            raise
         return f"error: search failed: {exc}"
     if not results:
         return f"no results ({name})"
@@ -133,16 +154,26 @@ def web_fetch(url: str, max_chars: int = 20000) -> str:
     Use for documentation, issues, or any page the user names. Output is cut at max_chars."""
     if not url.startswith(("http://", "https://")):
         return "error: only http(s) URLs can be fetched"
-    try:
-        r = httpx.get(url, follow_redirects=True, timeout=20, headers=_UA)
-    except httpx.HTTPError as exc:
-        return f"error: {exc}"
-    kind = r.headers.get("content-type", "")
-    if "html" in kind:
-        body = html_to_text(r.text)
-    elif kind.startswith("text/") or "json" in kind or "xml" in kind:
-        body = r.text
-    else:
-        return f"HTTP {r.status_code}: {kind or 'unknown'} content ({len(r.content)} bytes) is not text"
+    # Streamed: the type and size are checked before the body is read, and at most MAX_FETCH_BYTES
+    # are read, so a large binary is never downloaded. Transient failures raise (see web_search).
+    with httpx.stream("GET", url, follow_redirects=True, timeout=20, headers=_UA) as r:
+        try:
+            r.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            _raise_transient(exc)
+            return f"HTTP {r.status_code} {r.url}: {r.reason_phrase}"
+        kind = r.headers.get("content-type", "")
+        if not ("html" in kind or kind.startswith("text/") or "json" in kind or "xml" in kind):
+            size = r.headers.get("content-length", "unknown")
+            return f"HTTP {r.status_code}: {kind or 'unknown'} content ({size} bytes) is not text"
+        raw, truncated = bytearray(), False
+        for chunk in r.iter_bytes():
+            raw += chunk
+            if len(raw) >= MAX_FETCH_BYTES:
+                truncated = True
+                break
+        text = raw.decode(r.encoding or "utf-8", errors="replace")
+    body = html_to_text(text) if "html" in kind else text
     cut = f"\n\n[cut at {max_chars} of {len(body)} chars]" if len(body) > max_chars else ""
-    return f"HTTP {r.status_code} {r.url}\n\n{body[:max_chars]}{cut}"
+    more = f"\n[stopped reading at {MAX_FETCH_BYTES:,} bytes]" if truncated else ""
+    return f"HTTP {r.status_code} {r.url}\n\n{body[:max_chars]}{cut}{more}"

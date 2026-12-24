@@ -1,0 +1,42 @@
+"""The approval box: a diff for edit_file, a preview for write_file, the command for execute, the
+plan for exit_plan_mode, the arguments for anything else (MCP tools, plugins)."""
+
+from __future__ import annotations
+
+import json
+
+from rich.console import Group
+from rich.markdown import Markdown as RichMarkdown
+from rich.syntax import Syntax
+from rich.text import Text
+from textual.widgets import Static
+
+
+def approval_widget(req: dict) -> Static:
+    parts = []
+    for r in req.get("action_requests", []):
+        name, args = r["name"], r.get("args", {})
+        if name == "edit_file":
+            diff = "\n".join(
+                [f"--- {args.get('file_path')}"]
+                + [f"-{line}" for line in str(args.get("old_string", "")).splitlines()]
+                + [f"+{line}" for line in str(args.get("new_string", "")).splitlines()]
+            )
+            parts.append(Syntax(diff, "diff", theme="ansi_dark", word_wrap=True))
+        elif name == "write_file":
+            body = str(args.get("content", ""))
+            parts.append(Text(f"write {args.get('file_path')} ({len(body.splitlines())} lines)", style="bold"))
+            parts.append(Syntax("\n".join(body.splitlines()[:40]), "text", theme="ansi_dark", word_wrap=True))
+        elif name == "execute":
+            parts.append(Text(f"$ {args.get('command')}", style="bold"))
+        elif name == "exit_plan_mode":
+            parts.append(Text("Plan", style="bold cyan"))
+            parts.append(RichMarkdown(str(args.get("plan", ""))))
+        else:
+            parts.append(Text(f"{name} {json.dumps(args)[:400]}"))
+    w = Static(Group(*parts), classes="approval")
+    if any(r["name"] == "exit_plan_mode" for r in req.get("action_requests", [])):
+        w.border_title = r"Approve this plan?  \[y] yes, ask before edits  \[a] yes, auto-approve  \[n] keep planning"
+    else:
+        w.border_title = r"Approve?  \[y] yes  \[n] no  \[a] yes + auto-approve from now on"
+    return w

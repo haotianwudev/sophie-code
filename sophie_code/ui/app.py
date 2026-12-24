@@ -22,17 +22,13 @@ test_app_does_not_shadow_textual_names enforces it.
 
 from __future__ import annotations
 
-import functools
-import json
 import random
 import re
 import subprocess
-import sys
 import time
+from pathlib import Path
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
-from rich.console import Group
-from rich.markdown import Markdown as RichMarkdown
 from rich.markup import escape
 from rich.syntax import Syntax
 from rich.text import Text
@@ -42,9 +38,14 @@ from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.widgets import Input, Markdown, Static
 
+from sophie_code.ui.approvals import approval_widget
+from sophie_code.ui.boot import BootMixin
+from sophie_code.ui.guard import guarded
+from sophie_code.ui.recovery import RecoveryMixin
+from sophie_code.ui.talk import TalkMixin
 from sophie_code.ui.widgets import (
-    LOGO, MENTION, MODE_LABEL, MODES, SHIMMER, SPIN, THINK_COLOR, TODO_MARK, VERBS, Thinking, ToolCall,
-    short_args,
+    LOGO, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
+    activity_verbs, short_args, spinner_text, splash_text,
 )
 
 from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
@@ -52,40 +53,20 @@ from sophie_code.ui.commands import COMMANDS, run_skill
 from sophie_code.core.messages import reasoning_of, text_of
 from sophie_code.tools import documents
 from sophie_code.core import titles
-from sophie_code.core import midturn
-from sophie_code.core.errors import MAX_RECOVERY, is_connection_error, open_report, recovery_prompt
-from sophie_code.models import ensure_server
+from sophie_code.core.errors import MAX_RECOVERY
 from sophie_code.core.prompts import PLAN_REMINDER
 from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
 
-def guarded(phase: str):
-    """Errors in a UI handler are reported (errors.py) and the app carries on. Every entry point
-    SOPHIE owns is guarded: input, key actions, and the callbacks workers send to the UI thread.
-    (Textual's own last-resort hook stops the failing widget's message loop, so it cannot be the
-    safety net; see SophieApp._handle_exception.)"""
 
-    def deco(fn):
-        @functools.wraps(fn)
-        def wrapper(self, *args, **kwargs):
-            try:
-                return fn(self, *args, **kwargs)
-            except Exception as exc:  # noqa: BLE001 - report, never crash
-                self.report_error(exc, phase)
-                if phase == "ui" and getattr(self, "running", False) is False:
-                    self._status()
-        return wrapper
-
-    return deco
-
-
-class SophieApp(App):
+class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
     #log {{ height: 1fr; padding: 0 1; scrollbar-size-vertical: 1; }}
     .banner {{ color: $accent; padding: 0 1; }}
-    .user {{ margin: 1 0 0 0; color: $text; background: $boost; padding: 0 1; }}
+    .user {{ margin: 1 0 0 0; color: $text; background: $boost; padding: 0 1; border-left: outer $accent; }}
+    .splash {{ padding: 1 2; }}
     .info {{ color: $text-muted; }}
     .error {{ color: $error; }}
     .sub {{ color: $text-muted; padding-left: 4; }}
@@ -97,8 +78,11 @@ class SophieApp(App):
     Collapsible {{ border: none; padding: 0; margin: 0; background: transparent; }}
     Collapsible > Contents {{ padding: 0 0 0 4; }}
     #todos {{ display: none; border: round $primary; padding: 0 1; margin: 0 1; max-height: 12; }}
-    #spinner {{ display: none; height: 1; padding: 0 2; }}
-    #prompt {{ margin: 0 1; border: round $accent; }}
+    #spinner {{ display: none; height: 2; padding: 0 1; }}
+    #prompt {{ margin: 0 1; border: round $warning; }}
+    #prompt.mode-auto {{ border: round $success; }}
+    #prompt.mode-plan {{ border: round $secondary; }}
+    #prompt:disabled {{ border: round $panel-lighten-2; }}
     #status {{ height: 1; padding: 0 1; color: $text-muted; background: $panel; }}
     """
     BINDINGS = [
@@ -114,9 +98,18 @@ class SophieApp(App):
         Binding("a", "decide('auto')", show=False),
     ]
 
-    def __init__(self, agent: Agent, checkpointer, auto_approve: bool = False, resume: str | None = None) -> None:
+    def __init__(self, agent: Agent | None, checkpointer, auto_approve: bool = False,
+                 resume: str | None = None, builder=None, cwd: Path | None = None) -> None:
+        """Pass a built `agent`, or `builder(step) -> Agent` to build it behind the startup splash;
+        `step(label, state)` reports progress ("run", "ok", "warn")."""
         super().__init__()
         self.agent = agent
+        self.builder = builder
+        self.boot_cwd = (cwd or Path.cwd()).resolve()  # the --cwd, for reports before the agent exists
+        self.steps: list[tuple[str, str]] = []
+        self.boot_started = time.time()
+        self.current_tool: str | None = None
+        self.tip = random.randrange(len(TIPS))
         self.checkpointer = checkpointer
         self.thread_id = new_thread_id()
         self.mode = "auto" if auto_approve else "ask"
@@ -144,29 +137,42 @@ class SophieApp(App):
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
 
     @property
+    def ready(self) -> bool:
+        return self.agent is not None
+
+    @property
     def commands(self) -> dict:
-        extra = {c.name: c for p in self.agent.plugins for c in p.commands}
+        extra = {c.name: c for p in (self.agent.plugins if self.agent else []) for c in p.commands}
         return {**COMMANDS, **extra}
 
     # ------------------------------------------------------------------ layout
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(id="log"):
-            yield Static(self._banner(), classes="banner")
+            if self.agent is not None:
+                yield Static(self._banner(), classes="banner")
+            else:
+                yield Static(id="splash", classes="splash")
         yield Static(id="todos")
         yield Static(id="spinner")
         yield Input(placeholder="Ask SOPHIE…  (/help for commands)", id="prompt")
         yield Static(id="status")
 
     def on_mount(self) -> None:
-        self.query_one("#prompt", Input).focus()
+        prompt = self.query_one("#prompt", Input)
+        prompt.focus()
         self.set_interval(1, self._status)
         self.set_interval(0.12, self._spin)
-        self._status()
-        for err in self.agent.plugin_errors:
-            self.info(escape(err), "error")
-        if self.resume_on_start:
-            self.resume(self.resume_on_start)
+        self.set_mode(self.mode)
+        if self.agent is None:
+            prompt.disabled = True
+            prompt.placeholder = "starting SOPHIE…"
+            self._boot()
+        else:
+            self._after_ready()
+
+    # ------------------------------------------------------------------ startup
+
 
     def _banner(self) -> str:
         a, s = self.agent, self.agent.settings
@@ -189,29 +195,34 @@ class SophieApp(App):
     def _status(self) -> None:
         if not self.query("#status"):  # timers can fire while the app shuts down
             return
+        if self.agent is None:
+            self.query_one("#status", Static).update("[dim]starting…[/]")
+            return
         mode = MODE_LABEL[self.mode]
         name = escape(self.conv_title) if self.conv_title else self.thread_id
         self.query_one("#status", Static).update(
-            f"{mode}  ·  {self.agent.settings.model}  ·  {name}  ·  {self.tokens:,} tok"
+            f"{mode}  [dim]│[/]  {self.agent.settings.model}  [dim]│[/]  {name}  [dim]│[/]  {self.tokens:,} tok"
         )
 
     def _spin(self) -> None:
         if not self.query("#spinner"):  # timers can fire while the app shuts down
+            return
+        if self.agent is None:  # the startup splash
+            if self.query("#splash"):
+                tick = int((time.time() - self.boot_started) / 0.12)
+                self.query_one("#splash", Static).update(splash_text(tick, self.steps, "waking up"))
             return
         w = self.query_one("#spinner", Static)
         w.display = self.running and self.pending is None
         if not w.display:
             return
         elapsed = time.time() - self.started
-        if int(elapsed) % 6 == 0 and int(elapsed) and random.random() < 0.15:
-            self.verb = random.choice(VERBS)
-        verb = "Thinking" if self.thinking is not None else self.verb
-        tick = int(elapsed / 0.12)
-        line = Text(f"{SPIN[tick % len(SPIN)]} ", style=SHIMMER[0])
-        for i, ch in enumerate(f"{verb}…"):
-            line.append(ch, style=f"bold {SHIMMER[(i - tick) % len(SHIMMER)]}")
-        line.append(f"  ({elapsed:.0f}s · ↓ {self.live_chars // 4:,} tokens · esc to interrupt)", style="dim")
-        w.update(line)
+        pool = activity_verbs(self.current_tool, self.thinking is not None)
+        if self.verb not in pool or (int(elapsed) % 5 == 0 and int(elapsed) and random.random() < 0.12):
+            self.verb = random.choice(pool)
+        tip = TIPS[(self.tip + int(elapsed / 9)) % len(TIPS)]
+        w.update(spinner_text(elapsed=elapsed, verb=self.verb, tool=self.current_tool,
+                              tokens=self.live_chars // 4, tip=tip))
 
     def _mount(self, widget) -> None:
         log = self.query_one("#log", VerticalScroll)
@@ -231,6 +242,10 @@ class SophieApp(App):
 
     def set_mode(self, mode: str) -> None:
         self.mode = mode
+        if self.query("#prompt"):
+            prompt = self.query_one("#prompt", Input)
+            for m in MODES:
+                prompt.set_class(m == mode, f"mode-{m}")
         self._status()
 
     def submit(self, text: str, shown: str | None = None) -> None:
@@ -242,40 +257,6 @@ class SophieApp(App):
         content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
         self._run({"messages": [HumanMessage(content=content)]})
 
-    def _queue(self, text: str) -> None:
-        """A message typed mid-turn: it reaches the model before its next step (midturn.py)."""
-        content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
-        w = Static(Text(f"> {text}   ⧗ queued · reaches SOPHIE at its next step"), classes="queued")
-        self._mount(w)
-        self.queued.append((text, w))
-        self.agent.inbox.put(content)
-
-    @guarded("ui")
-    def _delivered(self, n: int) -> None:
-        for text, w in self.queued[:n]:
-            w.update(Text(f"> {text}   ✓ delivered mid-turn"))
-            w.set_classes("user")
-        self.queued = self.queued[n:]
-
-    def btw(self, question: str) -> None:
-        """/btw: a side question answered from the conversation so far, in parallel, not saved."""
-        self._mount(Static(Text(f"> /btw {question}"), classes="user"))
-        self._btw_worker(question, self.thread_id)
-
-    @work(thread=True, group="btw", exit_on_error=False)
-    def _btw_worker(self, question: str, tid: str) -> None:
-        try:
-            answer = midturn.btw(self.agent.title_llm, self.history(tid), question)
-        except Exception as exc:  # noqa: BLE001
-            self.call_from_thread(self.report_error, exc, "btw")
-            return
-        self.call_from_thread(self._show_btw, answer)
-
-    @guarded("ui")
-    def _show_btw(self, answer: str) -> None:
-        w = Static(Group(Text("btw", style="bold"), RichMarkdown(answer)), classes="btw")
-        w.border_subtitle = "side answer · not added to the conversation"
-        self._mount(w)
 
     def _reset_log(self, then) -> None:
         """Clear the transcript, then call `then` once Textual has finished removing the old
@@ -373,6 +354,19 @@ class SophieApp(App):
         self._show_title(title)
         self.info(f"renamed → {escape(title)}")
 
+    def background(self, fn, then) -> None:
+        """For commands: run `fn()` off the UI thread, then `then(result)` back on it."""
+        self._background_worker(fn, then)
+
+    @work(thread=True, group="background", exit_on_error=False)
+    def _background_worker(self, fn, then) -> None:
+        try:
+            result = fn()
+        except Exception as exc:  # noqa: BLE001
+            self.call_from_thread(self.report_error, exc, "background")
+            return
+        self.call_from_thread(guarded("ui")(lambda self_, r: then(r)), self, result)
+
     def toggle_mode(self) -> None:
         self.action_cycle_mode()
         self.info(f"mode: {self.mode}")
@@ -384,6 +378,10 @@ class SophieApp(App):
         text = event.value.strip()
         event.input.value = ""
         if not text:
+            return
+        if self.agent is None:
+            self.notify("still starting — one moment", timeout=2)
+            event.input.value = text
             return
         if self.pending is not None:
             self.info("Answer the approval first: y / n / a", "error")
@@ -526,8 +524,11 @@ class SophieApp(App):
     # ------------------------------------------------------------------ the run
 
     def _run(self, payload) -> None:
-        self.running, self.cancel, self.started = True, False, time.time()
-        self.live_chars = 0
+        self.running, self.cancel = True, False
+        if isinstance(payload, dict):  # a new message: a new turn. Resuming after an approval keeps
+            self.started = time.time()  # the turn's clock, its token count and the tool at work.
+            self.live_chars = 0
+            self.current_tool = None
         self.verb = random.choice(VERBS)
         self._worker(payload)
 
@@ -622,6 +623,8 @@ class SophieApp(App):
                 self.answer = None
                 usage = getattr(m, "usage_metadata", None) or {}
                 self.tokens += usage.get("total_tokens", 0)
+                if m.tool_calls:
+                    self.current_tool = m.tool_calls[-1]["name"]
                 for tc in m.tool_calls or []:
                     if tc["name"] == "write_todos":
                         continue
@@ -629,6 +632,7 @@ class SophieApp(App):
                     self.tool_widgets[tc["id"]] = w
                     self._mount(w)
             elif isinstance(m, ToolMessage):
+                self.current_tool = None
                 w = self.tool_widgets.get(m.tool_call_id)
                 if w is not None:
                     w.set_result(text_of(m), error=getattr(m, "status", "") == "error")
@@ -655,59 +659,6 @@ class SophieApp(App):
 
     # ------------------------------------------------------------------ errors
 
-    def _error_context(self) -> dict:
-        """Conversation metadata for an error report."""
-        ctx = {"thread": self.thread_id, "title": self.conv_title or "-", "mode": self.mode}
-        try:
-            msgs = self.history(self.thread_id)
-            last_user = next((text_of(m) for m in reversed(msgs) if isinstance(m, HumanMessage)), "")
-            calls = [f"{tc['name']}({short_args(tc['args'], 120)})" for m in msgs[-12:]
-                     if isinstance(m, AIMessage) for tc in (m.tool_calls or [])]
-            ctx["last_user"] = last_user[:1500]
-            ctx["recent_tools"] = "\n".join(calls[-8:]) or "-"
-        except Exception as exc:  # noqa: BLE001 - the report must not fail for want of context
-            ctx["context_error"] = repr(exc)
-        return ctx
-
-    def report_error(self, exc: BaseException, phase: str):
-        """Write and open a debug report, tell the user where it is; never raises."""
-        try:
-            path = self.agent.reporter.report(exc, phase, **self._error_context())
-        except Exception:  # noqa: BLE001
-            path = None
-        try:
-            self.info(f"error ({phase}): {escape(type(exc).__name__)}: {escape(str(exc)[:300])}"
-                      + (f"\n  report → {escape(str(path))}" if path else ""), "error")
-        except Exception:  # noqa: BLE001 - the screen itself may be what failed
-            self.notify(f"error ({phase}): {exc}" + (f" — report: {path}" if path else ""), severity="error")
-        if path:
-            open_report(path)
-        return path
-
-    def _run_failed(self, exc: BaseException) -> None:
-        self.failed = (exc, self.report_error(exc, "run"))
-
-    @work(thread=True, group="recover", exclusive=True, exit_on_error=False)
-    def _recover(self, exc: BaseException, path) -> None:
-        if is_connection_error(exc):
-            self.call_from_thread(self.info, "  the model server is unreachable — trying to (re)start it…")
-            if not ensure_server(self.agent.settings, say=lambda m: self.call_from_thread(self.info, f"  {escape(m)}")):
-                self.call_from_thread(self.info, "  could not reach the model; fix the server and ask again", "error")
-                return
-        self.call_from_thread(self.info, f"  ↻ asking the model to find a way to continue ({self.recover_tries}/{MAX_RECOVERY})")
-        self.call_from_thread(self._run, {"messages": [HumanMessage(content=recovery_prompt(exc, path))]})
-
-    def _handle_exception(self, error: Exception) -> None:
-        """Textual's last-resort hook, for an exception outside SOPHIE's guarded entry points. Textual
-        has already stopped the failing widget's message loop, so carrying on would hang: write the
-        report, then let Textual exit. (Everything SOPHIE owns is @guarded and never gets here.)"""
-        try:
-            path = self.agent.reporter.report(error, "fatal ui", **self._error_context())
-            open_report(path)
-            print(f"SOPHIE stopped on an unexpected UI error; report → {path}", file=sys.stderr)
-        except Exception:  # noqa: BLE001
-            pass
-        super()._handle_exception(error)
 
     @guarded("ui")
     def _finish(self, interrupt) -> None:
@@ -751,59 +702,16 @@ class SophieApp(App):
                 self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")
         self._status()
 
-    def _run_queued(self) -> None:
-        items = self.agent.inbox.drain()
-        for text, w in self.queued:
-            w.update(Text(f"> {text}"))
-            w.set_classes("user")
-        self.queued = []
-        self.recover_tries = 0
-        self._run({"messages": [HumanMessage(content=c) for c in items]})
-
-    def _unqueue_to_prompt(self) -> None:
-        """After Esc, undelivered messages go back into the prompt to edit, not into a new turn."""
-        self.agent.inbox.drain()
-        if not self.queued:
-            return
-        prompt = self.query_one("#prompt", Input)
-        prompt.value = "\n".join([t for t, _ in self.queued] + ([prompt.value] if prompt.value else []))
-        for _, w in self.queued:
-            w.remove()
-        self.queued = []
-        self.info("  queued messages moved back to the prompt")
 
     def _ask(self, req: dict) -> None:
         self.pending = req
-        parts = []
-        for r in req.get("action_requests", []):
-            name, args = r["name"], r.get("args", {})
-            if name == "edit_file":
-                diff = "\n".join(
-                    [f"--- {args.get('file_path')}"]
-                    + [f"-{line}" for line in str(args.get("old_string", "")).splitlines()]
-                    + [f"+{line}" for line in str(args.get("new_string", "")).splitlines()]
-                )
-                parts.append(Syntax(diff, "diff", theme="ansi_dark", word_wrap=True))
-            elif name == "write_file":
-                body = str(args.get("content", ""))
-                parts.append(Text(f"write {args.get('file_path')} ({len(body.splitlines())} lines)", style="bold"))
-                parts.append(Syntax("\n".join(body.splitlines()[:40]), "text", theme="ansi_dark", word_wrap=True))
-            elif name == "execute":
-                parts.append(Text(f"$ {args.get('command')}", style="bold"))
-            elif name == "exit_plan_mode":
-                parts.append(Text("Plan", style="bold cyan"))
-                parts.append(RichMarkdown(str(args.get("plan", ""))))
-            else:
-                parts.append(Text(f"{name} {json.dumps(args)[:400]}"))
-        w = Static(Group(*parts), classes="approval")
-        if any(r["name"] == "exit_plan_mode" for r in req.get("action_requests", [])):
-            w.border_title = r"Approve this plan?  \[y] yes, ask before edits  \[a] yes, auto-approve  \[n] keep planning"
-        else:
-            w.border_title = r"Approve?  \[y] yes  \[n] no  \[a] yes + auto-approve from now on"
+        w = approval_widget(req)
         self.approval_widget = w
         self._mount(w)
         self.set_focus(None)
 
 
-def run_tui(agent: Agent, checkpointer, auto_approve: bool = False, resume: str | None = None) -> None:
-    SophieApp(agent, checkpointer, auto_approve=auto_approve, resume=resume).run()
+
+def run_tui(agent: Agent | None, checkpointer, auto_approve: bool = False, resume: str | None = None,
+            builder=None, cwd: Path | None = None) -> None:
+    SophieApp(agent, checkpointer, auto_approve=auto_approve, resume=resume, builder=builder, cwd=cwd).run()

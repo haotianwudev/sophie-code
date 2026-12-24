@@ -144,33 +144,45 @@ def _main(args) -> int:
     )
     say = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
     one_shot = bool(args.non_interactive) or not sys.stdin.isatty()
-    if not ensure_server(settings, say=say) and (args.check or one_shot):
-        return 2  # the UI still opens without a model: /model can switch to one that is up
-    if args.check:
-        ok, msg = check_model(build_model(settings))
-        print(f"{settings.provider}/{settings.model}: {msg}")
-        return 0 if ok else 1
-
+    cwd = Path(args.cwd) if args.cwd else Path.cwd()
     checkpointer = checkpointer_for(settings.threads_db)
-    agent = build_agent(
-        settings,
-        cwd=Path(args.cwd) if args.cwd else Path.cwd(),
-        as_of=args.as_of,
-        checkpointer=checkpointer,
-        plugin_specs=tuple(args.plugin),
-    )
-    for err in agent.plugin_errors:
-        print(f"warning: {err}", file=sys.stderr)
-    if one_shot:
+
+    def build(step=None) -> Agent:
+        agent = build_agent(settings, cwd=cwd, as_of=args.as_of, checkpointer=checkpointer,
+                            plugin_specs=tuple(args.plugin))
+        for err in agent.plugin_errors:
+            (step(err, "warn") if step else say(f"warning: {err}"))
+        return agent
+
+    if args.check or one_shot:
+        if not ensure_server(settings, say=say):
+            return 2
+        if args.check:
+            ok, msg = check_model(build_model(settings))
+            print(f"{settings.provider}/{settings.model}: {msg}")
+            return 0 if ok else 1
         task = args.non_interactive or sys.stdin.read()
-        return run_once(agent, task, args.auto_approve, args.quiet, checkpointer)
+        return run_once(build(), task, args.auto_approve, args.quiet, checkpointer)
+
+    def builder(step) -> Agent:
+        """Startup behind the TUI's splash: each step shows as it happens."""
+        model = f"model {settings.provider}/{settings.model}"
+        step(model)
+        if ensure_server(settings, say=lambda m: step(f"{model}: {m.rstrip('.')}")):
+            step(model, "ok")
+        else:  # the UI still opens: /model can switch to a model that is up
+            step(f"{model}: not reachable — /model switches to another", "warn")
+        step("tools, skills, plugins, MCP servers")
+        agent = build(step)
+        step("tools, skills, plugins, MCP servers", "ok")
+        return agent
 
     from sophie_code.ui.app import run_tui
 
     resume = args.resume
     if args.continue_ and not resume:
         resume = next(iter(recent_threads(checkpointer, 1)), None)
-    run_tui(agent, checkpointer, auto_approve=args.auto_approve, resume=resume)
+    run_tui(None, checkpointer, auto_approve=args.auto_approve, resume=resume, builder=builder, cwd=cwd)
     return 0
 
 

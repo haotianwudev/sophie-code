@@ -1,0 +1,61 @@
+"""The startup splash: the agent is built behind it, step by step (see cli.builder).
+
+A mixin of SophieApp (ui/app.py): it uses the app's state and methods directly."""
+
+from __future__ import annotations
+
+
+from rich.markup import escape
+from textual import work
+from textual.widgets import Input, Static
+
+from sophie_code.ui.guard import guarded
+
+from sophie_code.core.errors import open_report
+
+
+class BootMixin:
+    def _step(self, label: str, state: str = "run") -> None:
+        """From the builder thread: add a step, or update the last one with the same label."""
+        def apply():
+            for i, (_, lab) in enumerate(self.steps):
+                if lab == label:
+                    self.steps[i] = (state, label)
+                    break
+            else:
+                self.steps.append((state, label))
+        self.call_from_thread(apply)
+
+    @work(thread=True, group="boot", exit_on_error=False)
+    def _boot(self) -> None:
+        try:
+            agent = self.builder(self._step)
+        except Exception as exc:  # noqa: BLE001 - show it on the splash; SOPHIE cannot run without an agent
+            self.call_from_thread(self._boot_failed, exc)
+            return
+        self.call_from_thread(self._boot_done, agent)
+
+    @guarded("ui")
+    def _boot_done(self, agent) -> None:
+        self.agent = agent
+        prompt = self.query_one("#prompt", Input)
+        prompt.disabled = False
+        prompt.placeholder = "Ask SOPHIE…  (/help for commands · type while I work)"
+        prompt.focus()
+        self._reset_log(lambda: (self._mount(Static(self._banner(), classes="banner")), self._after_ready()))
+
+    def _boot_failed(self, exc: BaseException) -> None:
+        self.steps.append(("warn", f"could not start: {type(exc).__name__}: {exc}"))
+        self.steps.append(("warn", "Ctrl+D to quit; see the report in ~/sophie-code-cache/errors"))
+        try:
+            open_report(self._reporter().report(exc, "startup"))
+        except Exception:  # noqa: BLE001 - the splash already shows the error
+            pass
+
+    def _after_ready(self) -> None:
+        self.set_mode(self.mode)
+        self._status()
+        for err in self.agent.plugin_errors:
+            self.info(escape(err), "error")
+        if self.resume_on_start:
+            self.resume(self.resume_on_start)

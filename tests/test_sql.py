@@ -61,3 +61,12 @@ def test_tool_takes_workspace_or_absolute_paths(chain_db, tmp_path):
     assert "(1 rows)" in sql_query.invoke({"path": "/options.sqlite", "sql": "SELECT COUNT(*) FROM chain"})
     assert "(1 rows)" in sql_query.invoke({"path": str(chain_db), "sql": "SELECT COUNT(*) FROM chain"})
     assert "no file" in sql_query.invoke({"path": "/missing.db", "sql": "SELECT 1"})
+
+
+def test_string_literals_survive_comment_and_statement_checks(chain_db):
+    assert check_sql("SELECT 'a--b', 'x;y', \"odd;name\" FROM chain") is None
+    assert check_sql("SELECT 'it''s; fine' -- trailing comment\n") is None
+    assert check_sql("SELECT 1; SELECT 2") == "one statement per call"
+    assert check_sql("SELECT 1 /* ; */ ;") is None
+    out = run_query(chain_db, "SELECT 'a--b' AS s, 'x;y' AS t")
+    assert "a--b" in out and "x;y" in out

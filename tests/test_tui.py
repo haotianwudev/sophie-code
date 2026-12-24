@@ -113,8 +113,15 @@ def test_app_does_not_shadow_textual_names():
 
     deliberate = {"__init__", "TITLE", "CSS", "BINDINGS", "compose", "on_mount", "_handle_exception"}
     generated = set(vars(Empty))
-    clashes = {n for n in vars(SophieApp) if hasattr(App, n)} - generated - deliberate
+    mine = {n for cls in SophieApp.__mro__ if cls.__module__.startswith("sophie_code") for n in vars(cls)
+            if not (n.startswith("__") and n.endswith("__")) or n == "__init__"}  # Python's own dunders
+    clashes = {n for n in mine if hasattr(App, n)} - generated - deliberate
     assert not clashes, f"rename these, Textual already uses them: {sorted(clashes)}"
+    # Textual also calls `_on_<event>` / `on_<event>` methods when that event fires (a `_on_ready`
+    # helper ran on Textual's Ready event before the agent existed). Only real handlers may use them.
+    handlers = {"on_mount", "on_input_submitted"}
+    stray = {n for n in mine if (n.startswith("_on_") or n.startswith("on_")) and n not in handlers}
+    assert not stray, f"`on_*`/`_on_*` names are Textual event handlers; rename: {sorted(stray)}"
 
 
 def test_busy_turn_blocks_switching_conversation(settings, workspace):

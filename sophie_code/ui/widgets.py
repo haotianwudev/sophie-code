@@ -1,5 +1,5 @@
-"""Widgets and look of the terminal UI: the transcript's tool rows and thinking blocks, the spinner's
-words and colours, the mode labels."""
+"""Widgets and look of the terminal UI: the transcript's tool rows and thinking blocks, the spinner
+(activity verbs, the doodle, tips), the startup splash, the mode labels."""
 
 from __future__ import annotations
 
@@ -16,21 +16,117 @@ LOGO = r"""
       ██ ██    ██ ██      ██   ██ ██ ██
  ███████  ██████  ██      ██   ██ ██ ███████"""
 
-# The spinner's whimsy, Claude Code style: a verb is picked per turn and changes every few seconds.
+# ---------------------------------------------------------------------------- the spinner
+# Claude Code style whimsy: a verb that fits what SOPHIE is doing, a pencil doodling a squiggle,
+# the tool at work, and a rotating tip. Pure functions of time, so they are easy to test and tune.
+
 VERBS = (
     "Doodling", "Pondering", "Noodling", "Tinkering", "Mulling", "Brewing", "Percolating",
     "Sketching", "Musing", "Untangling", "Wrangling", "Conjuring", "Simmering", "Whittling",
     "Ruminating", "Scheming", "Puzzling", "Spelunking", "Marinating", "Finagling",
 )
+# What SOPHIE is doing -> verbs that say so. Keys are tool names or prefixes; "thinking" while it
+# reasons. Add a tool's verbs here.
+ACTIVITY_VERBS: dict[str, tuple[str, ...]] = {
+    "thinking": ("Pondering", "Mulling", "Ruminating", "Musing", "Daydreaming"),
+    "execute": ("Running", "Crunching", "Executing", "Herding processes"),
+    "web_search": ("Surfing", "Searching", "Scouting the web"),
+    "web_fetch": ("Fetching", "Browsing", "Skimming the page"),
+    "read_document": ("Reading", "Leafing through", "Skimming"),
+    "view_image": ("Squinting", "Looking closely", "Admiring"),
+    "sql_query": ("Querying", "Joining tables", "Crunching numbers"),
+    "read_file": ("Reading", "Perusing"), "grep": ("Hunting", "Grepping"), "glob": ("Rummaging",),
+    "ls": ("Looking around",), "edit_file": ("Editing", "Polishing"), "write_file": ("Writing", "Drafting"),
+    "write_todos": ("Planning", "Making a list"), "task": ("Delegating", "Briefing a helper"),
+    "mcp__": ("Calling out", "Phoning a server"),
+}
+TIPS = (
+    "Type while I work — your message reaches me at my next step.",
+    "/btw asks me a side question without interrupting.",
+    "Shift+Tab cycles ask → auto → plan.  /plan thinks before it edits.",
+    "@file attaches a file: code, PDF, Excel, Parquet, SQLite, images.",
+    "Esc or Ctrl+C interrupts; Ctrl+D quits.",
+    "/resume picks up an earlier conversation; sophie -c continues the last one.",
+    "!cmd runs a shell command yourself, no model involved.",
+    "Ctrl+R folds the thinking; Ctrl+O opens the last tool output.",
+    "/skills lists skills; /<skill-name> runs one.",
+    "/mcp shows connected MCP servers.",
+)
 SPIN = "·✢✳✶✻✽✻✶✳✢"
 SHIMMER = ("#d97757", "#e08a6d", "#e89e84", "#f0b29b", "#e89e84", "#e08a6d")
+DOODLE_INK = "∿~≈∿≋~∽"   # what the pencil draws
+DOODLE_WIDTH = 14
+
+
+def activity_verbs(tool: str | None, thinking: bool) -> tuple[str, ...]:
+    if thinking:
+        return ACTIVITY_VERBS["thinking"]
+    if tool:
+        for key, verbs in ACTIVITY_VERBS.items():
+            if tool == key or (key.endswith("__") and tool.startswith(key)):
+                return verbs
+    return VERBS
+
+
+def doodle(tick: int) -> Text:
+    """A pencil drawing a squiggle that grows, then starts a fresh line."""
+    n = tick % (DOODLE_WIDTH + 4)
+    drawn = min(n, DOODLE_WIDTH)
+    line = Text()
+    for i in range(drawn):
+        line.append(DOODLE_INK[(i + tick // 6) % len(DOODLE_INK)], style=SHIMMER[(i + tick) % len(SHIMMER)])
+    if n <= DOODLE_WIDTH:
+        line.append("✎", style="bold #f0b29b")
+    line.append(" " * (DOODLE_WIDTH + 1 - len(line.plain)))
+    return line
+
+
+def shimmer(text: str, tick: int, bold: bool = True) -> Text:
+    out = Text()
+    for i, ch in enumerate(text):
+        out.append(ch, style=f"{'bold ' if bold else ''}{SHIMMER[(i - tick) % len(SHIMMER)]}")
+    return out
+
+
+def spinner_text(*, elapsed: float, verb: str, tool: str | None, tokens: int, tip: str) -> Text:
+    """Two lines: `✻ Running… ∿~≈∿✎   12s · ↓ 1.2k tokens · execute · esc to interrupt`, then a tip."""
+    tick = int(elapsed / 0.12)
+    line = Text(f"{SPIN[tick % len(SPIN)]} ", style=SHIMMER[0])
+    line.append_text(shimmer(f"{verb}…", tick))
+    line.append(" ")
+    line.append_text(doodle(tick))
+    bits = [f"{elapsed:.0f}s", f"↓ {tokens / 1000:.1f}k tokens" if tokens >= 1000 else f"↓ {tokens} tokens"]
+    if tool:
+        bits.append(tool)
+    line.append("  " + " · ".join(bits) + " · esc to interrupt", style="dim")
+    line.append(f"\n  ⎿ Tip: {tip}", style="dim italic")
+    return line
+
+
+def splash_text(tick: int, steps: list[tuple[str, str]], title: str = "") -> Text:
+    """The startup screen: the logo shimmering, a doodle, and each startup step with its state
+    ("run" / "ok" / "warn")."""
+    out = Text()
+    for row in LOGO.strip("\n").splitlines():
+        for i, ch in enumerate(row):
+            out.append(ch, style=f"bold {SHIMMER[(i // 2 - tick) % len(SHIMMER)]}" if ch != " " else "")
+        out.append("\n")
+    out.append("\n  ")
+    out.append_text(doodle(tick))
+    out.append(f"  {title}\n\n" if title else "\n\n", style="dim")
+    mark = {"ok": ("✔", "green"), "warn": ("!", "yellow"), "run": (SPIN[tick % len(SPIN)], SHIMMER[0])}
+    for state, label in steps:
+        sym, color = mark.get(state, ("·", "dim"))
+        out.append(f"  {sym} ", style=f"bold {color}")
+        out.append(label + ("…" if state == "run" else "") + "\n", style="" if state != "run" else "bold")
+    return out
 
 # Not App.MODES: Textual uses that name for screen modes.
 MODES = ("ask", "auto", "plan")
 MODE_LABEL = {
-    "ask": "[yellow]ask before edits/shell[/]",
-    "auto": "[green]auto-approve[/]",
-    "plan": "[cyan]⏸ plan mode (read-only)[/]",
+    "ask": "[b yellow]⏵ ask[/] [dim]before edits/shell[/]",
+    "auto": "[b green]⏵⏵ auto[/] [dim]approve all[/]",
+    "plan": "[b cyan]⏸ plan[/] [dim]read-only[/]",
 }
 
 THINK_COLOR = "#b4a7d6"  # lavender: thinking is never mistaken for the answer
@@ -66,14 +162,19 @@ class Thinking(Collapsible):
 
     def __init__(self, expanded: bool) -> None:
         self.started = time.time()
+        self.flushed = 0.0
         self.buf = ""
         self.body = Static("", classes="thinking")
         super().__init__(self.body, title="✻ Thinking…", collapsed=False, classes="thinkbox")
         self.keep_open = expanded
 
     def add(self, piece: str) -> None:
+        """Re-rendered at most every 80 ms while streaming, as answers are; done() renders it all."""
         self.buf += piece
-        self.body.update(Text(self.buf[-6000:] if not self.collapsed else self.buf, style=f"italic {THINK_COLOR}"))
+        now = time.time()
+        if now - self.flushed >= 0.08:
+            self.flushed = now
+            self.body.update(Text(self.buf[-6000:], style=f"italic {THINK_COLOR}"))
 
     def done(self) -> None:
         self.title = f"∴ Thought for {max(1, round(time.time() - self.started))}s"

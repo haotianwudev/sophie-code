@@ -13,7 +13,7 @@ it top to bottom and you can carry on development without other context. The ski
 ## 1. What SOPHIE is
 
 A light terminal coding agent in the spirit of Deep Agents Code (`dcode`) and Claude Code. It is
-about 1,600 lines of Python on top of LangChain **deepagents**, which provides the agent loop, file
+about 3,900 lines of Python on top of LangChain **deepagents**, which provides the agent loop, file
 tools, shell, todos, subagents, summarisation, memory and skills. SOPHIE adds:
 
 - a Textual UI (thinking, tool rows, approvals, todos, spinner)
@@ -76,7 +76,10 @@ sophie_code/
     plugins.py                 Plugin, PluginContext, SlashCommand, discovery (BUILTIN, entry points, specs)
     skills.py  mcp.py          SKILL.md discovery · MCP servers (a built-in plugin)
   ui/                          the terminal UI (the only place Textual is imported)
-    app.py  widgets.py         SophieApp · ToolCall, Thinking, spinner words and colours, mode labels
+    app.py                     SophieApp: layout, input, the run, streaming, approvals flow, modes
+    boot.py  talk.py           mixins: startup splash · mid-turn queue and /btw
+    recovery.py  guard.py      mixin: error reports and recovery turns · @guarded
+    approvals.py  widgets.py   the approval box · ToolCall, Thinking, spinner, doodle, tips, splash
     commands.py                slash-command registry
 ```
 
@@ -126,8 +129,13 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `extensions/plugins.py` | `Plugin`, `PluginContext`, `SlashCommand`, `BUILTIN`, discovery and loading | entry point `sophie_code.plugins`; `BUILTIN` |
 | `extensions/skills.py` | `SKILL.md` discovery (personal > `.agents/skills` > `.claude/skills`) | a source in `core.agent.skill_sources` |
 | `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
-| `ui/app.py` | `SophieApp`: input, streaming, approvals, modes, errors, mid-turn queue; public methods for commands | |
-| `ui/widgets.py` | `ToolCall`, `Thinking`, spinner words and colours, `MODES`/`MODE_LABEL` | a widget; a mode label |
+| `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands | |
+| `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |
+| `ui/talk.py` | `TalkMixin`: mid-turn queue, delivery marks, `/btw` | |
+| `ui/recovery.py` | `RecoveryMixin`: reports, recovery turns, Textual's last-resort hook | |
+| `ui/guard.py` | `@guarded(phase)` for every UI entry point | |
+| `ui/approvals.py` | `approval_widget(req)`: diff, preview, command, plan or arguments | a tool's rendering |
+| `ui/widgets.py` | `ToolCall`, `Thinking`; the spinner (`ACTIVITY_VERBS`, `doodle`, `TIPS`, `spinner_text`); `splash_text`; `MODES`/`MODE_LABEL` | a tool's verbs; a tip; a mode label |
 | `ui/commands.py` | slash commands as a registry; `run_skill` | `@command("/name", …)`, `Plugin.commands` |
 | `cli.py` | `sophie` entry point | flags |
 
@@ -236,11 +244,13 @@ runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI t
 | To add | Do |
 |---|---|
 | a model provider | `@register("name", local=?)` in `models/providers.py` (or a new module imported by `models/__init__.py`) returning a `BaseChatModel`. Keep its thinking in `additional_kwargs["reasoning_content"]` or content blocks, which `core.messages.reasoning_of` reads. Add a test in `test_parts.py` and a MANUAL models row. |
-| a tool | A session-independent `@tool` goes in a module under `tools/`, appended to `DEFAULT_TOOLS` in `tools/__init__.py`. One that needs the workspace or model goes in a `make_*_tools(cwd, …)` factory called from `make_workspace_tools`. If it changes the machine, add it to `APPROVAL_TOOLS` (and to `PLAN_BLOCKED` if plan mode must refuse it), and render it in `ui/app.py:_ask`. |
+| a tool | A session-independent `@tool` goes in a module under `tools/`, appended to `DEFAULT_TOOLS` in `tools/__init__.py`. One that needs the workspace or model goes in a `make_*_tools(cwd, …)` factory called from `make_workspace_tools`. If it changes the machine, add it to `APPROVAL_TOOLS` (and to `PLAN_BLOCKED` if plan mode must refuse it), and render it in `ui/approvals.py`. |
 | a file format | `@reader(".ext")` in `tools/documents.py` returning text sized for a model: summarise tables, read big files in windows, cut long text with a hint. Its library goes in the `docs` extra, loaded with `_need(module, package)`. A test in `test_documents.py` builds a sample file. |
 | a search backend | `@search_backend("name", env="KEY")` in `tools/web.py` returning `[(title, url, snippet)]` |
 | an MCP transport | a branch in `extensions/mcp.py:connection()` mapping Claude Code's config to a langchain-mcp-adapters connection |
 | a slash command | `@command("/name", "<args>", "help")` in `ui/commands.py`, using only the app's public methods: `info`, `markdown`, `code`, `submit`, `new_thread`, `resume`, `history`, `rebuild`, `rename`, `retitle`, `btw`, `set_mode`, `toggle_mode`, `report_error`. A plugin returns `SlashCommand`s instead. Add it to the help test and the MANUAL commands table. |
+| spinner words or tips | `ACTIVITY_VERBS[tool]` (or a prefix ending in `__`) and `TIPS` in `ui/widgets.py` |
+| a startup step | `step(label)` then `step(label, "ok"|"warn")` inside the builder in `cli.py` |
 | a key | a `Binding` in `SophieApp.BINDINGS` plus an `@guarded("key")` `action_*`; list it in the help line in `ui/commands.py`, the `ui/app.py` docstring and the MANUAL keys table |
 | a setting | a `Settings` field, an `ENV_TEMPLATE` entry, a CLI flag if needed, the MANUAL |
 | a mode | `MODES`/`MODE_LABEL` in `ui/widgets.py`; its policy in `ui/app.py:_finish` and `action_decide` |
@@ -271,6 +281,9 @@ runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI t
 - `test_sql.py`: aggregates, writes impossible (even `WITH … DELETE`), row caps, schema summary.
 - `test_mcp.py`: a real stdio server (`tests/fixtures/echo_mcp.py`), config merging and `${VAR}`,
   approvals, trust, a broken server, `/mcp`.
+- `test_look.py`: activity verbs, doodle frames, spinner and splash text, startup through the
+  splash, a startup failure staying on screen.
+- `test_web.py`: a blip and a 503 retried, a 404 not, `web_fetch` refusing binaries unread.
 - `test_structure.py`: `ui/` is a leaf, imports are absolute, every subpackage documents its job.
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.
@@ -291,6 +304,9 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 
 | Symptom | Cause | Rule |
 |---|---|---|
+| A helper ran at startup with `self.agent` still None | Textual calls any `_on_<event>`/`on_<event>` method when that event fires (`_on_ready` ran on Ready) | never name helpers `on_*`/`_on_*`; `test_app_does_not_shadow_textual_names` checks every class in the app's MRO, mixins included |
+| `web_search` / `web_fetch` retries never fired | the tools swallowed every error into a string, so `ToolRetryMiddleware` saw nothing to retry | transient failures (network, timeouts, 429/5xx as `TransientHTTPError`) raise; permanent ones return text |
+| `SELECT 'a;b'` rejected, `'a--b'` mangled | regex comment stripping ignored quotes | `tools/sql.py:scan` honours quoted strings and identifiers |
 | Every stdio MCP server fails with `UnsupportedOperation: fileno` | the stdio client sends the server's stderr to `sys.stderr`, which has no file descriptor under Textual or pytest | open stdio sessions with `errlog=` a log file (`McpHub._open_stdio`) |
 | MCP tool fails: "content_and_artifact … two-tuple" | `ainvoke` unwraps the adapter's `(content, artifact)` result to content only | call the adapter tool's `coroutine` directly in the sync wrapper |
 | Schema summary hangs on a big SQLite table | `COUNT(*)` scans the whole table | `MAX(rowid)` (approximate only after deletes); exact counts on request through `sql_query` |

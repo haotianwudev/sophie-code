@@ -4,7 +4,7 @@ Mid-turn messages: what the user sends during a turn goes into the session's `In
 model call, `InboxMiddleware` moves everything waiting into the conversation as a HumanMessage that
 tells the model it arrived mid-turn, so the model takes it into account at its next step. That
 point is always after tool results, so a message never splits a tool call from its result.
-Messages still waiting when a turn ends start the next turn (tui._finish).
+Messages still waiting when a turn ends start the next turn (ui/talk.py, from ui/app.py _finish).
 
 /btw: a side question answered from the conversation so far, without tools, in parallel with the
 running turn, and never written into the conversation.

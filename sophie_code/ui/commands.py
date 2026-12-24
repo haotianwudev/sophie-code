@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from sophie_code.core import titles
 from sophie_code.extensions.plugins import SlashCommand
-from sophie_code.core.messages import text_of
+from sophie_code.core.messages import transcript
 from sophie_code.extensions.skills import body, run_prompt
 from sophie_code.core.threads import recent_threads
 
@@ -69,16 +69,23 @@ def _resume(app, arg):
         tid = ids[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(ids) else arg
         app.resume(tid)
         return
-    lines = []
-    for i, tid in enumerate(ids, 1):
-        msgs = app.history(tid)
-        named = titles.get(app.checkpointer, tid)
-        first = next((text_of(m) for m in msgs if m.type == "human"), "").split("<system-reminder>")[0]
-        label = f"**{named[0]}**" if named else first[:70].replace(chr(10), " ")
-        turns = titles.user_turns(msgs)
-        lines.append(f"{i:>2}. {label} · {turns} turn{'s' if turns != 1 else ''} · `{tid}`")
-    app.markdown("\n".join(lines) or "_no conversations yet_")
-    app.info("  /resume <n> to resume one")
+
+    def listing() -> str:  # reads up to 15 histories: off the UI thread
+        lines = []
+        for i, tid in enumerate(ids, 1):
+            msgs = app.history(tid)
+            named = titles.get(app.checkpointer, tid)
+            first = transcript([next((m for m in msgs if m.type == "human"), None)] if msgs else [], 200)
+            label = f"**{named[0]}**" if named else (first.removeprefix("User: ")[:70] or "(empty)")
+            turns = titles.user_turns(msgs)
+            lines.append(f"{i:>2}. {label} · {turns} turn{'s' if turns != 1 else ''} · `{tid}`")
+        return "\n".join(lines) or "_no conversations yet_"
+
+    def show(text: str) -> None:
+        app.markdown(text)
+        app.info("  /resume <n> to resume one")
+
+    app.background(listing, show)
 
 
 @command("/btw", "<question>", "side question answered from the conversation, without interrupting")

@@ -88,6 +88,25 @@ git diff | sophie -q -n "review this diff"                              # piped 
 
 ## 5. The screen
 
+**Starting up.** SOPHIE opens straight away on a splash: the logo shimmers, a pencil doodles, and each
+startup step ticks off as it finishes ("model llamacpp/qwen4 ✔", "tools, skills, plugins, MCP servers
+✔"). That includes starting the model server if needed. If something fails, it says so on the splash
+(and writes a report). If the model is not reachable, SOPHIE still opens, and `/model` can switch.
+
+**While it works**, the line above the prompt shows what SOPHIE is up to:
+
+```
+✻ Querying… ∿~≈∿≋~✎   12s · ↓ 1.2k tokens · sql_query · esc to interrupt
+  ⎿ Tip: /btw asks me a side question without interrupting.
+```
+
+The verb fits the activity: *Pondering* while thinking, *Running* a command, *Surfing* the web,
+*Reading* a document, *Querying* a database, *Phoning a server* for MCP tools. The tool at work is
+named, and the tip changes every few seconds. The prompt's border shows the mode: amber for ask,
+green for auto, cyan for plan.
+
+The full screen:
+
 ```
  SOPHIE banner · cwd · model · home · plugins
  > your message

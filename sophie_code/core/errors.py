@@ -9,9 +9,9 @@ and the model is asked to find another way to continue.
 Where errors are caught, innermost first:
     tool calls        ToolRetryMiddleware, then ToolErrorMiddleware -> error result, turn goes on
     model calls       ModelRetryMiddleware (transient only), then raises to the turn
-    a turn            tui._worker / cli.run_once -> report, server restart if down, recovery turn
+    a turn            ui/app.py _worker / cli.run_once -> report, server restart if down, recovery turn
                       (at most MAX_RECOVERY in a row)
-    UI and commands   @guarded entry points in tui.py -> report, app carries on
+    UI and commands   @guarded entry points in ui/ (ui/guard.py) -> report, app carries on
     startup           cli.main -> report and exit code 1
 """
 
@@ -45,10 +45,14 @@ def _versions() -> str:
     return ", ".join(out)
 
 
+# The model server may be down or hung: worth checking it and (re)starting it before a recovery turn.
+CONNECTION = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout", "ConnectionError",
+              "ConnectionRefusedError", "ConnectionResetError", "ConnectionAbortedError", "RemoteProtocolError"}
+
+
 def is_connection_error(exc: BaseException) -> bool:
     names = {type(e).__name__ for e in _chain(exc)}
-    return bool(names & {"APIConnectionError", "ConnectError", "ConnectionError", "ConnectTimeout",
-                         "ConnectionRefusedError", "RemoteProtocolError"})
+    return bool(names & CONNECTION)
 
 
 def _chain(exc: BaseException):
@@ -87,8 +91,12 @@ class Reporter:
 
     def report(self, exc: BaseException, phase: str, **context: Any) -> Path:
         self.folder.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]  # milliseconds
         path = self.folder / f"{stamp}-{type(exc).__name__}.txt"
+        n = 1
+        while path.exists():  # two of the same error in one millisecond still get two reports
+            path = self.folder / f"{stamp}-{type(exc).__name__}-{n}.txt"
+            n += 1
         s = self.settings
         lines = [
             f"SOPHIE error report — {datetime.now().isoformat(timespec='seconds')}",
@@ -137,8 +145,9 @@ def recovery_prompt(exc: BaseException, path: Path) -> str:
 
 
 TRANSIENT = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout", "ReadTimeout",
-             "ConnectionError", "ConnectionRefusedError", "ConnectionResetError", "RemoteProtocolError",
-             "TimeoutError", "RateLimitError", "InternalServerError", "ServiceUnavailableError"}
+             "WriteTimeout", "PoolTimeout", "ReadError", "ConnectionError", "ConnectionRefusedError",
+             "ConnectionResetError", "ConnectionAbortedError", "RemoteProtocolError", "TimeoutError",
+             "RateLimitError", "InternalServerError", "ServiceUnavailableError", "TransientHTTPError"}
 
 
 def transient(exc: BaseException) -> bool:
