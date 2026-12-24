@@ -385,6 +385,81 @@ def _wiki_html_with_sqlite_link(has_runs: bool = False) -> str:
     return wiki_viewer._HTML.replace("</nav>", f"{nav}</nav>", 1)
 
 
+# Viewer settings kept across viewers and ports: a browser keeps localStorage per origin, and the
+# viewer gets a new port each time, so it would forget them. Stored in SOPHIE_HOME/viewer.json and
+# applied as the page is served (no flash of the other theme). Each key lists its allowed values.
+PREFS: dict[str, tuple[str, ...]] = {"theme": ("dark", "light")}
+PREFS_FILE = "viewer.json"
+_PREFS_LOCK = threading.Lock()
+
+
+def load_prefs(home: Path | None) -> dict[str, str]:
+    prefs = {k: v[0] for k, v in PREFS.items()}
+    if home is None:
+        return prefs
+    try:
+        saved = json.loads((Path(home) / PREFS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return prefs
+    if isinstance(saved, dict):
+        prefs.update({k: v for k, v in saved.items() if k in PREFS and v in PREFS[k]})
+    return prefs
+
+
+def save_prefs(home: Path | None, changes: dict) -> dict[str, str]:
+    """Apply the known keys with allowed values; anything else is ignored. Atomic, locked."""
+    from sophie_code.tools.config import _atomic_write
+
+    with _PREFS_LOCK:
+        prefs = load_prefs(home)
+        prefs.update({k: v for k, v in (changes or {}).items() if k in PREFS and v in PREFS[k]})
+        if home is not None:
+            Path(home).mkdir(parents=True, exist_ok=True)
+            _atomic_write(Path(home) / PREFS_FILE, json.dumps(prefs, indent=2) + "\n")
+        return prefs
+
+
+def prefs_saved(home: Path | None) -> bool:
+    return home is not None and (Path(home) / PREFS_FILE).is_file()
+
+
+def with_prefs(html: str, prefs: dict[str, str], saved: bool = True) -> str:
+    """The page with the saved theme already on <html>. Before anything is saved, the page is marked
+    `data-prefs="new"` so it adopts (and saves) a theme an older viewer kept in localStorage."""
+    mark = "" if saved else ' data-prefs="new"'
+    return html.replace("<html lang=\"en\">", f"<html lang=\"en\" data-theme=\"{prefs['theme']}\"{mark}>", 1)
+
+
+# Older viewers kept the theme in localStorage (per port); adopted once, then the server's copy rules.
+ADOPT_JS = """if (document.documentElement.getAttribute("data-prefs") === "new") {
+    const old = localStorage.getItem("sophie-wiki-theme");
+    if (old === "light" || old === "dark") window.sophieSetTheme(old);
+  }"""
+
+
+# The toggle every tab page carries: flips data-theme and saves it on the server.
+THEME_SCRIPT = r"""<script>
+(function () {
+  const btn = document.getElementById("themeBtn"), label = document.getElementById("themeLabel");
+  const cur = () => document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  const show = () => { if (label) label.textContent = cur() === "light" ? "Dark" : "Light"; };
+  window.sophieSetTheme = (t) => {
+    document.documentElement.setAttribute("data-theme", t); show();
+    fetch("/api/prefs", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({theme: t})})
+      .catch(() => {});
+  };
+  if (btn) btn.onclick = () => window.sophieSetTheme(cur() === "light" ? "dark" : "light");
+  document.addEventListener("keydown", (e) => {
+    const typing = ["INPUT", "TEXTAREA"].includes((e.target.tagName || "").toUpperCase());
+    if (e.key === "t" && !typing && !e.ctrlKey && !e.metaKey && !document.getElementById("searchInput")) btn && btn.click();
+  });
+  show();
+  __ADOPT__
+})();
+</script>
+"""
+
+
 def quant_available() -> bool:
     import importlib.util
 
@@ -480,7 +555,9 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             # Root: Wiki if available, else SQLite explorer
             if route in ("/", "/index.html"):
                 if store is not None:
-                    self._send(200, _wiki_html_with_sqlite_link(server_obj.has_runs).encode("utf-8"), "text/html; charset=utf-8")
+                    self._send(200, with_prefs(_wiki_html_with_sqlite_link(server_obj.has_runs),
+                                               load_prefs(server_obj.home), prefs_saved(server_obj.home)
+                                               ).encode("utf-8"), "text/html; charset=utf-8")
                 else:
                     self._send(200, server_obj.page(_SQLITE_HTML), "text/html; charset=utf-8")
                 return
@@ -492,6 +569,9 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                     self._json(404, {"error": "quant runs need the quant extra"})
                     return
                 self._send(200, server_obj.page(_RUNS_HTML), "text/html; charset=utf-8")
+                return
+            if route == "/api/prefs":
+                self._json(200, load_prefs(server_obj.home))
                 return
             if route == "/api/runs" and server_obj.has_runs:
                 self._json(200, runs_payload(server_obj.home, project=qs.get("project", [""])[0]))
@@ -610,7 +690,8 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             if not self._host_ok():
                 self._json(403, {"error": "forbidden host"})
                 return
-            if urlparse(self.path).path != "/api/sqlite/query":
+            route = urlparse(self.path).path
+            if route not in ("/api/sqlite/query", "/api/prefs"):
                 self._json(404, {"error": "not found"})
                 return
             # JSON only (a cross-site form or text/plain POST would need no CORS preflight), and
@@ -626,6 +707,12 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 body = json.loads(self.rfile.read(min(length, 65536)).decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 self._json(400, {"error": "invalid JSON body"})
+                return
+            if route == "/api/prefs":
+                try:
+                    self._json(200, save_prefs(server_obj.home, body if isinstance(body, dict) else {}))
+                except OSError as exc:
+                    self._json(500, {"error": str(exc)})
                 return
             db = server_obj.get_db(str(body.get("db") or ""))
             if db is None:
@@ -660,7 +747,9 @@ class UnifiedViewerServer:
         self._closed = False
 
     def page(self, html: str) -> bytes:
-        """A tab page with the nav set to what this server has."""
+        """A tab page with the nav set to what this server has and the saved theme applied."""
+        html = (with_prefs(html, load_prefs(self.home), prefs_saved(self.home))
+                .replace("</body>", THEME_SCRIPT.replace("__ADOPT__", ADOPT_JS) + "</body>", 1))
         return (html.replace("__HAS_WIKI__", "true" if self.store is not None else "false")
                 .replace("__HAS_RUNS__", "true" if self.has_runs else "false").encode("utf-8"))
 
@@ -825,6 +914,14 @@ _SQLITE_HTML = r"""<!doctype html>
     --accent: #6ea8fe; --accent-soft: rgba(110,168,254,0.14);
     --green: #34d399; --red: #fb7185; --code-bg: #080a0f;
   }
+  [data-theme="light"] {
+    --bg: #f6f8fc; --panel: #ffffff; --panel-2: #f1f5f9; --border: #e2e8f0;
+    --text: #0f172a; --text-soft: #334155; --muted: #64748b;
+    --accent: #2563eb; --accent-soft: rgba(37,99,235,0.09);
+    --green: #059669; --red: #e11d48; --code-bg: #f8fafc;
+  }
+  .theme-btn { margin-left: auto; height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text-soft); font-size: 12px; cursor: pointer; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
   body { display: flex; flex-direction: column; overflow: hidden; }
@@ -892,6 +989,7 @@ _SQLITE_HTML = r"""<!doctype html>
     <a href="/projects">Projects</a>
   </nav>
   <span class="pill">read-only</span>
+  <button class="theme-btn" id="themeBtn" title="Toggle light/dark theme (t)">◐ <span id="themeLabel">Light</span></button>
 </header>
 <div class="layout">
   <aside>
@@ -1055,6 +1153,7 @@ _RUNS_BODY = r"""<body>
     <a href="/projects">Projects</a>
   </nav>
   <span class="pill">read-only</span>
+  <button class="theme-btn" id="themeBtn" title="Toggle light/dark theme (t)">◐ <span id="themeLabel">Light</span></button>
 </header>
 <div class="layout">
   <aside>
@@ -1184,6 +1283,7 @@ _PROJECTS_BODY = r"""<body>
     <a class="active" href="/projects">Projects</a>
   </nav>
   <span class="pill">read-only</span>
+  <button class="theme-btn" id="themeBtn" title="Toggle light/dark theme (t)">◐ <span id="themeLabel">Light</span></button>
 </header>
 <div class="layout">
   <aside>

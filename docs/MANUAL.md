@@ -214,7 +214,7 @@ commands included):
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
 | `/project`, `/project <n\|name>\|list [all]\|status\|off\|resume\|save\|viewer\|archive [n\|name]\|delete <n\|name>` | projects: a numbered list; open (or create) one with its skills, progress, conversations and runs; its card; delete; leave; reopen its last conversation; save progress now; see it in the browser (§12) |
-| `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<port>\|off` | the local web viewer: Wiki, Data (SQLite, Parquet, CSV), backtest runs with charts, projects (read-only, opens your browser) |
+| `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<port>\|off` | the local web viewer: Wiki, Data (SQLite, Parquet, CSV), backtest runs with charts, projects (read-only, opens your browser); light/dark theme on every tab (button or `t`), saved in `~/sophie-code-cache/viewer.json` so every viewer opens the way you left it |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, page link graph |
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |

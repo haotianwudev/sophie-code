@@ -365,3 +365,39 @@ def test_a_folder_of_parquet_files_is_listed_once(tmp_path):
     assert names == ["data/processed/ (5 files)"]
     entry = next(iter(found.values()))
     assert viewer.duck_query(entry, "SELECT SUM(m) FROM processed")["rows"] == [[15]]
+
+
+def test_light_mode_is_saved_across_viewers_and_ports(tmp_path):
+    home, cwd = tmp_path / "home", tmp_path / "ws"
+    cwd.mkdir()
+    store = _seed_wiki(tmp_path / "wikiroot")
+
+    def post(url: str, body: dict, origin: str | None = None) -> tuple[int, str]:
+        u = urllib.request.urlparse(url)
+        conn = http.client.HTTPConnection(u.hostname, u.port, timeout=5)
+        headers = {"Content-Type": "application/json", **({"Origin": origin} if origin else {})}
+        conn.request("POST", u.path, json.dumps(body), headers)
+        r = conn.getresponse()
+        return r.status, r.read().decode("utf-8")
+
+    first = viewer.UnifiedViewerServer(home=home, cwd=cwd, store=store, port=0).start()
+    try:
+        assert json.loads(_get(f"{first.url}/api/prefs")[1]) == {"theme": "dark"}
+        page = _get(f"{first.url}/sqlite")[1]
+        assert 'data-theme="dark" data-prefs="new"' in page and "sophie-wiki-theme" in page  # adopts an old choice
+        assert 'data-prefs="new"' in _get(f"{first.url}/")[1]
+        assert post(f"{first.url}/api/prefs", {"theme": "light"}, origin="http://evil.example")[0] == 403
+        status, body = post(f"{first.url}/api/prefs", {"theme": "light", "bogus": "x"})
+        assert status == 200 and json.loads(body) == {"theme": "light"}
+        assert post(f"{first.url}/api/prefs", {"theme": "purple"})[0] == 200          # bad value ignored
+        assert json.loads((home / "viewer.json").read_text()) == {"theme": "light"}
+    finally:
+        first.stop()
+    second = viewer.UnifiedViewerServer(home=home, cwd=cwd, store=store, port=0).start()  # a new port
+    try:
+        for route in ("/", "/sqlite", "/projects"):
+            page = _get(f"{second.url}{route}")[1]
+            assert '<html lang="en" data-theme="light">' in page and 'id="themeBtn"' in page, route  # saved: not new
+        assert "/api/prefs" in _get(f"{second.url}/sqlite")[1]          # the toggle saves on the server
+    finally:
+        second.stop()

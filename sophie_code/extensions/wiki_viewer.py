@@ -1154,15 +1154,22 @@ document.addEventListener("keydown", e => {
 document.getElementById("homeBtn").onclick = () => { state.tab = "home"; syncTabs(); renderHomeTab(); };
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; syncTabs(); renderTab(); });
 
-function applyTheme(t) {
+// The theme is saved by the server (SOPHIE_HOME/viewer.json via /api/prefs), which puts it on <html>
+// as it serves the page; localStorage is per origin, and the viewer's port changes every launch.
+function applyTheme(t, save) {
   document.documentElement.setAttribute("data-theme", t);
   document.getElementById("themeLabel").textContent = t === "light" ? "Dark" : "Light";
-  localStorage.setItem("sophie-wiki-theme", t);
+  if (save) fetch("/api/prefs", {method: "POST", headers: {"Content-Type": "application/json"},
+                                 body: JSON.stringify({theme: t})}).catch(() => {});
 }
 document.getElementById("themeBtn").onclick = () => {
-  applyTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
+  applyTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light", true);
 };
-applyTheme(localStorage.getItem("sophie-wiki-theme") || "dark");
+applyTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark", false);
+if (document.documentElement.getAttribute("data-prefs") === "new") {  // adopt an older viewer's choice once
+  const old = localStorage.getItem("sophie-wiki-theme");
+  if (old === "light" || old === "dark") applyTheme(old, true);
+}
 
 (async () => {
   state.meta = await api("/api/meta");

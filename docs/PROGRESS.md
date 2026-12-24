@@ -19,6 +19,21 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 **Verified**
 - `uv run pytest -q tests/test_notebooklm.py tests/test_structure.py`: **5 passed in 0.29s**.
 
+## 2026-12-24 — v0.19.2: the viewer remembers light mode
+
+**What changed**
+- Viewer settings (`PREFS`, now `theme`) are saved in `SOPHIE_HOME/viewer.json` through `/api/prefs` and put
+  on `<html>` when a page is served, so every viewer opens in the saved theme, whatever its port. Before,
+  the Wiki tab kept it in localStorage, which is per origin, and each viewer gets a new port.
+- Data, Runs and Projects have a light theme and the same toggle (button or `t`); a choice an older viewer
+  kept in localStorage is adopted once.
+
+**Verified**
+- `uv run pytest -q`: all pass; new: saved across two viewers on different ports, bad values and keys
+  ignored, cross-origin POST refused, the first-run adoption mark.
+- Headless Chrome on the real wiki and runs: light from the saved file on a fresh viewer; every inline
+  script passes `node --check`.
+
 ## 2026-12-24 — v0.19.1: DeepSeek's own API in the short /model list
 
 **What changed**
