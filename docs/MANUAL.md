@@ -219,7 +219,7 @@ commands included):
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
-| `/model [name [provider]]` | show or switch the model mid-session |
+| `/model`, `/model <n>\|all\|<name> [provider]>` | numbered list of the models you can use now (the local server, free and paid OpenCode Zen models, DeepSeek when its key is set) with window and price; switch by number or name for this session |
 | `/think [on/off]` | show or switch thinking |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
 | `/remember [text]` | add to memory; with no text, SOPHIE saves what it learned |
@@ -239,6 +239,13 @@ commands included):
 | `deepseek` | `--provider deepseek --model deepseek-reasoner` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
 | `opencode` | `--provider opencode --model flint-v1.1-free` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
+
+**Choosing a model.** `/model` lists what you can use right now, numbered: the local llama.cpp
+server if it runs, OpenCode Zen's free models (with tool calling) when you have a Zen key, DeepSeek's
+models when `DEEPSEEK_API_KEY` is set, each with its context window and price per 1M tokens. The
+model in use is marked, and the helper is shown under the table. `/model 3` switches to row 3 for
+this session; `/model all` adds Zen's paid models. To make a choice the default, ask SOPHIE ("make
+flint the default model") and she updates `.env`.
 
 **Setting up by asking.** Paste a key and say what you want, e.g. *"Here is my OpenCode key: sk-… .
 Set SOPHIE up to use OpenCode's free flint model as the main model."* SOPHIE saves the key (without

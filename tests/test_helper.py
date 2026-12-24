@@ -167,3 +167,67 @@ def test_opencode_zen_provider(monkeypatch, settings, tmp_path):
     assert providers.zen_free({"cost": {"text": {"input": {"price": 0}, "output": {"price": 0}}}})
     assert not providers.zen_free({"cost": {"text": {"input": {"price": 0.1}, "output": {"price": 0}}}})
 
+
+
+def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
+    from types import SimpleNamespace
+
+    from sophie_code.models import catalog, providers
+    from sophie_code.models import helper as h
+    from sophie_code.ui.commands import COMMANDS
+
+    zen = {"flint-v1.1-free": {"type": "chat", "capabilities": {"tools": {"supported": True}}, "name": "Flint",
+                               "limit": {"context": 262144},
+                               "cost": {"text": {"input": {"price": 0}, "output": {"price": 0}}}},
+           "pro": {"type": "chat", "capabilities": {"tools": {"supported": True}}, "limit": {"context": 1000000},
+                   "cost": {"text": {"input": {"price": 2}, "output": {"price": 10}}}},
+           "no-tools-free": {"type": "chat", "capabilities": {"tools": {"supported": False}},
+                             "cost": {"text": {"input": {"price": 0}, "output": {"price": 0}}}},
+           "tts": {"type": "speech", "capabilities": {"tools": {"supported": True}}}}
+    monkeypatch.setattr(providers, "zen_catalog", lambda url=providers.ZEN_URL: zen)
+    monkeypatch.setattr(providers, "opencode_key", lambda s: "k")
+    monkeypatch.setattr(h, "local_model_id", lambda url: "qwen4-35b")
+    monkeypatch.setattr(catalog, "_deepseek", lambda s: [catalog.Choice("deepseek", "deepseek-flash", 128000, "paid")])
+
+    found = catalog.available(settings)  # llamacpp/qwen4 main
+    assert [(c.provider, c.model, c.price) for c in found] == [
+        ("llamacpp", settings.model, "local"), ("opencode", "flint-v1.1-free", "free"),
+        ("deepseek", "deepseek-flash", "paid")]
+    assert ("opencode", "pro") in [(c.provider, c.model) for c in catalog.available(settings, paid=True)]
+    other = catalog.available(settings.with_(provider="anthropic", model="claude-x"))
+    assert (other[0].model, other[0].note) == ("claude-x", "in use")       # the model in use is always listed
+    assert other[1].model == "qwen4-35b"                                    # the local server's own name
+
+    class FakeApp:
+        def __init__(self):
+            self.agent = SimpleNamespace(settings=settings, context_window=32768,
+                                         helper=SimpleNamespace(label="llamacpp/qwen4 (the main model)", window=32768))
+            self.msgs, self.rebuilt = [], []
+
+        def info(self, t, *a):
+            self.msgs.append(t)
+
+        markdown = info
+
+        def background(self, fn, then):
+            then(fn())
+
+        def rebuild(self, **changes):
+            self.rebuilt.append(changes)
+
+    app, cmd = FakeApp(), COMMANDS["/model"]
+    cmd.run(app, "2")
+    assert "list the models first" in app.msgs[-1]
+    cmd.run(app, "")
+    table = app.msgs[-1]
+    assert f"| 1 | `{settings.model}` ◀ in use | llamacpp | 33k | local |" in table
+    assert "| 2 | `flint-v1.1-free` | opencode | 262k | free |" in table and "deepseek-flash" in table
+    assert "Helper (titles" in table and "/model all" in table
+    cmd.run(app, "2")
+    assert app.rebuilt == [{"model": "flint-v1.1-free", "provider": "opencode"}]
+    cmd.run(app, "9")
+    assert "no model 9" in app.msgs[-1]
+    cmd.run(app, "all")
+    assert "| $2 / $10 |" in app.msgs[-1]
+    cmd.run(app, "deepseek-flash deepseek")
+    assert app.rebuilt[-1] == {"model": "deepseek-flash", "provider": "deepseek"}

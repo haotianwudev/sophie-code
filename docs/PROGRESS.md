@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.18.1: /model is a numbered list of usable models
+
+**What changed**
+- `/model` lists the models usable now (`models/catalog.py`): the local server if it answers, OpenCode
+  Zen chat models with tool calling (free ones; `/model all` adds paid), DeepSeek's live model list when
+  its key is set; window and price per 1M tokens, the model in use marked, the helper underneath.
+  `/model <n>` switches for the session; `/model <name> [provider]` still works.
+
+**Verified**
+- `uv run pytest -q`: all pass; new: catalog order and filters (no-tools and non-chat models left out,
+  the model in use always listed), numbered switching, `all`, the name form.
+- Live catalog: local Qwen, 9 free Zen models (big-pickle, deepseek-v4.1-flash-free, flint-v1.1-free,
+  hy4-flash-free, iceman-free, mimo-v2.6-flash-free, muse-ember-1.1-free, nemotron-3.5-lightning-free,
+  nemotron-3.5-super-vl-free), DeepSeek's live list (deepseek-flash, deepseek-v4-pro: `deepseek-chat` is
+  no longer listed); 96 with `all`.
+
 ## 2026-12-24 — v0.18.0: helper model for side calls, per-model context windows, OpenCode Zen
 
 **What changed**

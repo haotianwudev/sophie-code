@@ -68,7 +68,7 @@ RECIPES = """How to set things up (then the user runs /reload):
   model: SOPHIE_PROVIDER=opencode and SOPHIE_MODEL=<model id>. Ids, prices and windows are listed at
   https://opencode.ai/zen/v1/models (web_fetch it); free models end in -free, e.g. flint-v1.1-free.
   The context window is read from that list, nothing to set.
-- DeepSeek: DEEPSEEK_API_KEY=<key>, SOPHIE_PROVIDER=deepseek, SOPHIE_MODEL=deepseek-chat (or another id).
+- DeepSeek: DEEPSEEK_API_KEY=<key>, SOPHIE_PROVIDER=deepseek, SOPHIE_MODEL=<id> (/model lists the current ones, e.g. deepseek-flash).
 - Anthropic / OpenAI: ANTHROPIC_API_KEY or OPENAI_API_KEY, SOPHIE_PROVIDER=anthropic or openai, SOPHIE_MODEL=<id>.
 - Local llama.cpp: SOPHIE_PROVIDER=llamacpp, SOPHIE_MODEL=<name>, SOPHIE_NUM_CTX = the server's -c,
   SOPHIE_SERVER_CMD = the command that starts it.

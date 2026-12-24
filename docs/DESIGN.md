@@ -80,6 +80,7 @@ sophie_code/
     providers.py               llamacpp (default), ollama, deepseek; SAMPLING; reasoning-keeping ChatOpenAI
     server.py                  ensure_server (SOPHIE_SERVER_CMD autostart)
     helper.py                  the helper model for side calls (SOPHIE_HELPER), its window, summarizer
+    catalog.py                 models usable now, for /model's numbered list
   tools/                       tools on top of deepagents' built-ins
     web.py  plan.py            web_search (+ backend registry), web_fetch · exit_plan_mode
     files.py  sql.py           read_document, view_image · sql_query (per session: workspace + model)
@@ -161,6 +162,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `models/registry.py` | `Provider`, `register`, `resolve`, `build_model`, `check_model` | `@register("name", local=True)` |
 | `models/providers.py` | llamacpp, ollama, deepseek, opencode (Zen: key from SOPHIE_API_KEY / OPENCODE_API_KEY / the OpenCode CLI's auth.json; window from Zen's public catalog); `ChatOpenAICompatible` keeps `reasoning_content`; `SAMPLING` | a provider; `SAMPLING["family"]` |
 | `models/server.py` | `ensure_server`: start `SOPHIE_SERVER_CMD` when the local server is down | |
+| `models/catalog.py` | `available(settings, paid)` -> `Choice`s: local server (if it answers), Zen chat models with tool calling (free, or all with `paid`) when a key exists, DeepSeek's live list when its key is set; local, then free, then paid; the model in use always included | a source function added to `available` |
 | `models/helper.py` | `resolve_helper` (auto / main / provider:model; probes the local server's `/models` for a hosted main model), `Helper` (llm with fallback to the main model, window, label), `char_budget`, `make_summarizer`, `short_model_name` | a choice in `resolve_helper` |
 | `tools/web.py` | `web_search` (backend registry), `web_fetch` | `@search_backend("name", env=…)` |
 | `tools/plan.py` | `exit_plan_mode` | |
@@ -344,7 +346,7 @@ the last "Next" list ("continue" is enough)
   fields. An auto entry ends with `_thread <id> · auto-saved_`; the next auto save of that
   conversation replaces it if it is still the latest entry, so the log keeps the model's own saves
   plus one current auto entry per conversation.
-- **Numbered lists** (`/project`, `/resume`, `/skills`): the command keeps what it showed on the app
+- **Numbered lists** (`/project`, `/resume`, `/skills`, `/model` with `model_listing`): the command keeps what it showed on the app
   (`project_listing`, `resume_listing`, `skills_listing`), so `/project delete 3` means the third row
   shown even if the order changed since (an auto save restamps `updated`). All-digit project names
   are refused at create.

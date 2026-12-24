@@ -159,22 +159,61 @@ def _reload(app, arg):
     app.reload()
 
 
-@command("/model", "[name [provider]]", "show or switch the model", group="Model & settings")
+def _tokens_short(n: int | None) -> str:
+    if not n:
+        return "?"
+    return f"{n / 1_000_000:g}M" if n >= 1_000_000 else f"{round(n / 1000)}k"
+
+
+@command("/model", "[n | all | name [provider]]",
+         "numbered list of models you can use (local, free, paid); switch by number or name",
+         group="Model & settings")
 def _model(app, arg):
     s = app.agent.settings
-    if not arg:
-        def describe() -> str:  # resolving the helper may probe the local server: off the UI thread
-            a = app.agent
-            h = a.helper
-            win = f"{a.context_window:,} tokens" if a.context_window else "unknown (SOPHIE_CONTEXT_WINDOW sets it)"
-            hwin = f"{h.window:,} tokens" if h.window else "unknown"
-            return (f"model: {s.provider}/{s.model} · window {win}\n"
-                    f"helper (titles, auto-save, /btw, summaries): {h.label} · window {hwin}  (SOPHIE_HELPER)")
-
-        app.background(describe, app.info)
+    arg = arg.strip()
+    if arg.isdigit():
+        listed = getattr(app, "model_listing", None)
+        if not listed:
+            app.info("list the models first: /model", "error")
+            return
+        if not 0 < int(arg) <= len(listed):
+            app.info(f"no model {arg}: /model lists 1–{len(listed)}", "error")
+            return
+        provider, model = listed[int(arg) - 1]
+        app.rebuild(model=model, provider=provider)
         return
-    name, _, provider = arg.partition(" ")
-    app.rebuild(model=name, provider=provider.strip() or None)
+    if arg and arg.lower() != "all":
+        name, _, provider = arg.partition(" ")
+        app.rebuild(model=name, provider=provider.strip() or None)
+        return
+
+    def listing():  # probes the local server and reads catalogs: off the UI thread
+        from sophie_code.models import catalog
+        from sophie_code.models.registry import resolve
+
+        a = app.agent
+        choices = catalog.available(s, paid=arg.lower() == "all")
+        h = a.helper
+        current = (resolve(s.provider).name if resolve(s.provider) else s.provider, s.model)
+        return choices, current, a.context_window, h
+
+    def show(result) -> None:
+        choices, current, window, h = result
+        app.model_listing = [(c.provider, c.model) for c in choices]
+        lines = ["| # | model | provider | window | price (per 1M in / out) |", "|---|---|---|---|---|"]
+        for i, c in enumerate(choices, 1):
+            mark = " ◀ in use" if (c.provider, c.model) == current else ""
+            lines.append(f"| {i} | `{c.model}`{mark} | {c.provider} | {_tokens_short(c.window)} | {c.price or '?'} |")
+        win = f"{window:,} tokens" if window else "unknown (SOPHIE_CONTEXT_WINDOW sets it)"
+        hwin = f"{h.window:,} tokens" if h.window else "unknown"
+        lines += ["", f"In use: **{s.provider}/{s.model}** · window {win} · thinking {'on' if s.think else 'off'}",
+                  f"Helper (titles, auto-save, /btw, summaries): {h.label} · window {hwin} (`SOPHIE_HELPER`)", "",
+                  "`/model <n>` switches for this session (ask SOPHIE to make it the default) · "
+                  + ("" if arg.lower() == "all" else "`/model all` adds OpenCode's paid models · ")
+                  + "`/model <name> <provider>` for any other"]
+        app.markdown("\n".join(lines))
+
+    app.background(listing, show)
 
 
 @command("/think", "[on|off]", "show or switch the model's thinking", group="Model & settings")
