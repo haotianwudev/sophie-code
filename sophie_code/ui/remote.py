@@ -1,0 +1,231 @@
+"""/remote: attach Telegram to the live SOPHIE TUI session (single-owner via telegram.lock).
+
+A mixin of SophieApp (ui/app.py): uses the app's live agent, thread, mode, approvals, and transcript
+so desktop and phone share the exact same conversation.
+"""
+
+from __future__ import annotations
+
+import atexit
+import os
+import threading
+
+from rich.markup import escape
+
+from sophie_code.telegram import (
+    LOCKED_TEXT,
+    RemotePoller,
+    TelegramAPI,
+    acquire_lock,
+    approval_keyboard,
+    check_sender,
+    format_approval,
+    release_lock,
+)
+from sophie_code.ui.guard import guarded
+
+
+class RemoteMixin:
+    def _remote_init(self) -> None:
+        self._remote_api: TelegramAPI | None = None
+        self._remote_poller: RemotePoller | None = None
+        self._remote_uid: int | None = None
+        self._remote_chat_id: int | None = None
+        self._remote_pending_msg: tuple[int, int, str] | None = None  # (chat_id, msg_id, text)
+
+    @property
+    def remote_active(self) -> bool:
+        return getattr(self, "_remote_poller", None) is not None and self._remote_poller.alive
+
+    def remote_status(self) -> str:
+        return "[b cyan]tg[/]" if self.remote_active else ""
+
+    def toggle_remote(self, arg: str = "") -> None:
+        sub = arg.strip().lower()
+        if sub == "status":
+            if self.remote_active:
+                who = f"user {self._remote_uid}" if self._remote_uid else "unlocked (send /start)"
+                self.info(f"remote: ON ({who}) · lock: {self.agent.settings.home / 'telegram.lock'}")
+            else:
+                self.info("remote: OFF  (/remote on to connect Telegram to this session)")
+            return
+        if sub == "off" or (not sub and self.remote_active):
+            self.stop_remote()
+            return
+        self._start_remote()
+
+    def _start_remote(self) -> None:
+        if self.remote_active:
+            self.info("remote: already ON for this session")
+            return
+        token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+        if not token:
+            self.info("remote: missing TELEGRAM_BOT_TOKEN in ~/sophie-code-cache/.env", "error")
+            return
+        raw_uid = os.environ.get("SOPHIE_TELEGRAM_USER_ID", "").strip()
+        uid = int(raw_uid) if raw_uid.isdigit() else None
+        try:
+            acquire_lock(self.agent.settings.home)
+        except RuntimeError as exc:
+            self.info(f"remote: {escape(str(exc))}", "error")
+            return
+        atexit.register(release_lock, self.agent.settings.home)
+        self._remote_uid = uid
+        self._remote_api = TelegramAPI(token)
+        self._remote_poller = RemotePoller(
+            self._remote_api,
+            on_update=lambda upd: self.call_from_thread(self._remote_receive, upd),
+            on_error=lambda exc: self.call_from_thread(
+                self.info, f"remote poll error: {escape(type(exc).__name__)}: {escape(str(exc)[:180])}", "error"
+            ),
+        )
+        self._remote_poller.start()
+        self.info("remote: ON — Telegram is now attached to THIS session (only 1 agent owns the bot)")
+        if uid is None:
+            self.info("  send /start to your bot to get your numeric SOPHIE_TELEGRAM_USER_ID", "error")
+        self._status()
+
+    def stop_remote(self, quiet: bool = False) -> None:
+        poller = getattr(self, "_remote_poller", None)
+        if poller is not None:
+            poller.stop()
+        self._remote_poller = None
+        self._remote_api = None
+        self._remote_pending_msg = None
+        if self.agent is not None:
+            release_lock(self.agent.settings.home)
+        if not quiet:
+            self.info("remote: OFF — released telegram.lock")
+            self._status()
+
+    def _remote_authorized(self, user_id: int | None, chat: dict) -> bool:
+        if self._remote_api is None:
+            return False
+        verdict = check_sender(user_id, chat, self._remote_uid)
+        if verdict == "locked":
+            self._remote_send_async(chat["id"], LOCKED_TEXT.format(user_id=user_id))
+        return verdict == "ok"
+
+    def _remote_send_async(self, chat_id: int, text: str, reply_markup: dict | None = None) -> None:
+        api = self._remote_api
+        if api is None:
+            return
+
+        def send():
+            try:
+                api.send(chat_id, text, reply_markup=reply_markup)
+            except Exception:  # noqa: BLE001 - network errors never break the TUI
+                pass
+
+        threading.Thread(target=send, daemon=True).start()
+
+    def _remote_notify_answer(self, text: str) -> None:
+        if self.remote_active and self._remote_chat_id is not None and text.strip():
+            self._remote_send_async(self._remote_chat_id, text)
+
+    def _remote_notify_approval(self, req: dict) -> None:
+        api = self._remote_api
+        chat_id = self._remote_chat_id
+        if not self.remote_active or api is None or chat_id is None:
+            return
+        body = format_approval(req)
+        kb = approval_keyboard(req)
+
+        def send():
+            try:
+                sent = api.send(chat_id, body, reply_markup=kb)
+                if sent:
+                    self._remote_pending_msg = (chat_id, sent[-1]["message_id"], body)
+            except Exception:  # noqa: BLE001
+                pass
+
+        threading.Thread(target=send, daemon=True).start()
+
+    def _remote_resolve_approval(self, label: str) -> None:
+        api = self._remote_api
+        info = self._remote_pending_msg
+        self._remote_pending_msg = None
+        if api is None or info is None:
+            return
+        chat_id, msg_id, body = info
+
+        def edit():
+            try:
+                api.edit(chat_id, msg_id, f"{body}\n\n— {label}")
+            except Exception:  # noqa: BLE001
+                pass
+
+        threading.Thread(target=edit, daemon=True).start()
+
+    @guarded("remote")
+    def _remote_receive(self, upd: dict) -> None:
+        if "callback_query" in upd:
+            cb = upd["callback_query"]
+            user_id = (cb.get("from") or {}).get("id")
+            msg = cb.get("message") or {}
+            chat = msg.get("chat") or {}
+            chat_id = chat.get("id")
+            if chat_id is None or not self._remote_authorized(user_id, chat):
+                return
+            self._remote_chat_id = chat_id
+            cb_id = cb.get("id", "")
+            kind = cb.get("data", "")
+            if self._remote_api is not None:
+                threading.Thread(
+                    target=lambda: self._remote_api and self._remote_api.answer_callback(cb_id, kind),
+                    daemon=True,
+                ).start()
+            if self.pending is not None and kind in ("approve", "reject", "auto"):
+                self.action_decide(kind)
+            return
+
+        if "message" not in upd:
+            return
+        msg = upd["message"]
+        user_id = (msg.get("from") or {}).get("id")
+        chat = msg.get("chat") or {}
+        chat_id = chat.get("id")
+        if chat_id is None or not self._remote_authorized(user_id, chat):
+            return
+        self._remote_chat_id = chat_id
+        text = (msg.get("text") or "").strip()
+        if not text:
+            return
+        if text.startswith("/"):
+            name, _, arg = text.partition(" ")
+            name = name.split("@")[0].lower()
+            arg = arg.strip()
+            if name in ("/start", "/help", "/status"):
+                s = self.agent.settings
+                self._remote_send_async(
+                    chat_id,
+                    f"SOPHIE live session ({s.provider}/{s.model})\n"
+                    f"cwd: {self.agent.cwd}\nmode: {self.mode}\nthread: {self.thread_id}",
+                )
+            elif name == "/mode" and arg in ("ask", "auto", "plan"):
+                self.set_mode(arg)
+                self._remote_send_async(chat_id, f"mode → {self.mode}")
+            elif name == "/new":
+                self.new_thread()
+                self._remote_send_async(chat_id, f"thread → {self.thread_id}")
+            elif name == "/wiki":
+                cmd = self.commands.get("/wiki")
+                if cmd is not None:
+                    from sophie_code.extensions.wiki import WikiStore, resolve_wiki_root
+
+                    root = resolve_wiki_root(self.agent.settings.wiki_dir, self.agent.cwd)
+                    if root is not None:
+                        store = WikiStore(root)
+                        if arg == "lint":
+                            self._remote_send_async(chat_id, store.format_lint(max_items=15))
+                        else:
+                            self._remote_send_async(chat_id, store.banner_line())
+                    else:
+                        self._remote_send_async(chat_id, "No LLM Wiki active.")
+            else:
+                self._remote_send_async(chat_id, "Use /status, /mode ask|auto|plan, /new, /wiki [lint], or send a message.")
+            return
+        if self.pending is not None:
+            self._remote_send_async(chat_id, "Tap Approve / Reject / Auto on the pending action first.")
+            return
+        self.submit(text, shown=f"[tg] {text}")

@@ -205,6 +205,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, and page link graph |
+| `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model [name [provider]]` | show or switch the model mid-session |
 | `/think [on/off]` | show or switch thinking |
@@ -226,7 +227,12 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | `deepseek` | `--provider deepseek --model deepseek-reasoner` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
 
-For a local model, keep `SOPHIE_NUM_CTX` equal to the server's `-c`. SOPHIE summarises older turns
+For a local model, keep `SOPHIE_NUM_CTX` equal to the server's `-c`. Qwen4's cache is small (about
+11 KB per token with `-ctk q8_0 -ctv q4_0`), so 64k to 128k is practical even on a 12 GB GPU:
+- **Speed:** on an RTX 4070 Ti, 128k cost about 5% of prompt speed and 11% of generation speed
+  against 32k.
+- **Long prompts:** a 60k-token prompt takes about 90 s to read.
+- **Restart:** change both numbers and restart the model server. SOPHIE summarises older turns
 before that fills.
 
 ## 9. Documents, data files and pictures
@@ -307,7 +313,27 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
 - **Format:** pages live at `wiki/<category>/<slug>.md` with `[[category/slug|Title]]` wikilinks
   and `related:` frontmatter. `raw/` is never modified.
 
-## 13. When something goes wrong
+## 13. Using SOPHIE from your phone (Telegram)
+
+No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge using outbound polling:
+
+1. Message **`@BotFather`** on Telegram → `/newbot` → copy the token.
+2. Add it to `~/sophie-code-cache/.env`:
+   ```
+   TELEGRAM_BOT_TOKEN=<your-token>
+   ```
+3. Start the bridge:
+   ```powershell
+   uv run --project F:\workspace\sophie-code python -m sophie_code.telegram --cwd F:\workspace\quant-wiki
+   ```
+4. Send `/start` to your bot — it replies with your numeric Telegram user ID and stays locked.
+5. Add `SOPHIE_TELEGRAM_USER_ID=<that-id>` to `.env` and restart the bridge.
+
+- **Approvals** appear as inline tap buttons (`Approve` / `Reject` / `Auto`).
+- **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/wiki`).
+- Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.
+
+## 14. When something goes wrong
 
 SOPHIE never crashes on an error.
 1. It writes a debug report to `~/sophie-code-cache/errors/<time>-<Error>.txt` and opens it in your

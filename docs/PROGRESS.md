@@ -3,6 +3,34 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.10.0: Telegram bridge reviewed and shipped; 128k context
+
+**What changed**
+- Shipped the Telegram phone bridge (`sophie_code/telegram.py`) and `/remote` (`ui/remote.py`), with
+  review fixes:
+  - **Token redaction:** the bot token is part of the API URL and httpx errors quote it, so it
+    could reach the console, the TUI and error reports. `TelegramAPI.call` now re-raises a
+    `TelegramError` with the token replaced and the original exception detached.
+  - **Private chats only:** `check_sender` lets the allowed user in only in a private chat. In a
+    group, answers would be readable by everyone there. Group senders get no reply, not even the
+    user-id hint.
+  - **Auto mode** resumes approvals in a loop. It recursed once per approval and could hit Python's
+    recursion limit on a long auto task.
+  - **Failed turns** get a report and up to `MAX_RECOVERY` recovery turns, as in the TUI.
+  - Two lint errors fixed.
+- **Context window on this machine:** 128k. `C:\models\qwen4\start-qwen4.ps1` runs with
+  `-c 131072`, and `SOPHIE_NUM_CTX=131072` is set in `.env`. Measured on the RTX 4070 Ti, warm
+  (`--lazy-mode on` makes the first request after a restart slower):
+  - 32k: prompt 721 tok/s, generation 53.1 tok/s
+  - 128k: prompt 682 tok/s, generation 47.2 tok/s
+  - a 60.7k-token prompt read at 656 tok/s (93 s); GPU memory unchanged at 11.3 GB (`--fit`)
+
+**Verified**
+- `uv run pytest -q`: 101 passed; `ruff --select F` clean. New tests: group chats never
+  answered, the token never in errors, 30 auto-approvals under a recursion limit of 400.
+- llama-server reports `n_ctx` 131072 per slot with vision on; `sophie --check` ok.
+- Not yet live: the Telegram bridge with a real BotFather token.
+
 ## 2026-12-23 — v0.9.0: SOPHIE sets herself up; the wiki setting
 
 **What changed**
@@ -44,6 +72,31 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 - `uv run pytest -q`: 85 passed. New tests: Ctrl+C copies a prompt selection, a mouse selection is
   copied on release, right-click pastes with Windows line endings normalised. The clipboard read
   works on this machine.
+
+## 2026-12-23 — Telegram phone bridge + `/remote` single-owner mode
+
+**What changed**
+- Added `/remote [on|off|status]` in `ui/remote.py` (`RemoteMixin`) so you can attach Telegram
+  directly to a live SOPHIE TUI session (desktop and phone share the same agent, thread, mode,
+  transcript, and inline approvals, with a `tg` badge in the status bar).
+- Added a PID-checked `telegram.lock` (`acquire_lock` / `release_lock` / `lock_owner`) and
+  `RemotePoller` in `sophie_code/telegram.py`, shared by both `/remote` and the standalone CLI
+  bridge so **only 1 SOPHIE agent** can poll Telegram at a time (stale PIDs recover automatically).
+- Added `sophie_code/telegram.py`: an optional zero-extra-dependency Telegram bridge using `httpx`
+  long-polling against the Bot API. Shares `threads.sqlite` with the desktop TUI, renders approvals
+  as inline `Approve` / `Reject` / `Auto` buttons, chunks long replies, supports `/new`, `/resume`,
+  `/mode`, `/status`, and `/wiki [lint|search]`, and enforces a fail-closed
+  `SOPHIE_TELEGRAM_USER_ID` allowlist.
+- Added `TELEGRAM_BOT_TOKEN` and `SOPHIE_TELEGRAM_USER_ID` to `config.py`'s `ENV_TEMPLATE`.
+- Added offline tests in `tests/test_telegram.py` (chunking, allowlist fail-closed, approval inline
+  buttons, plan formatting).
+
+**Verified**
+- `uv run pytest -q tests/test_telegram.py tests/test_structure.py tests/test_wiki.py`: **14 passed in 1.79s**.
+
+**Next**
+- Live test with a BotFather token + user ID; optionally support Telegram photo/document uploads
+  into `raw/` or `view_image`.
 
 ## 2026-12-23 — LLM Wiki built-in plugin + quant-wiki test copy
 

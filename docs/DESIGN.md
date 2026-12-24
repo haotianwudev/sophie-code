@@ -57,6 +57,7 @@ uv add <pkg> / uv lock --upgrade     # dependencies: always through uv, commit u
 ```
 sophie_code/
   cli.py  config.py            entry point (flags, one-shot, --check, -c/--resume) · Settings, home, .env
+  telegram.py                  optional phone bridge (httpx long-polling, inline approvals, allowlist)
   core/                        the agent itself
     agent.py                   build_agent: model + backend + tools + plugins + middleware + approvals
     prompts.py                 system prompt from sections; PLAN_REMINDER
@@ -79,6 +80,7 @@ sophie_code/
     app.py                     SophieApp: layout, input, the run, streaming, approvals flow, modes
     boot.py  talk.py           mixins: startup splash · mid-turn queue and /btw
     recovery.py  guard.py      mixin: error reports and recovery turns · @guarded
+    remote.py                  mixin: /remote (attaches Telegram to the live session via telegram.lock)
     approvals.py  widgets.py   the approval box · ToolCall, Thinking, spinner, doodle, tips, splash, ctx meter
     prompt.py                  PromptBox: multi-line prompt (Enter sends, Shift+Enter/Ctrl+J/\ newline)
     clipboard.py               copy on mouse select (OSC 52 + clip.exe), right-click paste (Win32 / pbpaste)

@@ -222,6 +222,11 @@ def _wiki(app, arg):
                  "or set `SOPHIE_WIKI_DIR` in `~/sophie-code-cache/.env`")
 
 
+@command("/remote", "[on|off|status]", "attach Telegram to this live session (1 agent owner)")
+def _remote(app, arg):
+    app.toggle_remote(arg)
+
+
 @command("/tokens", "", "token usage")
 def _tokens(app, arg):
     extra = app.agent.usage()

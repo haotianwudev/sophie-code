@@ -45,6 +45,7 @@ from sophie_code.ui.boot import BootMixin
 from sophie_code.ui.guard import guarded
 from sophie_code.ui.prompt import PromptBox
 from sophie_code.ui.recovery import RecoveryMixin
+from sophie_code.ui.remote import RemoteMixin
 from sophie_code.ui.talk import TalkMixin
 from sophie_code.ui.widgets import (
     LOGO, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
@@ -63,7 +64,7 @@ from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
 
 
-class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
+class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
@@ -140,6 +141,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
         self.queued: list[tuple[str, Static]] = []  # mid-turn messages waiting for the model
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
+        self._remote_init()
 
     @property
     def current_tool(self) -> str | None:
@@ -211,6 +213,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         mode = MODE_LABEL[self.mode]
         name = escape(self.conv_title) if self.conv_title else self.thread_id
         extras = []
+        if seg := self.remote_status():
+            extras.append(seg)
         for p in self.agent.plugins:
             if p.status is not None:
                 try:
@@ -599,6 +603,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         self._status()
         if self.approval_widget is not None:
             self.approval_widget.border_subtitle = "approved" if kind == "approve" else "rejected"
+        self._remote_resolve_approval("approved" if kind == "approve" else "rejected")
         self.pending = None
         self.approval_widget = None
         self.query_one("#prompt", PromptBox).focus()
@@ -790,6 +795,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
             last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
             if last is not None and not text_of(last).strip() and not last.tool_calls:
                 self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")
+            elif last is not None:
+                self._remote_notify_answer(text_of(last))
         self._status()
 
 
@@ -798,6 +805,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         w = approval_widget(req)
         self.approval_widget = w
         self._mount(w)
+        self._remote_notify_approval(req)
         self.set_focus(None)
 
 

@@ -61,6 +61,8 @@ ENV_TEMPLATE = [
         ("OPENAI_API_KEY", "", ""),
         ("TAVILY_API_KEY", "", "web_search via Tavily"),
         ("BRAVE_API_KEY", "", "web_search via Brave"),
+        ("TELEGRAM_BOT_TOKEN", "", "optional phone bridge via python -m sophie_code.telegram"),
+        ("SOPHIE_TELEGRAM_USER_ID", "", "your numeric Telegram user ID (lock the bot to you)"),
     ]),
 ]
 

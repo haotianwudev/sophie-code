@@ -1,0 +1,562 @@
+"""Telegram bridge for SOPHIE: talk to your local SOPHIE agent from your phone with zero open ports.
+
+Uses plain `httpx` long-polling against the Telegram Bot API (no extra dependencies), shares the
+exact same `threads.sqlite` checkpointer as the desktop TUI, and renders approvals as inline
+buttons (`Approve` / `Reject` / `Auto`).
+
+Setup in ~/sophie-code-cache/.env:
+    TELEGRAM_BOT_TOKEN=<from @BotFather>
+    SOPHIE_TELEGRAM_USER_ID=<your numeric Telegram user ID>
+
+Run:
+    uv run --project F:\\workspace\\sophie-code python -m sophie_code.telegram --cwd F:\\workspace\\quant-wiki
+
+Security:
+    - Outbound HTTPS polling only (no inbound port or port-forwarding).
+    - Fail-closed allowlist: if SOPHIE_TELEGRAM_USER_ID is unset, the bot only replies with the
+      sender's numeric user ID and never runs the agent. If set, all other users are ignored.
+"""
+
+from __future__ import annotations
+
+import argparse
+import atexit
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+import httpx
+from langchain_core.messages import AIMessage, HumanMessage
+
+from sophie_code.config import Settings, init_home, resolve_home
+from sophie_code.core import titles
+from sophie_code.core.agent import (
+    PLAN_BLOCKED,
+    PLAN_BLOCKED_MESSAGE,
+    Agent,
+    approve,
+    build_agent,
+    reject,
+)
+from sophie_code.core.messages import text_of
+from sophie_code.core.prompts import PLAN_REMINDER
+from sophie_code.core.threads import checkpointer_for, new_thread_id, recent_threads
+from sophie_code.models import ensure_server
+
+MAX_MSG_LEN = 3900  # safely under Telegram's 4096-char limit
+LOCK_FILE = "telegram.lock"
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259  # STILL_ACTIVE
+            return True
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def lock_owner(home: Path) -> int | None:
+    """PID holding telegram.lock if still alive, else None."""
+    path = home / LOCK_FILE
+    if not path.is_file():
+        return None
+    try:
+        pid = int(path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+    return pid if _pid_alive(pid) else None
+
+
+def acquire_lock(home: Path) -> Path:
+    """Ensure only one SOPHIE process polls Telegram at a time."""
+    home.mkdir(parents=True, exist_ok=True)
+    path = home / LOCK_FILE
+    owner = lock_owner(home)
+    me = os.getpid()
+    if owner is not None and owner != me:
+        raise RuntimeError(
+            f"Telegram remote is already active in another SOPHIE process (PID {owner}). "
+            "Stop it first (or turn /remote off there) so only 1 agent talks on Telegram."
+        )
+    path.write_text(str(me), encoding="utf-8")
+    return path
+
+
+def release_lock(home: Path) -> None:
+    """Remove telegram.lock if owned by this process."""
+    path = home / LOCK_FILE
+    if not path.is_file():
+        return
+    try:
+        pid = int(path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        pid = None
+    if pid is None or pid == os.getpid():
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+class RemotePoller:
+    """Background polling loop attached to a live SOPHIE session (/remote)."""
+
+    def __init__(
+        self,
+        api: "TelegramAPI",
+        on_update: Callable[[dict], None],
+        on_error: Callable[[Exception], None] | None = None,
+    ) -> None:
+        self.api = api
+        self.on_update = on_update
+        self.on_error = on_error
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="sophie-telegram-remote", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=timeout)
+            self._thread = None
+
+    @property
+    def alive(self) -> bool:
+        return self._thread is not None and self._thread.is_alive() and not self._stop.is_set()
+
+    def _loop(self) -> None:
+        offset: int | None = None
+        while not self._stop.is_set():
+            try:
+                for upd in self.api.get_updates(offset, timeout=15):
+                    offset = upd["update_id"] + 1
+                    if self._stop.is_set():
+                        return
+                    self.on_update(upd)
+            except Exception as exc:  # noqa: BLE001 - retry on transient polling blips
+                if self._stop.is_set():
+                    return
+                if self.on_error is not None:
+                    self.on_error(exc)
+                self._stop.wait(3.0)
+
+
+def check_sender(user_id: int | None, chat: dict, allowed_user_id: int | None) -> str:
+    """"ok", "locked" (no allowlist set yet: tell the sender their id) or "deny". Only private chats
+    count: in a group the allowed user's messages would get answers everyone there can read."""
+    if user_id is None or (chat.get("type") or "private") != "private":
+        return "deny"
+    if allowed_user_id is None:
+        return "locked"
+    return "ok" if user_id == allowed_user_id else "deny"
+
+
+LOCKED_TEXT = ("Bot is locked until you set SOPHIE_TELEGRAM_USER_ID in ~/sophie-code-cache/.env.\n"
+               "Your numeric Telegram user ID is: {user_id}")
+
+
+def chunk_text(text: str, limit: int = MAX_MSG_LEN) -> list[str]:
+    text = (text or "").strip()
+    if not text:
+        return ["(empty response)"]
+    if len(text) <= limit:
+        return [text]
+    chunks: list[str] = []
+    rest = text
+    while len(rest) > limit:
+        cut = rest.rfind("\n\n", 0, limit)
+        if cut < limit // 2:
+            cut = rest.rfind("\n", 0, limit)
+        if cut < limit // 2:
+            cut = limit
+        chunks.append(rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+    if rest:
+        chunks.append(rest)
+    return chunks
+
+
+def format_approval(req: dict) -> str:
+    lines = ["Approval needed:"]
+    for r in req.get("action_requests", []):
+        name, args = r.get("name", "?"), r.get("args", {})
+        if name == "execute":
+            lines.append(f"$ {args.get('command', '')}")
+        elif name == "edit_file":
+            lines.append(f"edit {args.get('file_path', '')}")
+        elif name == "write_file":
+            body = str(args.get("content", ""))
+            lines.append(f"write {args.get('file_path', '')} ({len(body.splitlines())} lines)")
+        elif name == "exit_plan_mode":
+            lines.append(f"Plan:\n{str(args.get('plan', ''))[:1500]}")
+        else:
+            lines.append(f"{name} {json.dumps(args)[:350]}")
+    return "\n\n".join(lines)[:MAX_MSG_LEN]
+
+
+def approval_keyboard(req: dict) -> dict:
+    is_plan = any(r.get("name") == "exit_plan_mode" for r in req.get("action_requests", []))
+    if is_plan:
+        row = [
+            {"text": "Approve (ask)", "callback_data": "approve"},
+            {"text": "Approve (auto)", "callback_data": "auto"},
+            {"text": "Keep planning", "callback_data": "reject"},
+        ]
+    else:
+        row = [
+            {"text": "Approve", "callback_data": "approve"},
+            {"text": "Reject", "callback_data": "reject"},
+            {"text": "Auto", "callback_data": "auto"},
+        ]
+    return {"inline_keyboard": [row]}
+
+
+class TelegramError(RuntimeError):
+    """A Bot API failure, with the bot token redacted."""
+
+
+class TelegramAPI:
+    def __init__(self, token: str, client: httpx.Client | None = None) -> None:
+        self._token = token
+        self.base = f"https://api.telegram.org/bot{token}"
+        self.client = client or httpx.Client(timeout=45)
+
+    def call(self, method: str, **params: Any) -> Any:
+        """One Bot API call. The bot token is part of the URL, and httpx errors quote the URL, so
+        errors are re-raised with the token replaced and without the original exception attached:
+        the token never reaches the console, the TUI or an error report."""
+        try:
+            r = self.client.post(f"{self.base}/{method}", json=params, timeout=45)
+            r.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise TelegramError(self._redact(f"{type(exc).__name__}: {exc}")) from None
+        data = r.json()
+        if not data.get("ok"):
+            raise TelegramError(self._redact(f"Telegram API {method} failed: {data.get('description', data)}"))
+        return data.get("result")
+
+    def _redact(self, text: str) -> str:
+        return text.replace(self._token, "<token>") if self._token else text
+
+    def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict]:
+        params: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
+        if offset is not None:
+            params["offset"] = offset
+        return self.call("getUpdates", **params) or []
+
+    def send(self, chat_id: int, text: str, reply_markup: dict | None = None) -> list[dict]:
+        parts = chunk_text(text)
+        sent = []
+        for i, part in enumerate(parts):
+            params: dict[str, Any] = {"chat_id": chat_id, "text": part}
+            if reply_markup and i == len(parts) - 1:
+                params["reply_markup"] = reply_markup
+            sent.append(self.call("sendMessage", **params))
+        return sent
+
+    def edit(self, chat_id: int, message_id: int, text: str) -> None:
+        self.call("editMessageText", chat_id=chat_id, message_id=message_id, text=text[:MAX_MSG_LEN])
+
+    def answer_callback(self, callback_id: str, text: str = "") -> None:
+        self.call("answerCallbackQuery", callback_query_id=callback_id, text=text)
+
+    def typing(self, chat_id: int) -> None:
+        try:
+            self.call("sendChatAction", chat_id=chat_id, action="typing")
+        except Exception:  # noqa: BLE001 - best-effort typing indicator
+            pass
+
+
+class TelegramBridge:
+    def __init__(
+        self,
+        agent: Agent,
+        checkpointer,
+        api: TelegramAPI,
+        *,
+        allowed_user_id: int | None,
+        mode: str = "ask",
+    ) -> None:
+        self.agent = agent
+        self.checkpointer = checkpointer
+        self.api = api
+        self.allowed_user_id = allowed_user_id
+        self.mode = mode if mode in ("ask", "auto", "plan") else "ask"
+        self.thread_id = new_thread_id()
+        self.pending: dict | None = None
+
+    def _authorized(self, user_id: int | None, chat: dict) -> bool:
+        verdict = check_sender(user_id, chat, self.allowed_user_id)
+        if verdict == "locked":
+            self.api.send(chat["id"], LOCKED_TEXT.format(user_id=user_id))
+        return verdict == "ok"
+
+    def _status_text(self) -> str:
+        s = self.agent.settings
+        lines = [
+            f"SOPHIE ready ({s.provider}/{s.model})",
+            f"cwd: {self.agent.cwd}",
+            f"mode: {self.mode}",
+            f"thread: {self.thread_id}",
+        ]
+        for p in self.agent.plugins:
+            if p.status:
+                try:
+                    if seg := p.status():
+                        lines.append(seg)
+                except Exception:  # noqa: BLE001
+                    pass
+        return "\n".join(lines)
+
+    def handle_update(self, upd: dict) -> None:
+        if "callback_query" in upd:
+            self._handle_callback(upd["callback_query"])
+        elif "message" in upd:
+            self._handle_message(upd["message"])
+
+    def _handle_callback(self, cb: dict) -> None:
+        user_id = (cb.get("from") or {}).get("id")
+        msg = cb.get("message") or {}
+        chat = msg.get("chat") or {}
+        chat_id = chat.get("id")
+        if chat_id is None or not self._authorized(user_id, chat):
+            return
+        cb_id = cb.get("id", "")
+        kind = cb.get("data", "")
+        if self.pending is None:
+            self.api.answer_callback(cb_id, "No pending approval")
+            return
+        req = self.pending
+        n = len(req.get("action_requests", []))
+        approving_plan = any(r.get("name") == "exit_plan_mode" for r in req.get("action_requests", []))
+        if kind == "auto" and self.mode == "plan" and not approving_plan:
+            kind = "approve"
+        elif kind == "auto":
+            self.mode, kind = "auto", "approve"
+        elif kind == "approve" and approving_plan:
+            self.mode = "ask"
+        self.pending = None
+        label = "approved" if kind == "approve" else "rejected"
+        self.api.answer_callback(cb_id, label)
+        if msg.get("message_id"):
+            try:
+                self.api.edit(chat_id, msg["message_id"], f"{msg.get('text', '')}\n\n— {label}")
+            except Exception:  # noqa: BLE001
+                pass
+        if kind == "approve":
+            self._run(chat_id, approve(n))
+        elif approving_plan:
+            self._run(chat_id, reject(n, "The user wants to keep planning. Ask what to change, or refine the plan."))
+        else:
+            self._run(chat_id, reject(n))
+
+    def _handle_message(self, msg: dict) -> None:
+        user_id = (msg.get("from") or {}).get("id")
+        chat = msg.get("chat") or {}
+        chat_id = chat.get("id")
+        if chat_id is None or not self._authorized(user_id, chat):
+            return
+        text = (msg.get("text") or "").strip()
+        if not text:
+            return
+        if text.startswith("/"):
+            self._handle_command(chat_id, text)
+            return
+        if self.pending is not None:
+            self.api.send(chat_id, "Please tap Approve / Reject / Auto on the pending action first.")
+            return
+        content = text + (PLAN_REMINDER if self.mode == "plan" else "")
+        self._run(chat_id, {"messages": [HumanMessage(content=content)]})
+
+    def _handle_command(self, chat_id: int, text: str) -> None:
+        name, _, arg = text.partition(" ")
+        name = name.split("@")[0].lower()
+        arg = arg.strip()
+        if name in ("/start", "/help"):
+            self.api.send(
+                chat_id,
+                self._status_text()
+                + "\n\nCommands:\n"
+                "/new — start a new thread\n"
+                "/resume [n|id] — list or switch recent threads\n"
+                "/mode [ask|auto|plan] — show or switch approval mode\n"
+                "/status — show current status\n"
+                "/wiki [lint|search <q>] — wiki status, lint or search",
+            )
+        elif name == "/status":
+            self.api.send(chat_id, self._status_text())
+        elif name == "/new":
+            self.pending = None
+            self.thread_id = new_thread_id()
+            self.api.send(chat_id, f"Started new thread: {self.thread_id}")
+        elif name == "/mode":
+            if arg in ("ask", "auto", "plan"):
+                self.mode = arg
+                self.api.send(chat_id, f"mode → {self.mode}")
+            else:
+                self.api.send(chat_id, f"mode: {self.mode}  (/mode ask|auto|plan)")
+        elif name == "/resume":
+            ids = recent_threads(self.checkpointer, 10)
+            if arg:
+                tid = ids[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(ids) else arg
+                self.pending = None
+                self.thread_id = tid
+                named = titles.get(self.checkpointer, tid)
+                self.api.send(chat_id, f"Resumed: {named[0] + ' · ' if named else ''}{tid}")
+                return
+            lines = []
+            for i, tid in enumerate(ids, 1):
+                named = titles.get(self.checkpointer, tid)
+                lines.append(f"{i}. {named[0] if named else tid} ({tid})")
+            self.api.send(chat_id, "\n".join(lines) or "No conversations yet.")
+        elif name == "/wiki":
+            from sophie_code.extensions.wiki import WikiStore, resolve_wiki_root
+
+            root = resolve_wiki_root(self.agent.settings.wiki_dir, self.agent.cwd)
+            if root is None:
+                self.api.send(chat_id, "No LLM Wiki active in this cwd.")
+                return
+            store = WikiStore(root)
+            sub, _, rest = arg.partition(" ")
+            sub = sub.lower().strip()
+            if sub == "lint":
+                self.api.send(chat_id, store.format_lint(max_items=15))
+            elif sub == "search" and rest.strip():
+                hits = store.search(rest.strip(), limit=6)
+                out = "\n".join(f"- {h['path']} — {h['title']}\n  {h['summary']}" for h in hits)
+                self.api.send(chat_id, out or "No wiki pages matched.")
+            else:
+                self.api.send(chat_id, store.banner_line())
+        else:
+            self.api.send(chat_id, f"Unknown command {name}. Try /help.")
+
+    def _run(self, chat_id: int, payload: Any) -> None:
+        """One turn, as a loop: auto-approvals and plan-mode refusals resume in place (recursing once
+        per approval would hit Python's recursion limit on a long auto task). A failure gets a
+        report and up to MAX_RECOVERY recovery turns, as in the TUI."""
+        from sophie_code.core.errors import MAX_RECOVERY, recovery_prompt
+
+        cfg = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 300}
+        tries = 0
+        while True:
+            self.api.typing(chat_id)
+            interrupt = None
+            try:
+                for ns, mode, data in self.agent.graph.stream(payload, cfg, stream_mode=["updates"], subgraphs=True):
+                    for node, upd in (data or {}).items():
+                        if node == "__interrupt__":
+                            interrupt = upd[0].value if upd else None
+            except Exception as exc:  # noqa: BLE001 - report, then let the model find a way on
+                path = self.agent.reporter.report(exc, "telegram", thread=self.thread_id)
+                self.api.send(chat_id, f"Error: {type(exc).__name__}: {str(exc)[:500]}\nreport: {path}")
+                if tries >= MAX_RECOVERY:
+                    return
+                tries += 1
+                self.api.send(chat_id, f"↻ asking the model to find a way to continue ({tries}/{MAX_RECOVERY})")
+                payload = {"messages": [HumanMessage(content=recovery_prompt(exc, path))]}
+                continue
+            if not interrupt:
+                break
+            n = len(interrupt.get("action_requests", []))
+            names = [r.get("name", "") for r in interrupt.get("action_requests", [])]
+            if self.mode == "plan" and any(x in PLAN_BLOCKED for x in names):
+                payload = reject(n, PLAN_BLOCKED_MESSAGE)
+                continue
+            if self.mode == "auto":
+                payload = approve(n)
+                continue
+            self.pending = interrupt
+            self.api.send(chat_id, format_approval(interrupt), reply_markup=approval_keyboard(interrupt))
+            return
+
+        msgs = self.agent.graph.get_state(cfg).values.get("messages", [])
+        final = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), None)
+        self.api.send(chat_id, text_of(final) if final else "(done — no text response)")
+        try:
+            titles.update(self.checkpointer, self.agent.title_llm, self.thread_id, msgs)
+        except Exception:  # noqa: BLE001 - a title is never worth failing a turn
+            pass
+
+    def serve_forever(self) -> None:
+        offset: int | None = None
+        print(f"SOPHIE Telegram bridge running — cwd={self.agent.cwd}, mode={self.mode}", flush=True)
+        if self.allowed_user_id is None:
+            print("WARNING: SOPHIE_TELEGRAM_USER_ID is not set; send /start to your bot to get your ID.", flush=True)
+        while True:
+            try:
+                for upd in self.api.get_updates(offset, timeout=25):
+                    offset = upd["update_id"] + 1
+                    self.handle_update(upd)
+            except KeyboardInterrupt:
+                print("\nStopped.", flush=True)
+                return
+            except Exception as exc:  # noqa: BLE001 - transient polling errors retry cleanly
+                print(f"poll error: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                time.sleep(3)
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="sophie-telegram", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--cwd", default=None, help="workspace root (default: current directory)")
+    p.add_argument("--mode", choices=("ask", "auto", "plan"), default="ask", help="initial approval mode")
+    p.add_argument("--model", default=None, help="override SOPHIE_MODEL")
+    p.add_argument("--provider", default=None, help="override SOPHIE_PROVIDER")
+    p.add_argument("--plugin", action="append", default=[], metavar="MODULE:ATTR", help="load a plugin")
+    return p.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    args = parse_args(argv)
+    init_home(resolve_home())
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        print("Missing TELEGRAM_BOT_TOKEN in environment or ~/sophie-code-cache/.env", file=sys.stderr)
+        return 1
+    raw_uid = os.environ.get("SOPHIE_TELEGRAM_USER_ID", "").strip()
+    allowed_uid = int(raw_uid) if raw_uid.isdigit() else None
+    settings = Settings().with_(model=args.model, provider=args.provider)
+    cwd = Path(args.cwd) if args.cwd else Path.cwd()
+    ensure_server(settings, say=lambda m: print(m, file=sys.stderr, flush=True))
+    acquire_lock(settings.home)
+    atexit.register(release_lock, settings.home)
+    checkpointer = checkpointer_for(settings.threads_db)
+    agent = build_agent(settings, cwd=cwd, checkpointer=checkpointer, plugin_specs=tuple(args.plugin))
+    bridge = TelegramBridge(agent, checkpointer, TelegramAPI(token), allowed_user_id=allowed_uid, mode=args.mode)
+    try:
+        bridge.serve_forever()
+    finally:
+        release_lock(settings.home)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
