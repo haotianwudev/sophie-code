@@ -278,4 +278,4 @@ def _command(hub: McpHub | None, problems: list[str]):
         lines.append("\n`/mcp tools` or `/mcp <server>` lists the tools.")
         app.markdown("\n".join(lines))
 
-    return SlashCommand("/mcp", "[tools|server]", "MCP servers, their tools and errors", run)
+    return SlashCommand("/mcp", "[tools|server]", "MCP servers, their tools and errors", run, group="Extensions")

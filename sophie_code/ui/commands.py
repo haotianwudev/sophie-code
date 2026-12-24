@@ -22,9 +22,9 @@ from sophie_code.core.threads import recent_threads
 COMMANDS: dict[str, SlashCommand] = {}
 
 
-def command(name: str, usage: str = "", help: str = "", aliases: tuple[str, ...] = ()):
+def command(name: str, usage: str = "", help: str = "", aliases: tuple[str, ...] = (), group: str = "Plugins"):
     def deco(fn):
-        cmd = SlashCommand(name, usage, help, fn)
+        cmd = SlashCommand(name, usage, help, fn, group, aliases)
         for n in (name, *aliases):
             COMMANDS[n] = cmd
         return fn
@@ -32,40 +32,81 @@ def command(name: str, usage: str = "", help: str = "", aliases: tuple[str, ...]
     return deco
 
 
+# /help's sections, in order. A command names its group in @command(group=…) or SlashCommand(group=…);
+# anything else (e.g. a plugin's) lands under "Plugins".
+GROUPS = ("Conversation", "Modes & planning", "Model & settings", "Project & knowledge", "Extensions",
+          "Session", "Plugins")
+
+TYPING = (
+    ("`/`", "open the command menu: ↑ ↓ move · Tab completes · Enter runs · Esc closes"),
+    ("`/<skill-name> [args]`", "run a skill (see `/skills`)"),
+    ("`@path`", "attach a file: code, PDF, Excel, Parquet, SQLite, images"),
+    ("`!<cmd>`", "run a shell command yourself, no model involved"),
+    ("Enter while I work", "queue a message: it reaches me at my next step"),
+)
+
+KEYS = (
+    ("Send", "Enter sends · Shift+Enter, Ctrl+J or `\\` then Enter for a new line"),
+    ("Stop", "Esc or Ctrl+C interrupts · Esc on an approval says no · Ctrl+D quits"),
+    ("Approve", "y yes · n no · a yes, and auto-approve from now on"),
+    ("Modes", "Shift+Tab cycles ask → auto → plan"),
+    ("View", "Ctrl+R fold/unfold thinking · Ctrl+O last tool output · Ctrl+T subagent steps"),
+    ("Copy & paste", "select with the mouse to copy · right-click or Ctrl+V pastes"),
+)
+
+
+def _line(cmd: SlashCommand) -> str:
+    return f"- `{cmd.name}{(' ' + cmd.usage) if cmd.usage else ''}` — {cmd.help}"
+
+
 def help_markdown(commands: dict[str, SlashCommand]) -> str:
-    seen, lines = set(), ["**Commands**"]
-    for cmd in commands.values():
-        if cmd.name in seen:
-            continue
-        seen.add(cmd.name)
-        lines.append(f"- `{cmd.name}{(' ' + cmd.usage) if cmd.usage else ''}` {cmd.help}")
-    lines += [
-        "- `/<skill-name> [args]` run a skill (see `/skills`)",
-        "- `!<cmd>` run a shell command yourself · `@path` attach a file",
-        "",
-        "**Copy & paste** select text with the mouse: it is copied when you let go · "
-        "right-click pastes into the prompt · Ctrl+V pastes too",
-        "",
-        "**Keys** Enter send · Esc or Ctrl+C interrupt · Shift+Tab mode: ask/auto/plan · Ctrl+O last tool output · "
-        "Ctrl+R fold/unfold thinking · Ctrl+T subagent steps · Ctrl+D quit",
-    ]
+    """Commands grouped by what they are for, then typing shortcuts, then keys."""
+    unique = {cmd.name: cmd for cmd in commands.values()}  # aliases point at the same command
+    by_group: dict[str, list[SlashCommand]] = {}
+    for cmd in sorted(unique.values(), key=lambda c: c.name):
+        by_group.setdefault(cmd.group if cmd.group in GROUPS else "Plugins", []).append(cmd)
+    lines = []
+    for group in GROUPS:
+        if by_group.get(group):
+            lines += [f"**{group}**", *(_line(c) for c in by_group[group]), ""]
+    lines += ["**Typing**", *(f"- {k} — {v}" for k, v in TYPING), ""]
+    lines += ["**Keys**", *(f"- {k}: {v}" for k, v in KEYS), ""]
+    lines.append("`/help <command>` shows one command in detail.")
+    return "\n".join(lines)
+
+
+def help_detail(commands: dict[str, SlashCommand], name: str) -> str:
+    """`/help plan`: one command's usage, group and aliases; near matches when the name is unknown."""
+    key = name if name.startswith("/") else f"/{name}"
+    cmd = commands.get(key)
+    if cmd is None:
+        from sophie_code.ui.command_menu import Entry, match_commands
+
+        entries = [Entry(c.name, c.usage, c.help) for c in {c.name: c for c in commands.values()}.values()]
+        near = [e.name for e in match_commands(key, entries)][:5]
+        return f"no command `{key}`" + (f" — did you mean {', '.join(f'`{n}`' for n in near)}?" if near else "")
+    lines = [f"**`{cmd.name}{(' ' + cmd.usage) if cmd.usage else ''}`** · {cmd.group}", "", cmd.help]
+    if cmd.usage:
+        lines += ["", "`[x]` is optional, `<x>` is required, `a|b` is one of them."]
+    if cmd.aliases:
+        lines += ["", "also: " + ", ".join(f"`{a}`" for a in cmd.aliases)]
     return "\n".join(lines)
 
 
 INIT_PROMPT = """Explore this project and write (or improve) an `AGENTS.md` at its root for future coding agents: what the project is, how it is laid out, how to install, build, test and run it (exact commands), and conventions you can see in the code. Keep it short and factual; verify commands exist before listing them."""
 
 
-@command("/help", "", "this list")
+@command("/help", "[command]", "this list, or one command in detail", group="Session")
 def _help(app, arg):
-    app.markdown(help_markdown(app.commands))
+    app.markdown(help_detail(app.commands, arg) if arg else help_markdown(app.commands))
 
 
-@command("/clear", "", "start a new thread")
+@command("/clear", "", "start a new thread", group="Conversation")
 def _clear(app, arg):
     app.new_thread()
 
 
-@command("/resume", "[n|id]", "list recent conversations, or resume one", aliases=("/threads",))
+@command("/resume", "[n|id]", "list recent conversations, or resume one", aliases=("/threads",), group="Conversation")
 def _resume(app, arg):
     ids = recent_threads(app.checkpointer)
     if arg:
@@ -92,7 +133,7 @@ def _resume(app, arg):
     app.background(listing, show)
 
 
-@command("/btw", "<question>", "side question answered from the conversation, without interrupting")
+@command("/btw", "<question>", "side question answered from the conversation, without interrupting", group="Conversation")
 def _btw(app, arg):
     if not arg:
         app.info("/btw <question> — e.g. /btw which file are you editing?")
@@ -100,7 +141,7 @@ def _btw(app, arg):
     app.btw(arg)
 
 
-@command("/rename", "[title]", "name this conversation; with no title, summarise it now")
+@command("/rename", "[title]", "name this conversation; with no title, summarise it now", group="Conversation")
 def _rename(app, arg):
     if arg:
         app.rename(arg.strip()[:80])
@@ -109,12 +150,12 @@ def _rename(app, arg):
         app.retitle(force=True)
 
 
-@command("/reload", "", "rebuild SOPHIE from her settings (.env, mcp.json, wiki) without restarting")
+@command("/reload", "", "rebuild SOPHIE from her settings (.env, mcp.json, wiki) without restarting", group="Model & settings")
 def _reload(app, arg):
     app.reload()
 
 
-@command("/model", "[name [provider]]", "show or switch the model")
+@command("/model", "[name [provider]]", "show or switch the model", group="Model & settings")
 def _model(app, arg):
     s = app.agent.settings
     if not arg:
@@ -124,7 +165,7 @@ def _model(app, arg):
     app.rebuild(model=name, provider=provider.strip() or None)
 
 
-@command("/think", "[on|off]", "show or switch the model's thinking")
+@command("/think", "[on|off]", "show or switch the model's thinking", group="Model & settings")
 def _think(app, arg):
     if arg not in ("on", "off"):
         app.info(f"thinking: {'on' if app.agent.settings.think else 'off'}  (/think on|off)")
@@ -132,12 +173,12 @@ def _think(app, arg):
     app.rebuild(think=arg == "on")
 
 
-@command("/mode", "", "cycle modes: ask / auto / plan (same as Shift+Tab)")
+@command("/mode", "", "cycle modes: ask / auto / plan (same as Shift+Tab)", group="Modes & planning")
 def _mode(app, arg):
     app.toggle_mode()
 
 
-@command("/plan", "[task]", "plan mode: research read-only, then approve a plan before any edit")
+@command("/plan", "[task]", "plan mode: research read-only, then approve a plan before any edit", group="Modes & planning")
 def _plan(app, arg):
     if not arg:
         app.set_mode("ask" if app.mode == "plan" else "plan")
@@ -147,12 +188,12 @@ def _plan(app, arg):
     app.submit(arg)
 
 
-@command("/init", "", "write an AGENTS.md for this project")
+@command("/init", "", "write an AGENTS.md for this project", group="Project & knowledge")
 def _init(app, arg):
     app.submit(INIT_PROMPT, shown="/init")
 
 
-@command("/remember", "[text]", "add to long-term memory")
+@command("/remember", "[text]", "add to long-term memory", group="Project & knowledge")
 def _remember(app, arg):
     mem = app.agent.settings.memory_file
     if arg:
@@ -163,7 +204,7 @@ def _remember(app, arg):
         app.submit("Save what you learned in this conversation that will matter in future sessions to your memory file.", shown="/remember")
 
 
-@command("/skills", "[name]", "list skills, or show one; run one with /<skill-name> [args]")
+@command("/skills", "[name]", "list skills, or show one; run one with `/<skill-name> [args]`", group="Project & knowledge")
 def _skills(app, arg):
     skills = app.agent.skills()
     if arg:
@@ -194,13 +235,13 @@ def run_skill(app, name: str, arg: str) -> bool:
     return True
 
 
-@command("/agents", "", "list subagents")
+@command("/agents", "", "list subagents", group="Extensions")
 def _agents(app, arg):
     names = ["general-purpose (built in)", *app.agent.subagents]
     app.markdown("\n".join(f"- `{n}`" for n in names))
 
 
-@command("/plugins", "", "list loaded plugins and load errors")
+@command("/plugins", "", "list loaded plugins and load errors", group="Extensions")
 def _plugins(app, arg):
     a = app.agent
     lines = [f"- **{p.name}**: {len(p.subagents)} subagents, {len(p.tools)} tools" for p in a.plugins]
@@ -208,31 +249,31 @@ def _plugins(app, arg):
     app.markdown("\n".join(lines) or "_no plugins_")
 
 
-@command("/mcp", "[tools|server]", "MCP servers, their tools and errors")
+@command("/mcp", "[tools|server]", "MCP servers, their tools and errors", group="Extensions")
 def _mcp(app, arg):
     # Replaced by the MCP plugin's own /mcp when servers are configured (see mcp.py).
     app.markdown("_no MCP servers configured_ — add them to `~/sophie-code-cache/mcp.json` or the "
                  "project's `.mcp.json`, in Claude Code's format (see the manual)")
 
 
-@command("/wiki", "[lint|index|log|search <q>|links <path>]", "LLM Wiki status, lint, index, search and links")
+@command("/wiki", "[lint|index|log|search <q>|links <path>]", "LLM Wiki status, lint, index, search and links", group="Project & knowledge")
 def _wiki(app, arg):
     # Replaced by the wiki plugin's own /wiki when a wiki root is detected (see wiki.py).
     app.markdown("_no LLM Wiki active_ — open a folder with `wiki/` plus `index.md`, `raw/`, or `log.md`, "
                  "or set `SOPHIE_WIKI_DIR` in `~/sophie-code-cache/.env`")
 
 
-@command("/remote", "[on|off|status]", "attach Telegram to this live session (1 agent owner)")
+@command("/remote", "[on|off|status]", "attach Telegram to this live session (1 agent owner)", group="Extensions")
 def _remote(app, arg):
     app.toggle_remote(arg)
 
 
-@command("/tokens", "", "token usage")
+@command("/tokens", "", "token usage", group="Model & settings")
 def _tokens(app, arg):
     extra = app.agent.usage()
     app.info(f"this thread: {app.tokens:,} tokens" + (f" · plugins: {extra}" if extra else ""))
 
 
-@command("/quit", "", "exit", aliases=("/exit",))
+@command("/quit", "", "exit", aliases=("/exit",), group="Session")
 def _quit(app, arg):
     app.exit()

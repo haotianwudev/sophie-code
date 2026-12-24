@@ -76,6 +76,7 @@ sophie_code/
   extensions/                  ways to extend SOPHIE without editing it
     plugins.py                 Plugin, PluginContext, SlashCommand, discovery (BUILTIN, entry points, specs)
     skills.py  mcp.py  wiki.py SKILL.md discovery · MCP servers · LLM Wiki toolkit (built-in plugins)
+    wiki_viewer.py             zero-dep local read-only web viewer (`127.0.0.1`) for `/wiki viewer`
   ui/                          the terminal UI (the only place Textual is imported)
     app.py                     SophieApp: layout, input, the run, streaming, approvals flow, modes
     boot.py  talk.py           mixins: startup splash · mid-turn queue and /btw

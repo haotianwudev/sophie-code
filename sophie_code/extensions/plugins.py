@@ -36,6 +36,8 @@ class SlashCommand:
     usage: str
     help: str
     run: Callable  # (app, arg: str) -> None
+    group: str = "Plugins"  # its section in /help (ui/commands.py GROUPS)
+    aliases: tuple[str, ...] = ()
 
 
 @dataclass

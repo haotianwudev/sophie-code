@@ -201,7 +201,7 @@ commands included):
 
 | Command | Action |
 |---|---|
-| `/help` | commands and keys |
+| `/help`, `/help <command>` | commands grouped by purpose, typing shortcuts and keys; or one command in detail |
 | `/clear` | start a new conversation |
 | `/resume`, `/resume <n or id>` | list recent conversations by title, or resume one (`/threads` also works) |
 | `/rename [title]` | name this conversation; with no title, SOPHIE summarises it now |
@@ -211,7 +211,7 @@ commands included):
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
-| `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, and page link graph |
+| `/wiki`, `/wiki viewer [port\|stop]\|lint\|index\|log\|search <q>\|links <path>` | LLM Wiki local web viewer, status, health lint, index rebuild, recent log, search, and page link graph |
 | `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model [name [provider]]` | show or switch the model mid-session |
@@ -319,6 +319,11 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   `wiki_append_log`.
 - **Format:** pages live at `wiki/<category>/<slug>.md` with `[[category/slug|Title]]` wikilinks
   and `related:` frontmatter. `raw/` is never modified.
+- **Web viewer:** run `/wiki viewer` (or `/wiki view`, optional `[port|stop]`) to open a local
+  read-only browser UI (`127.0.0.1`) with full-text search, category filters, clickable wikilinks,
+  KaTeX math rendering, outline TOC, outbound/backlink/suggested link rails, `CATALOG.md` /
+  `catalogs/*.md` browsing, `raw/` file search, lint health, and log history. You can also launch
+  it standalone with `uv run python -m sophie_code.extensions.wiki_viewer <wiki-dir> [--port N]`.
 
 ## 13. Using SOPHIE from your phone (Telegram)
 

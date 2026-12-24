@@ -93,3 +93,20 @@ def test_init_home_writes_env_once_and_env_wins(tmp_path, monkeypatch):
     monkeypatch.setenv("SOPHIE_NUM_CTX", "4096")  # the real environment wins over .env
     init_home(home)
     assert Settings().num_ctx == 4096
+
+
+def test_help_is_grouped_and_detail_works():
+    from sophie_code.ui.commands import GROUPS, help_detail
+
+    md = help_markdown(COMMANDS)
+    order = [g for g in GROUPS if f"**{g}**" in md]
+    assert order == sorted(order, key=GROUPS.index) and len(order) >= 5
+    conversation = md.split("**Conversation**")[1].split("**")[0]
+    assert "`/resume [n|id]`" in conversation and "`/btw <question>`" in conversation
+    assert "**Typing**" in md and "**Keys**" in md and "Shift+Tab" in md
+    assert md.count("`/threads") == 0  # aliases are not listed twice
+
+    plan = help_detail(COMMANDS, "plan")
+    assert plan.startswith("**`/plan [task]`** · Modes & planning") and "optional" in plan
+    assert "also: `/exit`" in help_detail(COMMANDS, "/quit")
+    assert "did you mean `/plan`" in help_detail(COMMANDS, "pla")

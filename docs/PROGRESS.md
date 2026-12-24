@@ -3,6 +3,58 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.12.0: organised /help; wiki viewer reviewed and shipped
+
+**What changed**
+- **`/help`:**
+  - Commands are grouped by purpose (Conversation, Modes & planning, Model & settings, Project &
+    knowledge, Extensions, Session, Plugins), followed by Typing shortcuts and Keys.
+  - `/help <command>` shows one command's usage, group and aliases, and suggests near matches for
+    an unknown name.
+  - `SlashCommand` gains `group` and `aliases`; every built-in and plugin command declares its
+    group.
+- **Wiki viewer** (`extensions/wiki_viewer.py`, `/wiki viewer`), shipped with review fixes:
+  - **DNS rebinding guard:** only requests addressed to `127.0.0.1:<port>` / `localhost:<port>`
+    are answered; anything else gets 403.
+  - **Safe links:** only http(s) and mailto links become clickable. A `javascript:` link in a page
+    (pages are partly model-written) would run script in the viewer.
+  - **Local-first:** Google Fonts dropped in favour of system fonts. KaTeX is pinned with SRI
+    hashes, so a changed CDN copy is refused and math falls back to code text.
+  - An unused import fixed (CI lint).
+
+**Verified**
+- `uv run pytest -q`: 109 passed; `ruff --select F` clean. New tests: grouped help (order, sections,
+  aliases once), `/help plan`, alias and near-match detail; viewer foreign Host → 403, no web fonts,
+  two SRI hashes, the link allowlist present.
+- Live on `F:\workspace\quant-wiki`:
+  - meta: 284 pages in 198 ms; search "volatility risk premium" returned 50 hits in 106 ms (top
+    `options-vol/volatility-risk-premium`)
+  - a foreign Host got 403
+  - a headless-Chrome screenshot of the home page looked right
+- `/help` screenshot checked.
+
+## 2026-12-23 — v0.12.0: `/wiki viewer` local web UI
+
+**What changed**
+- New `sophie_code/extensions/wiki_viewer.py`: zero-dependency read-only HTTP viewer bound to
+  `127.0.0.1` (daemon thread, reused per wiki root) plus standalone CLI mode
+  (`python -m sophie_code.extensions.wiki_viewer <wiki-dir> [--port N] [--no-open]`).
+- Wired `/wiki viewer [port|stop]` (and alias `/wiki view`) into `sophie_code/extensions/wiki.py`.
+- Features: Home dashboard (stats, clickable field cards, raw catalog shortcuts, recent log),
+  dark/light theme (`t`), instant search (`/`), field & color-coded `type` pills, breadcrumbs +
+  copy-wikilink toast, reading progress bar, Markdown callouts (`[!NOTE]`/`[!TIP]`/`[!WARNING]`/`[!CAUTION]`),
+  clickable `[[field/slug|Title]]` wikilinks, KaTeX math (offline fallback), scroll-spy outline TOC,
+  outbound/backlink/suggested link rails, `CATALOG.md` / `catalogs/*.md` browsing, `raw/` format
+  filters, lint health, and log history.
+- Path safety: read-only GET endpoints, strict traversal checks, and allowlisted root docs /
+  `catalogs/*.md`.
+
+**Verified**
+- `uv run pytest -q`: **107 passed** (including new `tests/test_wiki_viewer.py` covering all endpoints,
+  path safety, server reuse/stop, and the `/wiki viewer` command).
+- Live smoke test against `F:\workspace\quant-wiki`: 284 pages, 1,131 raw files, all 9 docs/catalogs,
+  `kelly` search (11 hits, top `factor-investing/kelly-criterion`), and lint (0 broken, 0 collisions).
+
 ## 2026-12-23 — v0.11.0: the "/" command menu
 
 **What changed**
