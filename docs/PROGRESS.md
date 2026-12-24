@@ -23,7 +23,7 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   with titles); the Runs tab takes `?project=`.
 
 **Verified**
-- `uv run pytest -q`: 151 passed (7 new in `test_projects.py`), ruff clean.
+- `uv run pytest -q`: 145 passed (7 new in `test_projects.py`), ruff clean.
 - Live on Qwen4, isolated SOPHIE_HOME: a project whose progress said "backtest a 30-delta put with
   oos_start 2021-10-01". Session 1, prompt "continue": ran it (run tagged), saved progress with the
   run id and next steps (sweep exits). Session 2, "continue with the first next step": ran the
