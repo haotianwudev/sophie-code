@@ -9,6 +9,9 @@ care that LangChain's generic factory does not give them:
   `reasoning_content` is kept (stock ChatOpenAI drops it) so the UI can show the model thinking.
 - `ollama`: a local Ollama server, with `num_ctx` set explicitly (Ollama's default is 4096).
 - `deepseek`: DeepSeek's API through langchain-deepseek, which keeps deepseek-reasoner's thinking.
+- `opencode` (aliases: zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, including its free
+  `*-free` models. The key comes from SOPHIE_API_KEY, OPENCODE_API_KEY, or the OpenCode CLI's own login;
+  each model's context window comes from Zen's public catalog.
 
 Every other name is passed to LangChain's `init_chat_model` (anthropic, openai, deepseek, groq,
 google_genai, ...), so any provider LangChain knows works once its package is installed.
@@ -26,6 +29,7 @@ from sophie_code.config import Settings
 from sophie_code.models.registry import register
 
 LLAMACPP_URL = "http://127.0.0.1:8080/v1"
+ZEN_URL = "https://opencode.ai/zen/v1"
 
 
 # Recommended sampling by model family (from the model cards), sent with each request so a bare
@@ -123,3 +127,62 @@ def _deepseek(s: Settings) -> BaseChatModel:
     if s.base_url:
         kwargs["api_base"] = s.base_url
     return ChatDeepSeek(model=s.model, temperature=0, stream_usage=True, **kwargs)
+
+
+# ---- OpenCode Zen -------------------------------------------------------------------------------
+
+def opencode_key(s: Settings) -> str | None:
+    """SOPHIE_API_KEY, then OPENCODE_API_KEY, then the OpenCode CLI's login (its auth.json)."""
+    import json
+    import os
+    from pathlib import Path
+
+    if s.api_key or os.environ.get("OPENCODE_API_KEY"):
+        return s.api_key or os.environ["OPENCODE_API_KEY"]
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    try:
+        entry = json.loads((base / "opencode" / "auth.json").read_text(encoding="utf-8")).get("opencode") or {}
+        return entry.get("key") or None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+@cache
+def zen_catalog(url: str = ZEN_URL) -> dict[str, dict]:
+    """Zen's model list (public, no key), by id; {} when it cannot be read. Read once per process."""
+    import httpx
+
+    try:
+        data = httpx.get(f"{url.rstrip('/')}/models", timeout=5).json().get("data") or []
+        return {m["id"]: m for m in data if isinstance(m, dict) and m.get("id")}
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return {}
+
+
+def zen_window(model: dict) -> int | None:
+    limit = model.get("limit") or {}
+    value = limit.get("input") or limit.get("context")
+    return value if isinstance(value, int) and value > 0 else None
+
+
+def zen_free(model: dict) -> bool:
+    """A text model whose listed input and output prices are both zero."""
+    text = (model.get("cost") or {}).get("text") or {}
+    prices = [(text.get(k) or {}).get("price") for k in ("input", "output")]
+    return bool(text) and all(p == 0 for p in prices)
+
+
+@register("opencode", "zen", "opencode-zen")
+def _opencode(s: Settings) -> BaseChatModel:
+    """OpenCode Zen (OpenAI-compatible). Free models end in -free; `/model` shows the window."""
+    key = opencode_key(s)
+    if not key:
+        raise RuntimeError("OpenCode Zen needs a key: OPENCODE_API_KEY in ~/sophie-code-cache/.env, or log in "
+                           "with the OpenCode CLI (`opencode auth login`)")
+    url = s.base_url or ZEN_URL
+    llm = _chat_openai_compatible()(model=s.model, base_url=url, api_key=key, stream_usage=True, timeout=600,
+                                    temperature=0)
+    window = zen_window(zen_catalog(url).get(s.model, {})) if not s.context_window else None
+    if window:
+        llm.profile = {**(llm.profile or {}), "max_input_tokens": window}
+    return llm

@@ -61,6 +61,24 @@ def _read_env_file(path: Path) -> dict[str, str]:
     return {k: v for k, v in dotenv_values(path).items() if v is not None} if path.is_file() else {}
 
 
+# What to set for each common request; config_get prints it after the settings, so the model knows
+# which keys go together (a provider needs its key, SOPHIE_PROVIDER and SOPHIE_MODEL).
+RECIPES = """How to set things up (then the user runs /reload):
+- OpenCode Zen: OPENCODE_API_KEY=<key> (without it, the OpenCode CLI's own login is used). As the main
+  model: SOPHIE_PROVIDER=opencode and SOPHIE_MODEL=<model id>. Ids, prices and windows are listed at
+  https://opencode.ai/zen/v1/models (web_fetch it); free models end in -free, e.g. flint-v1.1-free.
+  The context window is read from that list, nothing to set.
+- DeepSeek: DEEPSEEK_API_KEY=<key>, SOPHIE_PROVIDER=deepseek, SOPHIE_MODEL=deepseek-chat (or another id).
+- Anthropic / OpenAI: ANTHROPIC_API_KEY or OPENAI_API_KEY, SOPHIE_PROVIDER=anthropic or openai, SOPHIE_MODEL=<id>.
+- Local llama.cpp: SOPHIE_PROVIDER=llamacpp, SOPHIE_MODEL=<name>, SOPHIE_NUM_CTX = the server's -c,
+  SOPHIE_SERVER_CMD = the command that starts it.
+- Side calls (titles, project auto-save, /btw, summaries) run on SOPHIE_HELPER: auto (the free local
+  server when the main model is hosted), main, or provider:model, e.g. opencode:flint-v1.1-free to keep
+  them free without a local server.
+- A hosted model's context window when it is not known: SOPHIE_CONTEXT_WINDOW=<tokens>.
+- A key the user pasted: save it with config_set and never repeat it back in full."""
+
+
 def describe(settings: Settings, key: str | None, show_secrets: bool) -> str:
     env_file = _read_env_file(settings.env_file)
     known = known_settings()
@@ -79,6 +97,8 @@ def describe(settings: Settings, key: str | None, show_secrets: bool) -> str:
         if value and SECRET.search(k) and not show_secrets:
             value = value[:4] + "…(set)"
         lines.append(f"{k} = {value!r}   [{source}]" + (f"  — {note}" if note else ""))
+    if not key:
+        lines += ["", RECIPES]
     return "\n".join(lines)
 
 
@@ -130,8 +150,11 @@ def make_config_tools(settings: Settings, cwd: Path, local_model: bool) -> list:
     @tool
     def config_set(key: str, value: str) -> str:
         """Change one of SOPHIE's settings in her .env file, e.g. SOPHIE_WIKI_DIR, SOPHIE_MODEL,
-        SOPHIE_PROVIDER, SOPHIE_NUM_CTX, SOPHIE_SERVER_CMD, SOPHIE_THINK, or an API key such as
-        DEEPSEEK_API_KEY. An empty value clears it. Applies after the user runs /reload; tell them."""
+        SOPHIE_PROVIDER, SOPHIE_NUM_CTX, SOPHIE_SERVER_CMD, SOPHIE_THINK, SOPHIE_HELPER,
+        SOPHIE_CONTEXT_WINDOW, or an API key such as OPENCODE_API_KEY or DEEPSEEK_API_KEY. Switching
+        provider takes its key, SOPHIE_PROVIDER and SOPHIE_MODEL together; config_get (no key) lists
+        what each provider needs. An empty value clears a setting. When the user pastes a key, save it
+        and never repeat it back in full. Applies after the user runs /reload; tell them."""
         key = key.strip().upper()
         if not KEY.match(key):
             return f"error: {key!r} is not a setting name (UPPER_CASE letters, digits, _)"

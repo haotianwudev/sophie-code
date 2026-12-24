@@ -44,7 +44,8 @@ class TalkMixin:
     @work(thread=True, group="btw", exit_on_error=False)
     def _btw_worker(self, question: str, tid: str) -> None:
         try:
-            answer = midturn.btw(self.agent.title_llm, self.history(tid), question)
+            answer = midturn.btw(self.agent.title_llm, self.history(tid), question,
+                                 max_chars=self.agent.helper_chars(24000))
         except Exception as exc:  # noqa: BLE001
             self.call_from_thread(self.report_error, exc, "btw")
             return

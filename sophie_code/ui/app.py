@@ -66,6 +66,7 @@ from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
 
 
+
 class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
@@ -495,7 +496,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
 
         try:
             msgs = list(agent.graph.get_state({"configurable": {"thread_id": tid}}).values.get("messages", []))
-            entry = autosave.autosave(ProjectStore(agent.settings.home), slug, agent.title_llm, msgs, tid)
+            entry = autosave.autosave(ProjectStore(agent.settings.home), slug, agent.title_llm, msgs, tid,
+                                     max_chars=agent.helper_chars(autosave.MAX_CHARS))
         except Exception as exc:  # noqa: BLE001 - a missed save is reported, never an error mid-conversation
             self.call_from_thread(self.info, f"  could not auto-save project progress: {escape(str(exc))}", "error")
             return

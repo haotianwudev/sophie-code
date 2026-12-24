@@ -26,6 +26,23 @@ class Provider:
 
 PROVIDERS: dict[str, Provider] = {}
 
+# Input windows (tokens) for hosted models whose LangChain profile has none, matched on the model
+# name's prefix, longest first. Conservative on purpose: too small only summarises early, too big
+# lets the provider reject or cut the conversation. SOPHIE_CONTEXT_WINDOW overrides any model.
+KNOWN_WINDOWS: dict[str, dict[str, int]] = {
+    "deepseek": {"deepseek-v4": 1_000_000, "deepseek-chat": 128_000, "deepseek-reasoner": 128_000,
+                 "deepseek": 128_000},
+    "opencode": {"": 128_000},   # when Zen's catalog cannot be read
+}
+
+
+def known_window(provider: str, model: str) -> int | None:
+    registered = PROVIDERS.get(_key(provider))
+    table = KNOWN_WINDOWS.get(_key(registered.name if registered else provider), {})
+    name = model.lower()
+    hit = next((p for p in sorted(table, key=len, reverse=True) if name.startswith(p)), None)
+    return table[hit] if hit is not None else None
+
 
 def _key(name: str) -> str:
     return name.lower().replace("-", "").replace("_", "").replace(".", "").replace(" ", "")
@@ -50,10 +67,14 @@ def build_model(s: Settings) -> BaseChatModel:
         from langchain.chat_models import init_chat_model
 
         kwargs = {"base_url": s.base_url} if s.base_url else {}
-        return init_chat_model(s.model, model_provider=s.provider.lower(), **kwargs)
-    llm = provider.build(s)
-    if provider.local:
-        llm.profile = {**(llm.profile or {}), "max_input_tokens": s.num_ctx}
+        llm = init_chat_model(s.model, model_provider=s.provider.lower(), **kwargs)
+    else:
+        llm = provider.build(s)
+    window = s.context_window or (s.num_ctx if provider and provider.local else None)
+    if window is None and not (isinstance(llm.profile, dict) and llm.profile.get("max_input_tokens")):
+        window = known_window(s.provider, s.model)
+    if window:
+        llm.profile = {**(llm.profile or {}), "max_input_tokens": window}
     return llm
 
 

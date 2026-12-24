@@ -79,6 +79,7 @@ sophie_code/
     registry.py                Provider, @register, resolve, build_model, check_model
     providers.py               llamacpp (default), ollama, deepseek; SAMPLING; reasoning-keeping ChatOpenAI
     server.py                  ensure_server (SOPHIE_SERVER_CMD autostart)
+    helper.py                  the helper model for side calls (SOPHIE_HELPER), its window, summarizer
   tools/                       tools on top of deepagents' built-ins
     web.py  plan.py            web_search (+ backend registry), web_fetch · exit_plan_mode
     files.py  sql.py           read_document, view_image · sql_query (per session: workspace + model)
@@ -158,8 +159,9 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `core/midturn.py` | `Inbox` and `InboxMiddleware`: mid-turn messages reach the model before its next step; `btw()` | `MIDTURN_TEMPLATE`, `BTW_SYSTEM` |
 | `core/errors.py` | `Reporter`, `open_report`, `transient`, `fault_tolerance`, `recovery_prompt`, `MAX_RECOVERY` | `TRANSIENT` names; the middleware list |
 | `models/registry.py` | `Provider`, `register`, `resolve`, `build_model`, `check_model` | `@register("name", local=True)` |
-| `models/providers.py` | llamacpp, ollama, deepseek; `ChatOpenAICompatible` keeps `reasoning_content`; `SAMPLING` | a provider; `SAMPLING["family"]` |
+| `models/providers.py` | llamacpp, ollama, deepseek, opencode (Zen: key from SOPHIE_API_KEY / OPENCODE_API_KEY / the OpenCode CLI's auth.json; window from Zen's public catalog); `ChatOpenAICompatible` keeps `reasoning_content`; `SAMPLING` | a provider; `SAMPLING["family"]` |
 | `models/server.py` | `ensure_server`: start `SOPHIE_SERVER_CMD` when the local server is down | |
+| `models/helper.py` | `resolve_helper` (auto / main / provider:model; probes the local server's `/models` for a hosted main model), `Helper` (llm with fallback to the main model, window, label), `char_budget`, `make_summarizer`, `short_model_name` | a choice in `resolve_helper` |
 | `tools/web.py` | `web_search` (backend registry), `web_fetch` | `@search_backend("name", env=…)` |
 | `tools/plan.py` | `exit_plan_mode` | |
 | `tools/files.py` | `read_document`, `view_image`, `resolve_path` | a session tool in `make_file_tools` |
@@ -293,6 +295,18 @@ runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI t
     `vision: true`.
 - Plugins get the session model through `PluginContext.llm`, so a local server never loads a second
   model.
+
+**Context windows and the helper model.**
+- `build_model` sets `profile["max_input_tokens"]`: `SOPHIE_CONTEXT_WINDOW` > `num_ctx` (local) >
+  the provider's own profile (LangChain, Zen's catalog) > `registry.KNOWN_WINDOWS` (conservative).
+  deepagents summarises at 85% of it; with no window it assumes 170k, too big for many models.
+- Side calls (titles, auto-save, `/btw`, summaries) use `Agent.helper` / `title_llm`, resolved on first
+  use. For a hosted main model `build_agent` resolves it up front and, when it is separate, replaces
+  deepagents' `SummarizationMiddleware` (same name, replaced in place) with one whose `model` is still
+  the main model (it decides when, from the main window) and whose `summarizer` is the helper, with
+  `trim_tokens_to_summarize` = 60% of the helper's window. Do not pass the helper as `model`: the
+  middleware's fractions would then be taken of the helper's window.
+- Inputs to the helper are sized by `Agent.helper_chars(cap)` (half its window at ~3 chars a token).
 
 **Context meter.** `Agent.context_window` is the model profile's `max_input_tokens`: `num_ctx` for
 local models, LangChain's profile for hosted ones, or None. The UI keeps `context_used` as the latest
@@ -581,6 +595,8 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | `__version__` says 2.2.0, pip says 2.3.0 | optopsy's `__version__` string is stale | read versions with `importlib.metadata.version` |
 | A RuntimeWarning printed over the TUI during a backtest | empyrical divides by zero on short samples; `catch_warnings` is not thread-safe and tools run in threads | a process-wide `filterwarnings` for empyrical in `engines/options.py` |
 | `/project delete 3` could have hit a different project than the one shown as 3 | the list is ordered by `updated`, which every save (now every turn) restamps | numbers resolve against the listing the command last showed (`app.project_listing`) |
+| DeepSeek showed no context meter and summarised only at 170k tokens | LangChain has no profile for DeepSeek, so `max_input_tokens` was None and deepagents fell back to 170k | `KNOWN_WINDOWS` in models/registry.py; `SOPHIE_CONTEXT_WINDOW` for anything else |
+| The helper's label was a whole GGUF path and Qwen sampling did not apply | llama-server names its model by file path | `short_model_name` keeps the file name, lower case, without the shard suffix |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
 
 ## 8. Safety

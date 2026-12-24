@@ -237,7 +237,34 @@ commands included):
 | `llamacpp` (default) | `--model qwen4` | Any OpenAI-compatible server; `--base-url` for another host or port. Aliases: `llama`, `vllm`, `openai-compatible`. |
 | `ollama` | `--provider ollama --model qwen3.5:latest` | Sets `num_ctx` from `SOPHIE_NUM_CTX` |
 | `deepseek` | `--provider deepseek --model deepseek-reasoner` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
+| `opencode` | `--provider opencode --model flint-v1.1-free` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
+
+**Setting up by asking.** Paste a key and say what you want, e.g. *"Here is my OpenCode key: sk-… .
+Set SOPHIE up to use OpenCode's free flint model as the main model."* SOPHIE saves the key (without
+repeating it), sets `SOPHIE_PROVIDER` and `SOPHIE_MODEL`, and asks you to `/reload`. `config_get`
+tells her what each provider needs.
+
+**Context windows.** Each model's window drives the context meter and when SOPHIE summarises:
+local models use `SOPHIE_NUM_CTX`, OpenCode models the window Zen lists, DeepSeek a conservative
+built-in value (128k, 1M for `deepseek-v4*`), other hosted models LangChain's profile.
+`SOPHIE_CONTEXT_WINDOW=<tokens>` sets it for any model. `/model` shows the window in use.
+
+**The helper model: keep side calls free.** Conversation titles, project auto-save, `/btw` and
+context summaries run on a helper model, so a paid main model is billed only for the work itself.
+`SOPHIE_HELPER`:
+
+| Value | Helper |
+|---|---|
+| `auto` (default) | a local main model helps itself (thinking off); a hosted one (DeepSeek, OpenCode, …) uses the local llama.cpp server when it answers at `SOPHIE_HELPER_URL` (default `http://127.0.0.1:8080/v1`), else the main model |
+| `main` | always the main model, thinking off |
+| `provider:model` | a given model, e.g. `opencode:flint-v1.1-free` to keep side calls free without a local server |
+
+A separate helper falls back to the main model if it fails (say the local server stopped), so a
+title or progress entry is never lost. What SOPHIE sends it is cut to fit the helper's own window:
+summaries of a long DeepSeek conversation on a 32k local helper cover the most recent part of the
+old history, and the rest stays readable in `/conversation_history/`. `/model` and `sophie --check`
+show which helper is in use.
 
 For a local model, keep `SOPHIE_NUM_CTX` equal to the server's `-c`. Qwen4's cache is small (about
 11 KB per token with `-ctk q8_0 -ctv q4_0`), so 64k to 128k is practical even on a 12 GB GPU:

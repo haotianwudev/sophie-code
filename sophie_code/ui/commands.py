@@ -163,7 +163,15 @@ def _reload(app, arg):
 def _model(app, arg):
     s = app.agent.settings
     if not arg:
-        app.info(f"model: {s.provider}/{s.model}")
+        def describe() -> str:  # resolving the helper may probe the local server: off the UI thread
+            a = app.agent
+            h = a.helper
+            win = f"{a.context_window:,} tokens" if a.context_window else "unknown (SOPHIE_CONTEXT_WINDOW sets it)"
+            hwin = f"{h.window:,} tokens" if h.window else "unknown"
+            return (f"model: {s.provider}/{s.model} · window {win}\n"
+                    f"helper (titles, auto-save, /btw, summaries): {h.label} · window {hwin}  (SOPHIE_HELPER)")
+
+        app.background(describe, app.info)
         return
     name, _, provider = arg.partition(" ")
     app.rebuild(model=name, provider=provider.strip() or None)

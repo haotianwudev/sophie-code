@@ -526,7 +526,8 @@ class TelegramBridge:
         from sophie_code.projects.store import ProjectStore
 
         try:
-            entry = autosave.autosave(ProjectStore(s.home), s.project, self.agent.title_llm, msgs, self.thread_id)
+            entry = autosave.autosave(ProjectStore(s.home), s.project, self.agent.title_llm, msgs, self.thread_id,
+                                         max_chars=self.agent.helper_chars(autosave.MAX_CHARS))
         except Exception as exc:  # noqa: BLE001 - a missed save never fails a turn
             print(f"could not auto-save project progress: {exc}", file=sys.stderr, flush=True)
             return

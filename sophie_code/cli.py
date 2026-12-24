@@ -96,7 +96,7 @@ def _final(agent: Agent, cfg, checkpointer) -> int:
 
         try:
             autosave.autosave(ProjectStore(agent.settings.home), agent.settings.project, agent.title_llm, msgs,
-                              cfg["configurable"]["thread_id"])
+                              cfg["configurable"]["thread_id"], max_chars=agent.helper_chars(autosave.MAX_CHARS))
         except Exception as exc:  # noqa: BLE001 - a missed save never fails a run
             print(f"could not auto-save project progress: {exc}", file=sys.stderr)
     final = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), None)
@@ -182,8 +182,16 @@ def _main(args) -> int:
         if not ensure_server(settings, say=say):
             return 2
         if args.check:
-            ok, msg = check_model(build_model(settings))
+            llm = build_model(settings)
+            ok, msg = check_model(llm)
             print(f"{settings.provider}/{settings.model}: {msg}")
+            from sophie_code.models.helper import resolve_helper, window_of
+
+            try:
+                h = resolve_helper(settings, llm)
+                print(f"helper: {h.label} · window {window_of(h.chat_model) or 'unknown'}")
+            except Exception as exc:  # noqa: BLE001 - the main check decides the exit code
+                print(f"helper: could not build ({exc})")
             return 0 if ok else 1
         task = args.non_interactive or sys.stdin.read()
         return run_once(build(), task, args.auto_approve, args.quiet, checkpointer)

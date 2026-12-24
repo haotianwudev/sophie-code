@@ -3,6 +3,38 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.18.0: helper model for side calls, per-model context windows, OpenCode Zen
+
+**What changed**
+- **Helper model** (`models/helper.py`, `SOPHIE_HELPER` = auto | main | provider:model): titles, project
+  auto-save, `/btw` and deepagents' context summaries run on it. `auto` keeps a local main model as its own
+  helper and gives a hosted one (DeepSeek, OpenCode) the free local llama.cpp server when it answers. A
+  separate helper falls back to the main model on failure. Summaries: the main model's window still decides
+  when; the helper writes them (deepagents' `summarizer`), on older history trimmed to fit its window.
+- **Context windows per model**: `SOPHIE_CONTEXT_WINDOW` override, `num_ctx` for local, Zen's catalog for
+  OpenCode, `KNOWN_WINDOWS` (DeepSeek 128k, `deepseek-v4*` 1M) where LangChain has none. Helper inputs are
+  sized to the helper's window. `/model` shows model and helper with their windows; `--check` the helper.
+- **`opencode` provider** (aliases zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, free `*-free`
+  models included; key from `OPENCODE_API_KEY` or the OpenCode CLI's login.
+- `config_get` (no key) ends with setup recipes (what each provider needs, the helper, the window), and
+  `config_set` says a pasted key is saved and never repeated: "here is my OpenCode key …, use the free
+  flint model" is enough.
+
+**Verified**
+- `uv run pytest -q`: all pass; `test_helper.py`: windows table and override, budgets, every helper choice
+  (local probe faked), fallback when the helper fails, the summary written by the helper while the main
+  model keeps the window, injected models, the Zen provider (key sources, catalog windows, free check).
+- Live: `sophie --check --provider deepseek` → helper `llamacpp/qwen4-35b-a3b-ud-iq3_s (local)`, window
+  131072; the helper answered. Qwen in a scratch home, told "here is my new OpenCode key … use the free
+  flint model": saved the key without echoing it, set SOPHIE_PROVIDER=opencode and
+  SOPHIE_MODEL=flint-v1.1-free after reading the live Zen list, asked for /reload.
+- The OpenCode CLI's stored Zen key is expired (HTTP 401 `api_key_expired`); keyless free use is
+  rate-limited (429). A new key is needed before a live Zen chat test.
+
+**Next**
+- Let SOPHIE run `/` commands herself (`slash_command` tool): read-only ones at once, state-changing ones
+  with approval, conversation-switching ones after her turn.
+
 ## 2026-12-24 — v0.17.1: projects and auto-save in the standalone Telegram bridge
 
 **What changed**

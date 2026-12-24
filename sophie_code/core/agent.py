@@ -60,14 +60,27 @@ class Agent:
     injected_llm: bool = False
     reporter: Any = None
     inbox: Inbox = field(default_factory=Inbox)
-    _title_llm: Any = None
+    _helper: Any = None
+
+    @property
+    def helper(self):
+        """The helper model for side calls (models/helper.py), resolved on first use."""
+        if self._helper is None:
+            from sophie_code.models.helper import resolve_helper
+
+            self._helper = resolve_helper(self.settings, self.llm, self.injected_llm)
+        return self._helper
+
+    def helper_chars(self, cap: int) -> int:
+        """How much conversation text (characters) to send the helper: half its window, at most cap."""
+        from sophie_code.models.helper import char_budget
+
+        return char_budget(self.helper.window, cap)
 
     @property
     def title_llm(self):
-        """The same model with thinking off, for short side calls like conversation titles."""
-        if self._title_llm is None:
-            self._title_llm = self.llm if self.injected_llm else build_model(self.settings.with_(think=False))
-        return self._title_llm
+        """The model for short side calls (titles, auto-save, /btw): the helper, with its fallback."""
+        return self.helper.llm
 
     @property
     def subagents(self) -> list[str]:
@@ -158,9 +171,15 @@ def build_agent(
 
     reporter = Reporter(settings, cwd)
     inbox = Inbox()
+    helper, summary = None, []
+    if not injected and not _is_local(settings):  # a hosted main model: summaries go to the helper
+        from sophie_code.models.helper import resolve_helper
+
+        helper = resolve_helper(settings, llm)
+        summary = helper_summarization(llm, helper, backend)
     graph = create_deep_agent(
         model=llm,
-        middleware=[InboxMiddleware(inbox), *fault_tolerance(reporter)],
+        middleware=[InboxMiddleware(inbox), *fault_tolerance(reporter), *summary],
         tools=[*DEFAULT_TOOLS, *make_workspace_tools(cwd, llm, settings, _is_local(settings)),
                *(t for p in plugins for t in p.tools)],
         system_prompt=prompt,
@@ -187,4 +206,21 @@ def build_agent(
         injected_llm=injected,
         reporter=reporter,
         inbox=inbox,
+        _helper=helper,
     )
+
+
+def helper_summarization(llm, helper, backend) -> list:
+    """deepagents' SummarizationMiddleware with the summary written by a separate helper model. It
+    replaces the default by name. The main model's window still decides when to summarise and how
+    much recent history to keep; only the older part sent for summary is trimmed to fit the helper
+    (the rest is offloaded to /conversation_history/ as usual and named in the summary)."""
+    if not helper.separate:
+        return []
+    from deepagents.middleware.summarization import DEEPAGENTS_DEFAULT_SUMMARY_PROMPT, create_summarization_middleware
+
+    from sophie_code.models.helper import make_summarizer
+
+    trim = int(helper.window * 0.6) if helper.window else 20_000
+    return [create_summarization_middleware(llm, backend, trim_tokens_to_summarize=trim,
+                                            summarizer=make_summarizer(helper, DEEPAGENTS_DEFAULT_SUMMARY_PROMPT))]

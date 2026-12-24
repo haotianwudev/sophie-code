@@ -74,10 +74,10 @@ class InboxMiddleware(AgentMiddleware):
         return {"messages": [HumanMessage(content=MIDTURN_TEMPLATE.format(text=t)) for t in items]}
 
 
-def btw(llm, messages: list, question: str) -> str:
+def btw(llm, messages: list, question: str, max_chars: int = 6000) -> str:
     """Answer a side question from the conversation so far; nothing is saved."""
     reply = llm.invoke([
         SystemMessage(content=BTW_SYSTEM),
-        HumanMessage(content=f"Conversation so far:\n{transcript(messages) or '(empty)'}\n\nSide question: {question}"),
+        HumanMessage(content=f"Conversation so far:\n{transcript(messages, max_chars) or '(empty)'}\n\nSide question: {question}"),
     ])
     return text_of(reply).strip() or "(no answer)"

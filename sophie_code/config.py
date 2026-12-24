@@ -50,6 +50,9 @@ ENV_TEMPLATE = [
         ("SOPHIE_API_KEY", "", "key for SOPHIE_BASE_URL, if it needs one"),
         ("SOPHIE_NUM_CTX", "32768", "the local model's context window; match the server's -c"),
         ("SOPHIE_THINK", "1", "1 = model thinking on (shown in the UI), 0 = off"),
+        ("SOPHIE_CONTEXT_WINDOW", "", "the main model's input window in tokens; empty = known value (num_ctx for local models)"),
+        ("SOPHIE_HELPER", "auto", "model for titles, auto-save, /btw, summaries: auto (free local server when the main model is hosted), main, or provider:model"),
+        ("SOPHIE_HELPER_URL", "", "the helper's server; empty = http://127.0.0.1:8080/v1"),
         ("SOPHIE_SERVER_CMD", "", "command that starts the local model server when it is down"),
     ]),
     ("Agent", [
@@ -68,6 +71,7 @@ ENV_TEMPLATE = [
     ]),
     ("API keys (only the providers you use)", [
         ("DEEPSEEK_API_KEY", "", ""),
+        ("OPENCODE_API_KEY", "", "OpenCode Zen (provider opencode); empty = the OpenCode CLI's own login"),
         ("ANTHROPIC_API_KEY", "", ""),
         ("OPENAI_API_KEY", "", ""),
         ("TAVILY_API_KEY", "", "web_search via Tavily"),
@@ -146,6 +150,11 @@ class Settings:
     # answer inside the reasoning and an empty message; the UI flags that, and SOPHIE_THINK=0 or
     # /think turns it off.
     think: bool = field(default_factory=lambda: _env("SOPHIE_THINK", "1") == "1")
+    # The main model's input window when its profile does not say (models/registry.py).
+    context_window: int | None = field(default_factory=lambda: int(v) if (v := _env("SOPHIE_CONTEXT_WINDOW", "")) and v.isdigit() else None)
+    # The model for side calls: titles, project auto-save, /btw, context summaries (models/helper.py).
+    helper: str = field(default_factory=lambda: _env("SOPHIE_HELPER", "auto") or "auto")
+    helper_url: str | None = field(default_factory=lambda: _env("SOPHIE_HELPER_URL"))
     execute_timeout: int = field(default_factory=lambda: int(_env("SOPHIE_EXECUTE_TIMEOUT", "300")))
     home: Path = field(default_factory=resolve_home)
     plugins: tuple[str, ...] = field(

@@ -43,6 +43,10 @@ def test_config_get_shows_sources_and_masks_keys_only_for_hosted_models(settings
     assert "'sk-abcdef123'   [.env]" in local and "sk-abcdef123" not in hosted and "sk-a…(set)" in hosted
     everything = _tools(settings, workspace)["config_get"].invoke({})
     assert "SOPHIE_NUM_CTX = '32768'   [default]" in everything
+    # it says what to set for each provider, and the helper
+    assert "OPENCODE_API_KEY = ''   [default]" in everything and "SOPHIE_HELPER = 'auto'" in everything
+    assert "SOPHIE_PROVIDER=opencode" in everything and "opencode:flint-v1.1-free" in everything
+    assert "How to set things up" not in _tools(settings, workspace)["config_get"].invoke({"key": "SOPHIE_MODEL"})
 
 
 def test_bad_names_and_bad_mcp_configs_are_refused(settings, workspace):
