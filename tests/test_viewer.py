@@ -238,7 +238,7 @@ def test_viewer_sql_tool_takes_dataset_names_and_keeps_the_wiki(tmp_path, monkey
     tool = viewer.make_viewer_tools(home, cwd, wiki_dir=str(wiki_root))[0]
     try:
         out = tool.invoke({"path": "toy", "sql": "SELECT COUNT(*) FROM quotes"})
-        assert "Updated the SQLite viewer" in out and len(opened) == 1  # first push opens the tab
+        assert "Updated the data viewer" in out and len(opened) == 1  # first push opens the tab
         tool.invoke({"path": "toy", "table": "quotes"})
         assert len(opened) == 1  # later pushes reuse it
         server = viewer._ACTIVE[str(cwd.resolve())]
@@ -273,3 +273,95 @@ def test_project_viewer_command_keeps_the_wiki(tmp_path):
         assert viewer._ACTIVE[str(cwd.resolve())].store is not None  # the Wiki tab is there
     finally:
         viewer.stop_viewer(cwd)
+
+
+def test_data_tab_serves_parquet_and_csv_datasets_sandboxed(tmp_path, no_browser):
+    import pytest
+
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("duckdb")
+    home, cwd = tmp_path / "home", tmp_path / "ws"
+    cwd.mkdir()
+    # a year-partitioned Parquet dataset, a CSV dataset, and a qlib folder that must not be listed
+    for y in (2021, 2022):
+        f = tmp_path / "chain" / f"year={y}" / "data.parquet"
+        f.parent.mkdir(parents=True)
+        pd.DataFrame({"quote_date": [f"{y}-03-01", f"{y}-03-02"], "strike": [4000.0, 4010.0],
+                      "bid": [float("nan"), 1.0]}).to_parquet(f)
+    csv = tmp_path / "vix.csv"
+    csv.write_text("date,vix\n2021-01-04,22.5\n2021-01-05,21.0\n")
+    secret = tmp_path / "secret.txt"
+    secret.write_text("api key")
+    (home / "quant").mkdir(parents=True)
+    (home / "quant" / "datasets.json").write_text(json.dumps({
+        "chain": {"path": str(tmp_path / "chain"), "role": "option_chain"},
+        "vix": {"path": str(csv), "role": "series"},
+        "q": {"path": str(tmp_path / "chain"), "role": "qlib"},
+    }))
+    server = viewer.UnifiedViewerServer(home=home, cwd=cwd, port=0).start()
+    try:
+        dbs = json.loads(_get(f"{server.url}/api/sqlite/dbs")[1])["dbs"]
+        by_name = {d["name"]: d for d in dbs}
+        assert set(by_name) == {"chain (option_chain)", "vix (series)"}  # the qlib entry is skipped
+        chain, vix = by_name["chain (option_chain)"], by_name["vix (series)"]
+        assert chain["kind"] == "parquet" and chain["table"] == "chain" and vix["kind"] == "csv"
+
+        schema = json.loads(_get(f"{server.url}/api/sqlite/schema?db={chain['id']}")[1])
+        obj = schema["objects"][0]
+        assert obj["name"] == "chain" and obj["approx_rows"] == 4 and "year" in [c["name"] for c in obj["columns"]]
+        assert "2021..2022 (2 folders)" in schema["note"]
+
+        page = json.loads(_get(f"{server.url}/api/sqlite/rows?db={chain['id']}&table=chain&limit=3")[1])
+        assert len(page["rows"]) == 3 and page["more"] is True
+        assert _get(f"{server.url}/api/sqlite/rows?db={chain['id']}&table=other")[0] == 400
+
+        code, res = _post_json(f"{server.url}/api/sqlite/query",
+                               {"db": chain["id"], "sql": "SELECT year, COUNT(*) n, MAX(bid) b FROM chain GROUP BY year ORDER BY year"})
+        assert code == 200 and res["rows"][0][:2] == [2021, 2]
+        code, res = _post_json(f"{server.url}/api/sqlite/query", {"db": vix["id"], "sql": "SELECT AVG(vix) FROM vix"})
+        assert code == 200 and res["rows"][0][0] == pytest.approx(21.75)
+        # the sandbox: the dataset is readable, nothing else on disk is
+        for bad in (f"SELECT * FROM read_text('{secret.as_posix()}')", f"SELECT * FROM read_csv('{secret.as_posix()}')"):
+            code, res = _post_json(f"{server.url}/api/sqlite/query", {"db": chain["id"], "sql": bad})
+            assert code == 400 and "api key" not in json.dumps(res)
+        code, res = _post_json(f"{server.url}/api/sqlite/query", {"db": chain["id"], "sql": "COPY chain TO 'x.csv'"})
+        assert code == 400 and "read-only" in res["error"]
+        assert "Data</a>" in _get(f"{server.url}/sqlite")[1]
+    finally:
+        server.stop()
+
+
+def test_viewer_sql_pushes_a_parquet_dataset(tmp_path, no_browser):
+    import pytest
+
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("duckdb")
+    home, cwd = tmp_path / "home", tmp_path / "ws"
+    cwd.mkdir()
+    f = tmp_path / "feats.parquet"
+    pd.DataFrame({"date": pd.to_datetime(["2021-01-04", "2021-01-05"]), "vix_rank": [0.2, 0.9]}).to_parquet(f)
+    (home / "quant").mkdir(parents=True)
+    (home / "quant" / "datasets.json").write_text(json.dumps({"spx_features": {"path": str(f), "role": "series"}}))
+    tool = viewer.make_viewer_tools(home, cwd)[0]
+    try:
+        out = tool.invoke({"path": "spx_features", "sql": "SELECT * FROM spx_features WHERE vix_rank > 0.5"})
+        assert "Updated the data viewer" in out and "table `spx_features`" in out and "1 row(s)" in out
+    finally:
+        viewer.stop_viewer(cwd)
+
+
+def test_a_folder_of_parquet_files_is_listed_once(tmp_path):
+    import pytest
+
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("duckdb")
+    cwd = tmp_path / "ws"
+    chunks = cwd / "data" / "processed"
+    chunks.mkdir(parents=True)
+    for m in range(1, 6):
+        pd.DataFrame({"m": [m]}).to_parquet(chunks / f"spx_eod_2021{m:02d}.parquet")
+    found = viewer.discover_sqlite_dbs(None, cwd)
+    names = [d["name"] for d in found.values()]
+    assert names == ["data/processed/ (5 files)"]
+    entry = next(iter(found.values()))
+    assert viewer.duck_query(entry, "SELECT SUM(m) FROM processed")["rows"] == [[15]]

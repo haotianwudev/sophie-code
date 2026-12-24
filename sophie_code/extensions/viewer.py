@@ -1,6 +1,7 @@
 """Unified local web viewer for SOPHIE (`127.0.0.1`, read-only): Wiki, SQLite explorer, quant runs.
 
-Tabs: Wiki (`/`, when a wiki is active), SQLite (`/sqlite`), Runs (`/runs`: stored backtests with
+Tabs: Wiki (`/`, when a wiki is active), Data (`/sqlite`: SQLite files and every registered dataset,
+Parquet folders and CSV included, read through DuckDB), Runs (`/runs`: stored backtests with
 their equity curve, metrics, in-sample / out-of-sample split and tearsheet, when the quant extra is
 installed). Launched from SOPHIE via `/viewer [wiki|sql [path]|runs [id]|port|stop]`, or standalone:
 
@@ -14,6 +15,10 @@ Security:
 - Allowlisted database IDs only (never accepts arbitrary filesystem paths over HTTP).
 - SQLite opened with `mode=ro` + `PRAGMA query_only = ON`, checked by `tools.sql.check_sql`,
   capped at 200 rows per page (max 1000 for queries), and guarded by `tools.sql._watchdog`.
+- Parquet / CSV: a fresh in-memory DuckDB per call with one view over the dataset, then
+  `enable_external_access=false` with only that dataset's folder (or file) allowed, and the configuration
+  locked: a query can read the dataset and nothing else on disk (no read_text of .env, no COPY, no ATTACH).
+  Same statement check, row caps and timeout as SQLite.
 - Reuses `wiki_viewer.py`'s Wiki API and local-first HTML (pinned KaTeX SRI, zero web fonts).
 """
 
@@ -46,27 +51,66 @@ def _db_id(path: Path) -> str:
     return hashlib.sha1(str(path.resolve()).encode("utf-8")).hexdigest()[:10]
 
 
+CSV_SUFFIXES = (".csv", ".tsv")
+_DIR_SIZES: dict[tuple[str, int], int] = {}
+
+
+def data_kind(p: Path) -> str | None:
+    """sqlite (by its header), parquet (a file, or a folder holding .parquet files), csv; None otherwise."""
+    try:
+        if p.is_dir():
+            return "parquet" if next(p.rglob("*.parquet"), None) else None
+        if not p.is_file():
+            return None
+        if p.suffix.lower() == ".parquet":
+            return "parquet"
+        if p.suffix.lower() in CSV_SUFFIXES:
+            return "csv"
+        with p.open("rb") as f:
+            return "sqlite" if f.read(16).startswith(b"SQLite format 3") else None
+    except OSError:
+        return None
+
+
+def _size(p: Path) -> int:
+    if p.is_file():
+        return p.stat().st_size
+    key = (str(p), p.stat().st_mtime_ns)  # a folder: summed once per change of its top level
+    if key not in _DIR_SIZES:
+        _DIR_SIZES[key] = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+    return _DIR_SIZES[key]
+
+
+def _view_name(name: str) -> str:
+    out = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in name).strip("_").lower()
+    return out or "data"
+
+
 def discover_sqlite_dbs(home: Path | None, cwd: Path, extra: list[Path] | None = None) -> dict[str, dict]:
-    """Return `{db_id: {"id", "name", "path", "source", "size"}}` for known SQLite databases."""
+    """`{id: {"id", "name", "path", "source", "size", "kind", "table"}}` for every data source the viewer
+    shows: SQLite files, and Parquet folders / files and CSV files (registered datasets, workspace files).
+    `table` is the view name a Parquet/CSV source is queried by (the dataset's name)."""
     found: dict[str, dict] = {}
 
-    def add(p: Path, source: str, label: str = "") -> None:
+    def add(p: Path, source: str, label: str = "", table: str = "") -> None:
         try:
             rp = p.expanduser().resolve()
         except OSError:
             return
-        if not rp.is_file():
+        kind = data_kind(rp)
+        if kind is None:
             return
         try:
-            with rp.open("rb") as f:
-                if not f.read(16).startswith(b"SQLite format 3"):
-                    return
-            size = rp.stat().st_size
+            size = _size(rp)
         except OSError:
             return
         did = _db_id(rp)
+        entry = {"id": did, "name": label or rp.name, "path": str(rp), "source": source, "size": size,
+                 "kind": kind, "table": _view_name(table or rp.stem)}
         if did not in found:
-            found[did] = {"id": did, "name": label or rp.name, "path": str(rp), "source": source, "size": size}
+            found[did] = entry
+        elif source == "dataset":  # opened by path and also registered: the dataset's name and table win
+            found[did].update(name=entry["name"], table=entry["table"], source="dataset")
 
     for p in extra or []:
         add(p, "opened")
@@ -80,17 +124,24 @@ def discover_sqlite_dbs(home: Path | None, cwd: Path, extra: list[Path] | None =
                 data = json.loads(ds_file.read_text(encoding="utf-8"))
                 for name, entry in (data or {}).items():
                     p_str = entry.get("path", "")
-                    if p_str and Path(p_str).suffix.lower() in sql_tools.SQLITE_SUFFIXES:
-                        add(Path(p_str), "dataset", f"{name} ({Path(p_str).name})")
+                    if p_str and entry.get("role") != "qlib":  # every table-like dataset, whatever its format
+                        add(Path(p_str), "dataset", f"{name} ({entry.get('role', 'table')})", table=name)
             except (OSError, ValueError):
                 pass
 
     if cwd.is_dir():
         for root_dir, dirs, files in _walk_limited(cwd, max_depth=2):
             dirs[:] = [d for d in sorted(dirs) if d not in _SKIP_DIRS]
+            parquets = [fn for fn in sorted(files) if fn.lower().endswith(".parquet")]
             for fn in sorted(files):
                 if Path(fn).suffix.lower() in sql_tools.SQLITE_SUFFIXES:
                     add(root_dir / fn, "workspace")
+            # a folder of Parquet files is one table (monthly chunks, per-run trades): list it once
+            if len(parquets) > 1:
+                rel = root_dir.relative_to(cwd).as_posix() if root_dir != cwd else "."
+                add(root_dir, "workspace", f"{rel}/ ({len(parquets)} files)", table=root_dir.name)
+            elif parquets:
+                add(root_dir / parquets[0], "workspace")
 
     if home is not None:
         for rel, label in (
@@ -203,6 +254,113 @@ def sqlite_query(path: Path, sql: str, max_rows: int = 200) -> dict:
         conn.close()
 
 
+def _duck_view(entry: dict):
+    """(connection, view) for a Parquet/CSV source, locked down to that source's files."""
+    import duckdb
+
+    p = Path(entry["path"])
+    q = p.as_posix().replace("'", "''")
+    if entry["kind"] == "parquet":
+        src = (f"read_parquet('{q}/**/*.parquet', hive_partitioning = true, union_by_name = true)"
+               if p.is_dir() else f"read_parquet('{q}')")
+    else:
+        src = f"read_csv_auto('{q}')"
+    con = duckdb.connect()
+    view = entry.get("table") or "data"
+    con.execute(f"CREATE VIEW {_q(view)} AS SELECT * FROM {src}")
+    con.execute(f"SET allowed_directories = ['{q}']" if p.is_dir() else f"SET allowed_paths = ['{q}']")
+    con.execute("SET enable_external_access = false")
+    con.execute("SET lock_configuration = true")
+    return con, view
+
+
+def _duck_run(entry: dict, fn):
+    """Run fn(con, view) with the SQLite-like timeout; DuckDB errors come back as ValueError."""
+    import duckdb
+
+    con, view = _duck_view(entry)
+    timer = threading.Timer(sql_tools.TIMEOUT, con.interrupt)
+    timer.daemon = True
+    timer.start()
+    try:
+        return fn(con, view)
+    except duckdb.InterruptException:
+        raise ValueError(f"stopped after {sql_tools.TIMEOUT:.0f}s") from None
+    except duckdb.Error as exc:
+        raise ValueError(str(exc).splitlines()[0]) from None
+    finally:
+        timer.cancel()
+        con.close()
+
+
+def duck_schema(entry: dict) -> dict:
+    def go(con, view):
+        cols = [{"name": r[0], "type": r[1], "pk": False, "notnull": r[2] == "NO"}
+                for r in con.execute(f"DESCRIBE {_q(view)}").fetchall()]
+        rows = None
+        if entry["kind"] == "parquet" or entry.get("size", 0) < 100_000_000:  # Parquet counts from metadata
+            rows = int(con.execute(f"SELECT COUNT(*) FROM {_q(view)}").fetchone()[0])
+        return cols, rows
+
+    cols, rows = _duck_run(entry, go)
+    p = Path(entry["path"])
+    years = sorted(d.name[5:] for d in p.glob("year=*")) if p.is_dir() else []
+    note = f"partitioned by year: {years[0]}..{years[-1]} ({len(years)} folders)" if years else ""
+    return {"path": str(p), "name": entry["name"], "kind": entry["kind"], "note": note,
+            "objects": [{"name": entry.get("table") or "data", "type": entry["kind"], "approx_rows": rows,
+                         "columns": cols, "indexes": [], "sql": ""}]}
+
+
+def duck_rows(entry: dict, table: str, limit: int = 50, offset: int = 0) -> dict:
+    limit = max(1, min(int(limit), MAX_PREVIEW_ROWS))
+    offset = max(0, int(offset))
+    if table != entry.get("table"):
+        raise ValueError(f"no table or view named {table!r}")
+
+    def go(con, view):
+        cur = con.execute(f"SELECT * FROM {_q(view)} LIMIT ? OFFSET ?", [limit + 1, offset])
+        cols = [d[0] for d in cur.description or []]
+        return cols, cur.fetchmany(limit + 1)
+
+    cols, raw = _duck_run(entry, go)
+    return {"table": table, "columns": cols, "rows": [_json_row(r) for r in raw[:limit]], "offset": offset,
+            "limit": limit, "more": len(raw) > limit}
+
+
+def duck_query(entry: dict, sql: str, max_rows: int = 200) -> dict:
+    problem = sql_tools.check_sql(sql)
+    if problem:
+        raise ValueError(problem)
+    max_rows = max(1, min(int(max_rows), MAX_QUERY_ROWS))
+
+    def go(con, view):
+        cur = con.execute(sql_tools._strip_comments(sql).rstrip(";").strip())
+        cols = [d[0] for d in cur.description or []]
+        return cols, cur.fetchmany(max_rows + 1)
+
+    cols, raw = _duck_run(entry, go)
+    return {"columns": cols, "rows": [_json_row(r) for r in raw[:max_rows]], "count": min(len(raw), max_rows),
+            "more": len(raw) > max_rows}
+
+
+def data_schema(entry: dict) -> dict:
+    if entry.get("kind", "sqlite") == "sqlite":
+        return {**sqlite_schema(Path(entry["path"])), "kind": "sqlite", "note": ""}
+    return duck_schema(entry)
+
+
+def data_rows(entry: dict, table: str, limit: int = 50, offset: int = 0) -> dict:
+    if entry.get("kind", "sqlite") == "sqlite":
+        return sqlite_rows(Path(entry["path"]), table, limit=limit, offset=offset)
+    return duck_rows(entry, table, limit=limit, offset=offset)
+
+
+def data_query(entry: dict, sql: str, max_rows: int = 200) -> dict:
+    if entry.get("kind", "sqlite") == "sqlite":
+        return sqlite_query(Path(entry["path"]), sql, max_rows=max_rows)
+    return duck_query(entry, sql, max_rows=max_rows)
+
+
 def _json_row(row: tuple) -> list[Any]:
     out = []
     for v in row:
@@ -222,7 +380,7 @@ def _wiki_html_with_sqlite_link(has_runs: bool = False) -> str:
     """Reuse wiki_viewer's local-first HTML with SQLite, Runs and Projects tab links in the header."""
     style = ("height:29px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;"
              "color:var(--muted);text-decoration:none;font-size:12.5px;font-weight:500;")
-    nav = (f'<a href="/sqlite" style="{style}">SQLite</a>' + (f'<a href="/runs" style="{style}">Runs</a>' if has_runs else "")
+    nav = (f'<a href="/sqlite" style="{style}">Data</a>' + (f'<a href="/runs" style="{style}">Runs</a>' if has_runs else "")
            + f'<a href="/projects" style="{style}">Projects</a>')
     return wiki_viewer._HTML.replace("</nav>", f"{nav}</nav>", 1)
 
@@ -388,7 +546,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                     self._json(404, {"error": "database not found"})
                     return
                 try:
-                    self._json(200, sqlite_schema(Path(db["path"])))
+                    self._json(200, data_schema(db))
                 except (sqlite3.DatabaseError, ValueError, OSError) as exc:
                     self._json(400, {"error": str(exc)})
                 return
@@ -401,7 +559,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 try:
                     limit = int(qs.get("limit", ["50"])[0])
                     offset = int(qs.get("offset", ["0"])[0])
-                    self._json(200, sqlite_rows(Path(db["path"]), table, limit=limit, offset=offset))
+                    self._json(200, data_rows(db, table, limit=limit, offset=offset))
                 except (sqlite3.DatabaseError, ValueError, OSError) as exc:
                     self._json(400, {"error": str(exc)})
                 return
@@ -474,7 +632,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 self._json(404, {"error": "database not found"})
                 return
             try:
-                res = sqlite_query(Path(db["path"]), str(body.get("sql") or ""), int(body.get("max_rows") or 200))
+                res = data_query(db, str(body.get("sql") or ""), int(body.get("max_rows") or 200))
                 self._json(200, res)
             except (sqlite3.DatabaseError, ValueError, OSError) as exc:
                 self._json(400, {"error": str(exc)})
@@ -508,7 +666,7 @@ class UnifiedViewerServer:
 
     def add_db(self, path: Path) -> str | None:
         rp = path.expanduser().resolve()
-        if not rp.is_file():
+        if data_kind(rp) is None:
             return None
         with self._dbs_lock:
             if rp not in self.extra_dbs:
@@ -529,17 +687,17 @@ class UnifiedViewerServer:
         """Open `path` in the viewer and push a table preview or read-only SQL query to the browser."""
         did = self.add_db(path)
         if did is None:
-            raise ValueError(f"not a readable SQLite database: {path}")
+            raise ValueError(f"not a SQLite database, Parquet file or folder, or CSV: {path}")
         result = None
         err = ""
         if sql.strip():
             try:
-                result = sqlite_query(Path(self.get_db(did)["path"]), sql, max_rows=max_rows)
+                result = data_query(self.get_db(did), sql, max_rows=max_rows)
             except (sqlite3.DatabaseError, ValueError, OSError) as exc:
                 err = str(exc)
         elif table.strip():
             try:
-                result = sqlite_rows(Path(self.get_db(did)["path"]), table.strip(), limit=50, offset=0)
+                result = data_rows(self.get_db(did), table.strip(), limit=50, offset=0)
             except (sqlite3.DatabaseError, ValueError, OSError) as exc:
                 err = str(exc)
         with self._state_lock:
@@ -659,7 +817,7 @@ _SQLITE_HTML = r"""<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SOPHIE Viewer — SQLite</title>
+<title>SOPHIE Viewer — Data</title>
 <style>
   :root {
     --bg: #0b0e14; --panel: #0f131d; --panel-2: #171d2b; --border: #232b3d;
@@ -729,7 +887,7 @@ _SQLITE_HTML = r"""<!doctype html>
   <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
   <nav class="tabs">
     <a id="wikiTab" href="/">Wiki</a>
-    <a class="active" href="/sqlite">SQLite</a>
+    <a class="active" href="/sqlite">Data</a>
     <a id="runsTab" href="/runs">Runs</a>
     <a href="/projects">Projects</a>
   </nav>
@@ -737,7 +895,7 @@ _SQLITE_HTML = r"""<!doctype html>
 </header>
 <div class="layout">
   <aside>
-    <div class="label">Databases</div>
+    <div class="label">Data</div>
     <div id="dbList" class="muted">Loading…</div>
     <div class="label">Tables &amp; Views</div>
     <div id="tableList" class="muted">Select a database</div>
@@ -781,13 +939,13 @@ async function loadDbs() {
   const res = await fetch("/api/sqlite/dbs").then(r => r.json());
   const el = document.getElementById("dbList");
   if (!res.dbs || !res.dbs.length) {
-    el.innerHTML = `<div class="muted">No SQLite databases found.<br>Use <code>/viewer sql &lt;path&gt;</code>.</div>`;
+    el.innerHTML = `<div class="muted">No data found.<br>Register a dataset, or <code>/viewer sql &lt;path&gt;</code> (SQLite, Parquet, CSV).</div>`;
     return;
   }
   el.innerHTML = res.dbs.map(d =>
     `<button class="item" data-db="${esc(d.id)}" title="${esc(d.path)}">` +
     `<span class="t">${esc(d.name)}</span>` +
-    `<span class="m">${esc(d.source)} · ${fmtBytes(d.size)}</span></button>`
+    `<span class="m">${esc(d.kind || "sqlite")} · ${esc(d.source)} · ${fmtBytes(d.size)}</span></button>`
   ).join("");
   el.querySelectorAll(".item").forEach(btn => btn.onclick = () => selectDb(btn.dataset.db));
   const wanted = new URLSearchParams(location.search).get("db");
@@ -799,6 +957,7 @@ async function selectDb(id) {
   state.db = id; state.table = ""; state.offset = 0;
   document.querySelectorAll("#dbList .item").forEach(b => b.classList.toggle("active", b.dataset.db === id));
   const data = await fetch(`/api/sqlite/schema?db=${encodeURIComponent(id)}`).then(r => r.json());
+  state.note = data.note || "";
   const el = document.getElementById("tableList");
   if (data.error) { el.innerHTML = `<div class="err">${esc(data.error)}</div>`; return; }
   if (!data.objects.length) { el.innerHTML = `<div class="muted">Empty database</div>`; return; }
@@ -819,7 +978,8 @@ async function selectTable(name, objects) {
     const cols = obj.columns.map(c => `${esc(c.name)} <span class="muted">${esc(c.type)}${c.pk ? " PK" : ""}</span>`).join(", ");
     document.getElementById("schemaInfo").innerHTML =
       `<strong>${esc(obj.name)}</strong> <span class="muted">(${obj.type}${obj.approx_rows !== null ? " · ~"+obj.approx_rows.toLocaleString()+" rows" : ""})</span>` +
-      `<div class="cols" style="margin-top:6px;">${cols}</div>`;
+      `<div class="cols" style="margin-top:6px;">${cols}</div>` +
+      (state.note ? `<div class="muted" style="margin-top:4px;">${esc(state.note)}</div>` : "");
   }
   document.getElementById("sqlInput").value = `SELECT * FROM "${name.replace(/"/g, '""')}" LIMIT ${state.limit} OFFSET 0`;
   await loadRows();
@@ -890,7 +1050,7 @@ _RUNS_BODY = r"""<body>
   <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
   <nav class="tabs">
     <a id="wikiTab" href="/">Wiki</a>
-    <a href="/sqlite">SQLite</a>
+    <a href="/sqlite">Data</a>
     <a class="active" href="/runs">Runs</a>
     <a href="/projects">Projects</a>
   </nav>
@@ -1011,7 +1171,7 @@ loadRuns();
 </body>
 </html>
 """
-_RUNS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — SQLite", "SOPHIE Viewer — Runs")
+_RUNS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", "SOPHIE Viewer — Runs")
               + _RUNS_BODY)
 
 _PROJECTS_BODY = r"""<body>
@@ -1019,7 +1179,7 @@ _PROJECTS_BODY = r"""<body>
   <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
   <nav class="tabs">
     <a id="wikiTab" href="/">Wiki</a>
-    <a href="/sqlite">SQLite</a>
+    <a href="/sqlite">Data</a>
     <a id="runsTab" href="/runs">Runs</a>
     <a class="active" href="/projects">Projects</a>
   </nav>
@@ -1096,19 +1256,19 @@ load();
 </body>
 </html>
 """
-_PROJECTS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — SQLite", "SOPHIE Viewer — Projects")
+_PROJECTS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", "SOPHIE Viewer — Projects")
                   + _PROJECTS_BODY)
 
 
 def _dataset_path(home: Path, name: str) -> Path | None:
-    """A registered quant dataset's SQLite file, by dataset name (e.g. spx_2021)."""
+    """A registered quant dataset's file or folder (SQLite, Parquet, CSV), by dataset name (e.g. spx_chain)."""
     f = Path(home) / "quant" / "datasets.json"
     try:
         entry = json.loads(f.read_text(encoding="utf-8")).get(name.strip().lower()) if f.is_file() else None
     except (OSError, ValueError):
         return None
-    p = Path(entry["path"]) if entry and entry.get("path") else None
-    return p if p and p.suffix.lower() in sql_tools.SQLITE_SUFFIXES and p.is_file() else None
+    p = Path(entry["path"]) if entry and entry.get("path") and entry.get("role") != "qlib" else None
+    return p if p and data_kind(p) else None
 
 
 def make_viewer_tools(home: Path, cwd: Path, wiki_dir: str | None = None) -> list:
@@ -1119,15 +1279,16 @@ def make_viewer_tools(home: Path, cwd: Path, wiki_dir: str | None = None) -> lis
 
     @tool
     def viewer_sql(path: str, sql: str = "", table: str = "", note: str = "") -> str:
-        """Show a SQLite database in the user's browser (SOPHIE's local read-only viewer, SQLite tab)
-        and push a read-only query result or a table preview into it. `path`: a .sqlite/.db file
-        (workspace or absolute path) or a registered dataset name such as spx_2021. The first call
-        opens the browser; later calls update the same tab."""
+        """Show data in the user's browser (SOPHIE's local read-only viewer, Data tab) and push a
+        read-only query result or a table preview into it. `path`: a registered dataset name (e.g.
+        spx_chain, spx_features), or a .sqlite/.db file, a .parquet file or folder, a .csv. A Parquet or
+        CSV source is one table named after the dataset: `SELECT ... FROM spx_chain WHERE ...` (DuckDB
+        SQL). The first call opens the browser; later calls update the same tab."""
         p = resolve_path(path, cwd)
-        if not p.is_file():
+        if data_kind(p) is None:
             p = _dataset_path(home, path) or p
-        if not p.is_file():
-            return f"error: no SQLite file or dataset named {path}"
+        if data_kind(p) is None:
+            return f"error: no SQLite / Parquet / CSV file or dataset named {path}"
         wiki_root = resolve_wiki_root(wiki_dir, cwd)
         store = WikiStore(wiki_root) if wiki_root is not None else None
         server, reused, _ = start_viewer(home=home, cwd=cwd, store=store, open_browser=False)
@@ -1136,13 +1297,15 @@ def make_viewer_tools(home: Path, cwd: Path, wiki_dir: str | None = None) -> lis
         except Exception as exc:  # noqa: BLE001
             return f"error: {exc}"
         url = f"{server.url}/sqlite?db={st['db']}"
+        entry = server.get_db(st["db"]) or {}
+        where = (f" (a {entry.get('kind')} source, table `{entry.get('table')}`)" if entry.get("kind") != "sqlite" else "")
         if not reused:  # nobody is looking at a fresh server yet: open the tab the push goes to
             webbrowser.open(url)
         if st["error"]:
             return f"viewer updated ({url}), query error: {st['error']}"
         res = st.get("result") or {}
         count = res.get("count", len(res.get("rows", [])))
-        return f"Updated the SQLite viewer at {url} ({count} row(s) shown)."
+        return f"Updated the data viewer at {url}{where}: {count} row(s) shown."
 
     return [viewer_sql]
 
@@ -1155,9 +1318,9 @@ def load(ctx):
         tools=make_viewer_tools(ctx.settings.home, ctx.cwd, getattr(ctx.settings, "wiki_dir", None)),
         prompt=(
             "## Local Viewer (`/viewer`)\n"
-            "When the user wants to browse a SQLite database or see a query result in the browser, call "
-            "`viewer_sql(path, sql=..., table=..., note=...)` (path may be a dataset name); it updates the "
-            "live SQLite tab. Stored backtests are on the viewer's Runs tab (`/viewer runs <id>`)."
+            "When the user wants to browse data or see a query result in the browser, call "
+            "`viewer_sql(path, sql=..., table=..., note=...)`: path is a dataset name (Parquet, CSV or SQLite) "
+            "or a file; a Parquet/CSV dataset is one table named after it. It updates the live Data tab. Stored backtests are on the viewer's Runs tab (`/viewer runs <id>`)."
         ),
     )
 
