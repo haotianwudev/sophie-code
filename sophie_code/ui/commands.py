@@ -166,7 +166,7 @@ def _tokens_short(n: int | None) -> str:
 
 
 @command("/model", "[n | all | name [provider]]",
-         "numbered list of models you can use (local, free, paid); switch by number or name",
+         "numbered list of models: local, free and a few major paid ones; switch by number or name",
          group="Model & settings")
 def _model(app, arg):
     s = app.agent.settings
@@ -192,7 +192,7 @@ def _model(app, arg):
         from sophie_code.models.registry import resolve
 
         a = app.agent
-        choices = catalog.available(s, paid=arg.lower() == "all")
+        choices = catalog.available(s, everything=arg.lower() == "all")
         h = a.helper
         current = (resolve(s.provider).name if resolve(s.provider) else s.provider, s.model)
         return choices, current, a.context_window, h
@@ -209,7 +209,7 @@ def _model(app, arg):
         lines += ["", f"In use: **{s.provider}/{s.model}** · window {win} · thinking {'on' if s.think else 'off'}",
                   f"Helper (titles, auto-save, /btw, summaries): {h.label} · window {hwin} (`SOPHIE_HELPER`)", "",
                   "`/model <n>` switches for this session (ask SOPHIE to make it the default) · "
-                  + ("" if arg.lower() == "all" else "`/model all` adds OpenCode's paid models · ")
+                  + ("" if arg.lower() == "all" else "`/model all` lists every OpenCode model · ")
                   + "`/model <name> <provider>` for any other"]
         app.markdown("\n".join(lines))
 

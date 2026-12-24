@@ -193,7 +193,10 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     assert [(c.provider, c.model, c.price) for c in found] == [
         ("llamacpp", settings.model, "local"), ("opencode", "flint-v1.1-free", "free"),
         ("deepseek", "deepseek-flash", "paid")]
-    assert ("opencode", "pro") in [(c.provider, c.model) for c in catalog.available(settings, paid=True)]
+    assert ("opencode", "pro") in [(c.provider, c.model) for c in catalog.available(settings, everything=True)]
+    picked = catalog.available(settings.with_(featured_models="pro, gone-model"))   # a featured paid model
+    assert [(c.model, c.price) for c in picked if c.provider == "opencode"] == [("flint-v1.1-free", "free"),
+                                                                              ("pro", "$2 / $10")]
     other = catalog.available(settings.with_(provider="anthropic", model="claude-x"))
     assert (other[0].model, other[0].note) == ("claude-x", "in use")       # the model in use is always listed
     assert other[1].model == "qwen4-35b"                                    # the local server's own name
@@ -222,7 +225,7 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     table = app.msgs[-1]
     assert f"| 1 | `{settings.model}` ◀ in use | llamacpp | 33k | local |" in table
     assert "| 2 | `flint-v1.1-free` | opencode | 262k | free |" in table and "deepseek-flash" in table
-    assert "Helper (titles" in table and "/model all" in table
+    assert "Helper (titles" in table and "/model all" in table and "`pro`" not in table
     cmd.run(app, "2")
     assert app.rebuilt == [{"model": "flint-v1.1-free", "provider": "opencode"}]
     cmd.run(app, "9")

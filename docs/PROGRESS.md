@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.18.2: /model lists free models plus a few major paid ones
+
+**What changed**
+- Paid OpenCode Zen models are no longer listed wholesale: `/model` shows the free ones plus `FEATURED`
+  (glm-5.3, deepseek-v4.1-flash, kimi-k3.1-pro, claude-sonnet-5-6, claude-opus-5-6, gpt-6.2-sol,
+  gemini-helium); `SOPHIE_MODELS` replaces that pick, ids Zen no longer serves are skipped; `/model all`
+  still lists everything.
+
+**Verified**
+- `uv run pytest -q`: all pass (a custom pick, a vanished id, `all`). Live: 19 rows (local Qwen, 9 free,
+  DeepSeek's 2, the 7 picks with prices).
+
+**Next**
+- Revisit `FEATURED` when Zen's lineup moves (ids are dated in its catalog: `release_date`).
+- Let SOPHIE run `/` commands herself (`slash_command` tool).
+
 ## 2026-12-24 — v0.18.1: /model is a numbered list of usable models
 
 **What changed**

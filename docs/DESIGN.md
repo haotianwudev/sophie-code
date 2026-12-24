@@ -162,7 +162,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `models/registry.py` | `Provider`, `register`, `resolve`, `build_model`, `check_model` | `@register("name", local=True)` |
 | `models/providers.py` | llamacpp, ollama, deepseek, opencode (Zen: key from SOPHIE_API_KEY / OPENCODE_API_KEY / the OpenCode CLI's auth.json; window from Zen's public catalog); `ChatOpenAICompatible` keeps `reasoning_content`; `SAMPLING` | a provider; `SAMPLING["family"]` |
 | `models/server.py` | `ensure_server`: start `SOPHIE_SERVER_CMD` when the local server is down | |
-| `models/catalog.py` | `available(settings, paid)` -> `Choice`s: local server (if it answers), Zen chat models with tool calling (free, or all with `paid`) when a key exists, DeepSeek's live list when its key is set; local, then free, then paid; the model in use always included | a source function added to `available` |
+| `models/catalog.py` | `available(settings, paid)` -> `Choice`s: local server (if it answers), Zen chat models with tool calling (free plus `FEATURED` paid ids, which `SOPHIE_MODELS` replaces; all with `everything`) when a key exists, DeepSeek's live list when its key is set; local, then free, then paid; the model in use always included | a source function added to `available` |
 | `models/helper.py` | `resolve_helper` (auto / main / provider:model; probes the local server's `/models` for a hosted main model), `Helper` (llm with fallback to the main model, window, label), `char_budget`, `make_summarizer`, `short_model_name` | a choice in `resolve_helper` |
 | `tools/web.py` | `web_search` (backend registry), `web_fetch` | `@search_backend("name", env=…)` |
 | `tools/plan.py` | `exit_plan_mode` | |

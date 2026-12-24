@@ -13,7 +13,16 @@ from dataclasses import dataclass
 from sophie_code.config import Settings
 from sophie_code.models.registry import known_window, resolve
 
-DEEPSEEK_MODELS = ("deepseek-chat", "deepseek-reasoner")   # when its model list cannot be read
+DEEPSEEK_MODELS = ("deepseek-flash", "deepseek-v4-pro")   # when its model list cannot be read
+# OpenCode Zen's paid models worth listing by default: one current model per major family.
+# SOPHIE_MODELS (comma separated ids) replaces it; an id Zen no longer serves is skipped.
+FEATURED = ("glm-5.3", "deepseek-v4.1-flash", "kimi-k3.1-pro", "claude-sonnet-5-6", "claude-opus-5-6",
+            "gpt-6.2-sol", "gemini-helium")
+
+
+def featured(settings: Settings) -> tuple[str, ...]:
+    raw = (settings.featured_models or "").strip()
+    return tuple(m.strip() for m in raw.split(",") if m.strip()) if raw else FEATURED
 
 
 @dataclass(frozen=True)
@@ -67,7 +76,7 @@ def _price(m: dict) -> str:
     return f"${cin:g} / ${cout:g}" if isinstance(cin, (int, float)) and isinstance(cout, (int, float)) else ""
 
 
-def _zen(settings: Settings, paid: bool) -> list[Choice]:
+def _zen(settings: Settings, everything: bool) -> list[Choice]:
     from sophie_code.models.providers import opencode_key, zen_catalog, zen_window
 
     import dataclasses
@@ -75,21 +84,23 @@ def _zen(settings: Settings, paid: bool) -> list[Choice]:
     own = settings if resolve(settings.provider) is resolve("opencode") else dataclasses.replace(settings, api_key=None)
     if not opencode_key(own):
         return []
+    picks = set(featured(settings))
     out = []
     for mid, m in zen_catalog().items():
         tools = ((m.get("capabilities") or {}).get("tools") or {}).get("supported")
         if m.get("type") != "chat" or not tools:
             continue
         price = _price(m)
-        if price == "free" or paid:
+        if price == "free" or everything or mid in picks:
             out.append(Choice("opencode", mid, zen_window(m), price, m.get("name") or ""))
     return out
 
 
-def available(settings: Settings, paid: bool = False) -> list[Choice]:
-    """Local first, then free hosted models, then paid ones (by provider, then name). `paid` adds
-    OpenCode's paid models (DeepSeek's are listed whenever its key is set)."""
-    found = [*_local(settings), *_zen(settings, paid), *_deepseek(settings)]
+def available(settings: Settings, everything: bool = False) -> list[Choice]:
+    """Local first, then free hosted models, then the featured paid ones (by provider, then name).
+    `everything` lists every OpenCode chat model with tools (DeepSeek's are listed whenever its key is
+    set)."""
+    found = [*_local(settings), *_zen(settings, everything), *_deepseek(settings)]
     order = {"local": 0, "free": 1}
     found.sort(key=lambda c: (order.get(c.price, 2), c.provider, c.model))
     current = (resolve(settings.provider).name if resolve(settings.provider) else settings.provider, settings.model)

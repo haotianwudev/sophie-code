@@ -53,6 +53,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_CONTEXT_WINDOW", "", "the main model's input window in tokens; empty = known value (num_ctx for local models)"),
         ("SOPHIE_HELPER", "auto", "model for titles, auto-save, /btw, summaries: auto (free local server when the main model is hosted), main, or provider:model"),
         ("SOPHIE_HELPER_URL", "", "the helper's server; empty = http://127.0.0.1:8080/v1"),
+        ("SOPHIE_MODELS", "", "paid OpenCode Zen models /model lists, comma separated ids; empty = a built-in pick (GLM, DeepSeek, Kimi, Claude, GPT, Gemini)"),
         ("SOPHIE_SERVER_CMD", "", "command that starts the local model server when it is down"),
     ]),
     ("Agent", [
@@ -155,6 +156,8 @@ class Settings:
     # The model for side calls: titles, project auto-save, /btw, context summaries (models/helper.py).
     helper: str = field(default_factory=lambda: _env("SOPHIE_HELPER", "auto") or "auto")
     helper_url: str | None = field(default_factory=lambda: _env("SOPHIE_HELPER_URL"))
+    # Paid OpenCode Zen models /model lists besides the free ones (models/catalog.py FEATURED).
+    featured_models: str | None = field(default_factory=lambda: _env("SOPHIE_MODELS"))
     execute_timeout: int = field(default_factory=lambda: int(_env("SOPHIE_EXECUTE_TIMEOUT", "300")))
     home: Path = field(default_factory=resolve_home)
     plugins: tuple[str, ...] = field(
