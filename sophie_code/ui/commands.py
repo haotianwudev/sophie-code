@@ -163,7 +163,7 @@ def _reload(app, arg):
 def _tokens_short(n: int | None) -> str:
     if not n:
         return "?"
-    return f"{n / 1_000_000:g}M" if n >= 1_000_000 else f"{round(n / 1000)}k"
+    return f"{n / 1_000_000:.1f}".removesuffix(".0") + "M" if n >= 1_000_000 else f"{round(n / 1000)}k"
 
 
 @command("/model", "[n | all | name [provider]]",
@@ -202,21 +202,15 @@ def _model(app, arg):
         choices, current, window, h = result
         app.model_listing = [(c.provider, c.model) for c in choices]
         app.pick_command = "/model"
-        lines = ["| # | model | provider | window | price (per 1M in / out) |", "|---|---|---|---|---|"]
+        lines = []
         for i, c in enumerate(choices, 1):
-            mark = " ◀ in use" if (c.provider, c.model) == current else ""
-            price = "free*" if c.limited else (c.price or "?")
-            lines.append(f"| {i} | `{c.model}`{mark} | {c.provider} | {_tokens_short(c.window)} | {price} |")
-        win = f"{window:,} tokens" if window else "unknown (SOPHIE_CONTEXT_WINDOW sets it)"
-        hwin = f"{h.window:,} tokens" if h.window else "unknown"
-        if any(c.limited for c in choices):
-            lines += ["", "\\* OpenCode's free models are meant for the OpenCode app: elsewhere they soon answer "
-                          "\"Free usage limit reached\". Pick a paid or the local model when that happens."]
-        lines += ["", f"In use: **{s.provider}/{s.model}** · window {win} · thinking {'on' if s.think else 'off'}",
-                  f"Helper (titles, auto-save, /btw, summaries): {h.label} · window {hwin} (`SOPHIE_HELPER`)", "",
-                  "Type a number (or `/model <n>`) to switch for this session; ask SOPHIE to make it the default · "
-                  + ("" if arg.lower() == "all" else "`/model all` lists every OpenCode model · ")
-                  + "`/model <name> <provider>` for any other"]
+            price = "free*" if c.limited else {"local": "local, free", "": "?"}.get(c.price, c.price)
+            mark = "  ◀ in use" if (c.provider, c.model) == current else ""
+            lines.append(f"{i}. `{c.model}` · {c.provider} · {_tokens_short(c.window)} · {price}{mark}")
+        lines.append("")
+        lines.append(f"helper: {h.label} · type a number to switch · "
+                     + ("`*` = refused outside the OpenCode app" if any(c.limited for c in choices)
+                        else "`/model all` for more"))
         app.markdown("\n".join(lines))
 
     app.background(listing, show)

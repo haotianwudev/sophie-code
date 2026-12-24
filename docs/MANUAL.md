@@ -237,23 +237,23 @@ commands included):
 | `llamacpp` (default) | `--model qwen4` | Any OpenAI-compatible server; `--base-url` for another host or port. Aliases: `llama`, `vllm`, `openai-compatible`. |
 | `ollama` | `--provider ollama --model qwen3.5:latest` | Sets `num_ctx` from `SOPHIE_NUM_CTX` |
 | `deepseek` | `--provider deepseek --model deepseek-reasoner` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
+| `gemini` | `--provider gemini --model gemini-4-hydrogen` | Google AI Studio. Key: `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in `.env`, from aistudio.google.com; billed to your AI Studio credit. `/model` lists the key's three newest Gemini models; the window comes from Google's list; thinking is shown. Aliases: `google`, `aistudio`. |
 | `opencode` | `--provider opencode --model flint-v1.1-free` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
 
-**Choosing a model.** `/model` lists what you can use right now, numbered: the local llama.cpp
-server if it runs, OpenCode Zen's free models (with tool calling) and a few major paid ones when you
-have a Zen key (GLM 5.3, DeepSeek V4.1 Flash, Kimi K3.1 Pro, Claude Sonnet 5.6 and Opus 5.6, GPT-6.2
-Sol, Gemini Helium; `SOPHIE_MODELS=<id>,<id>` picks your own), DeepSeek's models when
-`DEEPSEEK_API_KEY` is set, each with its context window and price per 1M tokens. The model in use is
-marked, and the helper is shown under the table. Type `3` (or `/model 3`) right after the list to
-switch to row 3 for this session; `/model all` lists every Zen model. A bare number picks from the
-list just shown in `/project`, `/resume` and `/skills` too; anywhere else it is an ordinary message.
+**Choosing a model.** `/model` shows a short numbered list: the local llama.cpp server if it runs,
+the three newest Gemini models when `GEMINI_API_KEY` is set, and five major paid OpenCode Zen models
+when you have a Zen key (DeepSeek V4.1 Flash, GLM 5.3, Kimi K3.1 Pro, Claude Sonnet 5.6, GPT-6.2 Sol;
+`SOPHIE_MODELS=<id>,<id>` picks your own), each with its window and price per 1M tokens, and the
+model in use marked. Type a number right after the list to switch for this session; ask SOPHIE
+("make gemini-4-hydrogen the default") to keep it. `/model all` lists everything: every Gemini and Zen
+model, DeepSeek's own API, and Zen's free models (`free*`). A bare number picks from the list just
+shown in `/project`, `/resume` and `/skills` too; anywhere else it is an ordinary message.
 
-OpenCode's free models (`free*`, listed last) are meant for the OpenCode app: elsewhere they answer
-"Free usage limit reached" after very little use, even with a valid key. When a provider refuses
-like that (a used-up free tier, no credit, an expired key), SOPHIE stops at once and says what to do
-(pick another model with `/model`, or give her a new key) instead of retrying the same model. To make a choice the default, ask SOPHIE ("make
-flint the default model") and she updates `.env`.
+OpenCode's free models are meant for the OpenCode app: elsewhere they answer "Free usage limit
+reached" after very little use, even with a valid key. When a provider refuses like that (a used-up
+free tier, no credit, an expired key), SOPHIE stops at once and says what to do (pick another model
+with `/model`, or give her a new key) instead of retrying the same model.
 
 **Setting up by asking.** Paste a key and say what you want, e.g. *"Here is my OpenCode key: sk-… .
 Set SOPHIE up to use OpenCode's free flint model as the main model."* SOPHIE saves the key (without

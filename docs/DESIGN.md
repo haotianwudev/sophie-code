@@ -160,9 +160,9 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `core/midturn.py` | `Inbox` and `InboxMiddleware`: mid-turn messages reach the model before its next step; `btw()` | `MIDTURN_TEMPLATE`, `BTW_SYSTEM` |
 | `core/errors.py` | `Reporter`, `open_report`, `transient`, `fault_tolerance`, `recovery_prompt`, `MAX_RECOVERY` | `TRANSIENT` names; the middleware list |
 | `models/registry.py` | `Provider`, `register`, `resolve`, `build_model`, `check_model` | `@register("name", local=True)` |
-| `models/providers.py` | llamacpp, ollama, deepseek, opencode (Zen: key from SOPHIE_API_KEY / OPENCODE_API_KEY / the OpenCode CLI's auth.json; window from Zen's public catalog); `ChatOpenAICompatible` keeps `reasoning_content`; `SAMPLING` | a provider; `SAMPLING["family"]` |
+| `models/providers.py` | llamacpp, ollama, deepseek, gemini (AI Studio via langchain-google-genai, `google` extra; key SOPHIE_API_KEY / GEMINI_API_KEY / GOOGLE_API_KEY; window from LangChain's profile or Google's model list; no temperature), opencode (Zen: key from SOPHIE_API_KEY / OPENCODE_API_KEY / the OpenCode CLI's auth.json; window from Zen's public catalog); `ChatOpenAICompatible` keeps `reasoning_content`; `SAMPLING` | a provider; `SAMPLING["family"]` |
 | `models/server.py` | `ensure_server`: start `SOPHIE_SERVER_CMD` when the local server is down | |
-| `models/catalog.py` | `available(settings, paid)` -> `Choice`s: local server (if it answers), Zen chat models with tool calling (free plus `FEATURED` paid ids, which `SOPHIE_MODELS` replaces; all with `everything`) when a key exists, DeepSeek's live list when its key is set; local, then free, then paid; the model in use always included | a source function added to `available` |
+| `models/catalog.py` | `available(settings, everything)` -> `Choice`s. Default (short): local server (if it answers), the AI Studio key's three newest Gemini chat models, `FEATURED` Zen ids (`SOPHIE_MODELS` replaces them). `everything` adds all Gemini and Zen chat models with tools, Zen's free ones (`limited`, last) and DeepSeek's own API. The model in use is always included | a source function added to `available` |
 | `models/helper.py` | `resolve_helper` (auto / main / provider:model; probes the local server's `/models` for a hosted main model), `Helper` (llm with fallback to the main model, window, label), `char_budget`, `make_summarizer`, `short_model_name` | a choice in `resolve_helper` |
 | `tools/web.py` | `web_search` (backend registry), `web_fetch` | `@search_backend("name", env=…)` |
 | `tools/plan.py` | `exit_plan_mode` | |
@@ -601,6 +601,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | The helper's label was a whole GGUF path and Qwen sampling did not apply | llama-server names its model by file path | `short_model_name` keeps the file name, lower case, without the shard suffix |
 | "Free usage limit reached" was retried and then given two recovery turns, all on the same model | it comes as a 429 RateLimitError, which `transient` retried and the turn recovered | `errors.needs_user` recognises refusals only the user can fix; `transient` excludes them and the turn stops with a hint |
 | Typing `1` after `/model` sent "1" to the model | numbers only worked as `/model 1` | `app.pick_command`: right after a numbered list, a bare number runs that command with it |
+| A UserWarning printed over the screen on every Gemini 4 call | Gemini 4 models use fixed sampling and warn when a temperature is sent | the gemini provider sends none |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
 
 ## 8. Safety

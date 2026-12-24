@@ -33,6 +33,7 @@ KNOWN_WINDOWS: dict[str, dict[str, int]] = {
     "deepseek": {"deepseek-v4": 1_000_000, "deepseek-chat": 128_000, "deepseek-reasoner": 128_000,
                  "deepseek": 128_000},
     "opencode": {"": 128_000},   # when Zen's catalog cannot be read
+    "gemini": {"": 1_000_000},   # when neither LangChain nor Google's model list says
 }
 
 

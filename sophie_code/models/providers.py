@@ -9,6 +9,9 @@ care that LangChain's generic factory does not give them:
   `reasoning_content` is kept (stock ChatOpenAI drops it) so the UI can show the model thinking.
 - `ollama`: a local Ollama server, with `num_ctx` set explicitly (Ollama's default is 4096).
 - `deepseek`: DeepSeek's API through langchain-deepseek, which keeps deepseek-reasoner's thinking.
+- `gemini` (aliases: google, google_genai, aistudio): Google AI Studio's Gemini API through
+  langchain-google-genai. The key comes from SOPHIE_API_KEY, GEMINI_API_KEY or GOOGLE_API_KEY; each
+  model's window from Google's own model list. Thinking is shown when SOPHIE_THINK is on.
 - `opencode` (aliases: zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, including its free
   `*-free` models. The key comes from SOPHIE_API_KEY, OPENCODE_API_KEY, or the OpenCode CLI's own login;
   each model's context window comes from Zen's public catalog.
@@ -185,4 +188,55 @@ def _opencode(s: Settings) -> BaseChatModel:
     window = zen_window(zen_catalog(url).get(s.model, {})) if not s.context_window else None
     if window:
         llm.profile = {**(llm.profile or {}), "max_input_tokens": window}
+    return llm
+
+
+# ---- Google AI Studio (Gemini) -------------------------------------------------------------------
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def gemini_key(s: Settings) -> str | None:
+    import os
+
+    return s.api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or None
+
+
+@cache
+def gemini_models(key: str) -> dict[str, dict]:
+    """The key's Gemini models that can chat, by id (without "models/"); {} when unreadable."""
+    import httpx
+
+    try:
+        r = httpx.get(f"{GEMINI_URL}/models", params={"key": key, "pageSize": 1000}, timeout=10)
+        data = r.json().get("models") or [] if r.status_code == 200 else []
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return {}
+    out = {}
+    for m in data:
+        mid = str(m.get("name", "")).removeprefix("models/")
+        if mid and "generateContent" in (m.get("supportedGenerationMethods") or []):
+            out[mid] = m
+    return out
+
+
+@register("gemini", "google", "google_genai", "google-genai", "aistudio")
+def _gemini(s: Settings) -> BaseChatModel:
+    """Gemini through Google AI Studio. Thinking (include_thoughts) follows SOPHIE_THINK."""
+    try:
+        from langchain_google_genai import ChatGoogleGenerativeAI
+    except ImportError as exc:  # optional extra
+        raise RuntimeError("Gemini support needs: pip install 'sophie-code[google]'") from exc
+
+    key = gemini_key(s)
+    if not key:
+        raise RuntimeError("Gemini needs a key: GEMINI_API_KEY in ~/sophie-code-cache/.env (from aistudio.google.com)")
+    # no temperature: Gemini 4 models use fixed sampling and warn (over the TUI) when one is sent
+    llm = ChatGoogleGenerativeAI(model=s.model, google_api_key=key, include_thoughts=s.think,
+                                 max_retries=0, timeout=600)
+    known = llm.profile.get("max_input_tokens") if isinstance(llm.profile, dict) else None
+    if not s.context_window and not known:
+        limit = (gemini_models(key).get(s.model) or {}).get("inputTokenLimit")
+        if isinstance(limit, int) and limit > 0:
+            llm.profile = {**(llm.profile or {}), "max_input_tokens": limit}
     return llm

@@ -73,6 +73,7 @@ ENV_TEMPLATE = [
     ("API keys (only the providers you use)", [
         ("DEEPSEEK_API_KEY", "", ""),
         ("OPENCODE_API_KEY", "", "OpenCode Zen (provider opencode); empty = the OpenCode CLI's own login"),
+        ("GEMINI_API_KEY", "", "Google AI Studio (provider gemini), from aistudio.google.com"),
         ("ANTHROPIC_API_KEY", "", ""),
         ("OPENAI_API_KEY", "", ""),
         ("TAVILY_API_KEY", "", "web_search via Tavily"),

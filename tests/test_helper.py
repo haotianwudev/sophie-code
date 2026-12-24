@@ -189,14 +189,14 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     monkeypatch.setattr(h, "local_model_id", lambda url: "qwen4-35b")
     monkeypatch.setattr(catalog, "_deepseek", lambda s: [catalog.Choice("deepseek", "deepseek-flash", 128000, "paid")])
 
-    found = catalog.available(settings)  # llamacpp/qwen4 main
-    assert [(c.provider, c.model, c.price) for c in found] == [   # Zen's free models last: limited
-        ("llamacpp", settings.model, "local"), ("deepseek", "deepseek-flash", "paid"),
-        ("opencode", "flint-v1.1-free", "free")]
-    assert ("opencode", "pro") in [(c.provider, c.model) for c in catalog.available(settings, everything=True)]
+    found = catalog.available(settings)  # llamacpp/qwen4 main; "pro" is not featured by default
+    assert [(c.provider, c.model, c.price) for c in found] == [("llamacpp", settings.model, "local")]
+    everything = catalog.available(settings, everything=True)
+    assert [(c.provider, c.model) for c in everything] == [   # Zen's free models last: limited
+        ("llamacpp", settings.model), ("deepseek", "deepseek-flash"), ("opencode", "pro"),
+        ("opencode", "flint-v1.1-free")]
     picked = catalog.available(settings.with_(featured_models="pro, gone-model"))   # a featured paid model
-    assert [(c.model, c.price) for c in picked if c.provider == "opencode"] == [("pro", "$2 / $10"),
-                                                                              ("flint-v1.1-free", "free")]
+    assert [(c.provider, c.model) for c in picked] == [("llamacpp", settings.model), ("opencode", "pro")]
     other = catalog.available(settings.with_(provider="anthropic", model="claude-x"))
     assert (other[0].model, other[0].note) == ("claude-x", "in use")       # the model in use is always listed
     assert other[1].model == "qwen4-35b"                                    # the local server's own name
@@ -221,18 +221,19 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     app, cmd = FakeApp(), COMMANDS["/model"]
     cmd.run(app, "2")
     assert "list the models first" in app.msgs[-1]
+    monkeypatch.setenv("SOPHIE_MODELS", "pro")
+    app.agent.settings = settings.with_(featured_models="pro")
     cmd.run(app, "")
-    table = app.msgs[-1]
-    assert f"| 1 | `{settings.model}` ◀ in use | llamacpp | 33k | local |" in table
-    assert "| 3 | `flint-v1.1-free` | opencode | 262k | free* |" in table and "| 2 | `deepseek-flash`" in table
-    assert "Free usage limit reached" in table and app.pick_command == "/model"
-    assert "Helper (titles" in table and "/model all" in table and "`pro`" not in table
-    cmd.run(app, "3")
-    assert app.rebuilt == [{"model": "flint-v1.1-free", "provider": "opencode"}]
+    view = app.msgs[-1]
+    assert view.splitlines()[:2] == [f"1. `{settings.model}` · llamacpp · 33k · local, free  ◀ in use",
+                                     "2. `pro` · opencode · 1M · $2 / $10"]
+    assert len(view.splitlines()) == 4 and "type a number" in view and app.pick_command == "/model"
+    cmd.run(app, "2")
+    assert app.rebuilt == [{"model": "pro", "provider": "opencode"}]
     cmd.run(app, "9")
     assert "no model 9" in app.msgs[-1]
     cmd.run(app, "all")
-    assert "| $2 / $10 |" in app.msgs[-1]
+    assert "`flint-v1.1-free` · opencode · 262k · free*" in app.msgs[-1] and "deepseek-flash" in app.msgs[-1]
     cmd.run(app, "deepseek-flash deepseek")
     assert app.rebuilt[-1] == {"model": "deepseek-flash", "provider": "deepseek"}
 
@@ -324,3 +325,31 @@ def test_tui_quota_refusal_stops_without_recovery_and_a_number_picks(settings, w
     assert any("refused this model" in t and "/model" in t for t in infos)
     assert not any("find a way to continue" in t for t in infos) and len(llm.calls) == 1  # no retry, no recovery
     assert picked == ["2"]
+
+
+def test_gemini_provider_and_catalog(monkeypatch, settings):
+    from sophie_code.models import catalog, providers
+
+    pytest.importorskip("langchain_google_genai")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        build_model(settings.with_(provider="gemini", model="gemini-3.5-flash"))
+    assert catalog._gemini(settings, False) == []          # no key: no Gemini rows
+    monkeypatch.setenv("GEMINI_API_KEY", "AIza-test")
+    listed = {"gemini-3.5-flash": {"inputTokenLimit": 1048576, "displayName": "Gemini 3.5 Flash"},
+              "gemini-4-neon": {"inputTokenLimit": 1048576}, "gemini-4-carbon-preview": {"inputTokenLimit": 2000000},
+              "gemini-3.8-flash": {"inputTokenLimit": 1048576}, "gemini-2.5-pro": {"inputTokenLimit": 1048576},
+              "gemini-embedding-2": {"inputTokenLimit": 8192}, "gemini-3.5-flash-tts": {}, "gemma-4": {}}
+    monkeypatch.setattr(providers, "gemini_models", lambda key: listed)
+    llm = build_model(settings.with_(provider="aistudio", model="gemini-3.5-flash", think=True))
+    assert llm.google_api_key.get_secret_value() == "AIza-test" and llm.include_thoughts is True
+    assert llm.profile["max_input_tokens"] == 1048576
+    newest = [c.model for c in catalog._gemini(settings, False)]
+    assert newest == ["gemini-4-neon", "gemini-4-carbon-preview", "gemini-3.8-flash"]   # stable before preview
+    every = [c.model for c in catalog._gemini(settings, True)]
+    assert "gemini-2.5-pro" in every and not any(w in m for m in every for w in ("embedding", "tts", "gemma"))
+    monkeypatch.setattr(providers, "zen_catalog", lambda url=providers.ZEN_URL: {})
+    monkeypatch.setattr(catalog, "_local", lambda s: [])
+    rows = catalog.available(settings.with_(provider="gemini", model="gemini-4-neon"))
+    assert rows[0].model == "gemini-4-neon" and rows[0].price == "Google credit"

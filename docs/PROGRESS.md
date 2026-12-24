@@ -3,6 +3,23 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.19.0: Gemini (Google AI Studio); a short /model list
+
+**What changed**
+- `gemini` provider (aliases google, google_genai, aistudio): langchain-google-genai (new `google` extra),
+  key from GEMINI_API_KEY / GOOGLE_API_KEY, window from LangChain's profile or Google's model list,
+  thinking shown with SOPHIE_THINK, no temperature (Gemini 4 warns).
+- `/model` is short: one line per model (local, the key's three newest Gemini models, five featured Zen
+  models: deepseek-v4.1-flash, glm-5.3, kimi-k3.1-pro, claude-sonnet-5-6, gpt-6.2-sol), a one-line
+  footer. Zen's free models and DeepSeek's own API moved to `/model all`.
+
+**Verified**
+- `uv run pytest -q`: all pass; new: the Gemini provider (key, thoughts, window from the list), the newest
+  three (stable before preview, embedding / tts / gemma left out), the compact view.
+- Live with the user's AI Studio key: 54 models listed, newest gemini-4-neon, gemini-4-hydrogen,
+  gemini-4-helium (1M each); `sophie --check --provider gemini --model gemini-4-hydrogen` made the tool
+  call; the helper stayed the free local Qwen.
+
 ## 2026-12-24 — v0.18.3: quota refusals stop at once; a bare number picks from a list
 
 **What changed**

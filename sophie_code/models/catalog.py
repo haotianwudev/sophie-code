@@ -16,8 +16,7 @@ from sophie_code.models.registry import known_window, resolve
 DEEPSEEK_MODELS = ("deepseek-flash", "deepseek-v4-pro")   # when its model list cannot be read
 # OpenCode Zen's paid models worth listing by default: one current model per major family.
 # SOPHIE_MODELS (comma separated ids) replaces it; an id Zen no longer serves is skipped.
-FEATURED = ("glm-5.3", "deepseek-v4.1-flash", "kimi-k3.1-pro", "claude-sonnet-5-6", "claude-opus-5-6",
-            "gpt-6.2-sol", "gemini-helium")
+FEATURED = ("deepseek-v4.1-flash", "glm-5.3", "kimi-k3.1-pro", "claude-sonnet-5-6", "gpt-6.2-sol")
 
 
 def featured(settings: Settings) -> tuple[str, ...]:
@@ -97,18 +96,48 @@ def _zen(settings: Settings, everything: bool) -> list[Choice]:
         if m.get("type") != "chat" or not tools:
             continue
         price = _price(m)
-        if price == "free" or everything or mid in picks:
+        if everything or mid in picks:  # Zen's free models only with everything: refused outside its app
             out.append(Choice("opencode", mid, zen_window(m), price, m.get("name") or ""))
     return out
 
 
+GEMINI_SKIP = ("embedding", "tts", "image", "audio", "live", "veo", "imagen", "aqa", "robotics", "computer-use")
+
+
+def _version(mid: str) -> tuple:
+    import re
+
+    return tuple(int(n) for n in re.findall(r"\d+", mid.split("-", 2)[1] if mid.count("-") else mid)[:2]) or (0,)
+
+
+def _gemini(settings: Settings, everything: bool) -> list[Choice]:
+    """Gemini chat models of the AI Studio key: the three newest by default (stable before preview)."""
+    import dataclasses
+
+    from sophie_code.models.providers import gemini_key, gemini_models
+
+    own = settings if resolve(settings.provider) is resolve("gemini") else dataclasses.replace(settings, api_key=None)
+    key = gemini_key(own)
+    if not key:
+        return []
+    models = {mid: m for mid, m in gemini_models(key).items()
+              if mid.startswith("gemini-") and not any(w in mid for w in GEMINI_SKIP)}
+    ranked = sorted(models, key=lambda mid: (_version(mid), "preview" not in mid and "exp" not in mid, mid),
+                    reverse=True)
+    pick = ranked if everything else ranked[:3]
+    return [Choice("gemini", mid, models[mid].get("inputTokenLimit"), "Google credit",
+                   models[mid].get("displayName") or "") for mid in pick]
+
+
 def available(settings: Settings, everything: bool = False) -> list[Choice]:
-    """Local first, then hosted models (featured paid ones by provider, then name), then OpenCode's free
-    models: they look free but Zen allows them little use outside the OpenCode app (`limited`).
-    `everything` lists every OpenCode chat model with tools (DeepSeek's are listed whenever its key is
-    set)."""
-    found = [*_local(settings), *_zen(settings, everything), *_deepseek(settings)]
-    found.sort(key=lambda c: (0 if c.price == "local" else 2 if c.limited else 1, c.provider, c.model))
+    """A short list by default: the local model, then the featured paid ones in FEATURED's order.
+    `everything` adds every OpenCode chat model with tools (its free ones last: they look free, but
+    Zen allows them little use outside the OpenCode app) and DeepSeek's own API models."""
+    found = [*_local(settings), *_gemini(settings, everything), *_zen(settings, everything),
+             *(_deepseek(settings) if everything else [])]
+    rank = {m: i for i, m in enumerate(featured(settings))}
+    found.sort(key=lambda c: (0 if c.price == "local" else 2 if c.limited else 1,
+                              c.provider != "gemini", rank.get(c.model, len(rank)), c.provider))
     current = (resolve(settings.provider).name if resolve(settings.provider) else settings.provider, settings.model)
     if not any((c.provider, c.model) == current for c in found):  # the model in use is always listed
         found.insert(0, Choice(current[0], current[1], None, "", "in use"))
