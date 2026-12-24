@@ -126,6 +126,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `tools/web.py` | `web_search` (backend registry), `web_fetch` | `@search_backend("name", env=…)` |
 | `tools/plan.py` | `exit_plan_mode` | |
 | `tools/files.py` | `read_document`, `view_image`, `resolve_path` | a session tool in `make_file_tools` |
+| `tools/config.py` | `config_get`, `config_set` (edits `.env` in place), `mcp_add_server` / `mcp_remove_server`; locked, atomic writes; `/reload` applies | a setting in `config.ENV_TEMPLATE` |
 | `tools/sql.py` | `sql_query` (read-only SQLite), `describe` (schema summary) | |
 | `tools/documents.py` | readers: PDF, docx, pptx, xlsx/xls, csv/tsv, parquet, json, ipynb, SQLite | `@reader(".ext")` |
 | `extensions/plugins.py` | `Plugin`, `PluginContext`, `SlashCommand`, `BUILTIN`, discovery and loading | entry point `sophie_code.plugins`; `BUILTIN` |
@@ -324,6 +325,9 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | `web_search` / `web_fetch` retries never fired | the tools swallowed every error into a string, so `ToolRetryMiddleware` saw nothing to retry | transient failures (network, timeouts, 429/5xx as `TransientHTTPError`) raise; permanent ones return text |
 | `SELECT 'a;b'` rejected, `'a--b'` mangled | regex comment stripping ignored quotes | `tools/sql.py:scan` honours quoted strings and identifiers |
 | Selecting text and pressing Ctrl+C did nothing | SOPHIE's priority Ctrl+C (interrupt) shadowed Textual's screen copy binding | `action_ctrl_c` copies a selection first; `on_text_selected` copies on mouse release; right-click (`on_mouse_down`, button 3) pastes, since the app captures the mouse |
+| `.env` lost every other setting after SOPHIE set two keys | the model made two `config_set` calls in one step; parallel tool calls run at the same time, and one read the file while the other was rewriting it | file-editing tools take `tools/config.py:_WRITE_LOCK` and write atomically (temp file + `os.replace`) |
+| A tool argument is always missing (`missing 1 required positional argument`) | a tool parameter named `config`: LangChain reserves that name for the run config | never name a tool parameter `config` (or `callbacks`, `run_manager`) |
+| Tests pass alone but fail in the full suite, finding real user data | a tool wrote `os.environ` (config_set does, so /reload sees it) and the value leaked into later tests | `tests/conftest.py:isolated_environ` snapshots and restores the environment around every test |
 | Every stdio MCP server fails with `UnsupportedOperation: fileno` | the stdio client sends the server's stderr to `sys.stderr`, which has no file descriptor under Textual or pytest | open stdio sessions with `errlog=` a log file (`McpHub._open_stdio`) |
 | MCP tool fails: "content_and_artifact … two-tuple" | `ainvoke` unwraps the adapter's `(content, artifact)` result to content only | call the adapter tool's `coroutine` directly in the sync wrapper |
 | Schema summary hangs on a big SQLite table | `COUNT(*)` scans the whole table | `MAX(rowid)` (approximate only after deletes); exact counts on request through `sql_query` |

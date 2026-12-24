@@ -7,6 +7,7 @@ write_todos, and task (subagents). SOPHIE adds:
     plan.py       exit_plan_mode
     files.py      read_document, view_image  (per session: need the workspace and model)
     sql.py        sql_query, read-only SQL on SQLite files  (per session)
+    config.py     config_get/config_set, mcp_add_server/mcp_remove_server: SOPHIE sets herself up
     documents.py  the reader registry behind read_document
 
 Add a session-independent tool to DEFAULT_TOOLS, a session tool to make_workspace_tools; plugins add
@@ -20,11 +21,15 @@ from sophie_code.tools.web import web_fetch, web_search
 DEFAULT_TOOLS = [web_search, web_fetch, exit_plan_mode]
 
 
-def make_workspace_tools(cwd, llm) -> list:
-    """Tools bound to this session's workspace and model."""
+def make_workspace_tools(cwd, llm, settings=None, local_model: bool = True) -> list:
+    """Tools bound to this session's workspace, model and settings."""
+    from sophie_code.tools.config import make_config_tools
     from sophie_code.tools.sql import make_sql_tools
 
-    return [*make_file_tools(cwd, llm), *make_sql_tools(cwd)]
+    tools = [*make_file_tools(cwd, llm), *make_sql_tools(cwd)]
+    if settings is not None:
+        tools += make_config_tools(settings, cwd, local_model)
+    return tools
 
 
 __all__ = ["DEFAULT_TOOLS", "IMAGE_TYPES", "make_workspace_tools", "resolve_path", "web_fetch", "web_search"]

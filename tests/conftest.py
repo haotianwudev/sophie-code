@@ -21,6 +21,17 @@ def scripted(*replies: AIMessage) -> ScriptedModel:
     return ScriptedModel(messages=iter(replies), disable_streaming=True)
 
 
+@pytest.fixture(autouse=True)
+def isolated_environ():
+    """config_set writes os.environ directly (so /reload sees it); never let that leak between tests."""
+    import os
+
+    saved = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
+
+
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     monkeypatch.delenv("SOPHIE_PLUGINS", raising=False)

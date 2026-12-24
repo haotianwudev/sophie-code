@@ -38,6 +38,17 @@ SOPHIE keeps is there:
 Precedence: a CLI flag beats a real environment variable, which beats `.env`, which beats the
 built-in default. In `.env`, put values containing spaces or backslashes in **single quotes**.
 
+**Let SOPHIE set herself up.** Ask in plain words and she edits her own settings:
+
+> "Use my wiki at F:\workspace\quant-wiki and a 16k context window." · "Add the GitHub MCP server." ·
+> "Switch to DeepSeek and save my key."
+
+- **Tools:** `config_get` reads the settings, `config_set` writes `.env` (comments kept, quoting
+  handled), and `mcp_add_server` / `mcp_remove_server` edit `mcp.json`.
+- **Approval:** each change shows in an approval box first, and plan mode never changes settings.
+- **Applying:** run `/reload` afterwards and the new settings apply without a restart.
+- **Keys:** shown in full while you use a local model; masked when the session runs on a hosted one.
+
 ## 3. Start the model
 
 SOPHIE defaults to **Qwen4-35B-A3B on llama.cpp** at `http://127.0.0.1:8080/v1`.
@@ -194,6 +205,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, and page link graph |
+| `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model [name [provider]]` | show or switch the model mid-session |
 | `/think [on/off]` | show or switch thinking |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |

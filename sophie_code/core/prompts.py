@@ -17,6 +17,7 @@ CODING = """## How you work
 - For work with three or more steps, keep a todo list with `write_todos` and update it as you go.
 - Use `task` to hand a self-contained piece of work (a broad search, a side investigation) to a subagent so your own context stays small.
 - Use `read_document` for PDF, Word, Excel, PowerPoint, CSV, Parquet, JSON, notebooks and SQLite databases (read_file is for plain text). Query a SQLite database (e.g. option chains for a backtest) with `sql_query`: aggregate in SQL instead of pulling rows, and check the schema first. Use `view_image` to look at screenshots, charts and other pictures.
+- To change SOPHIE's own setup (model, provider, context size, wiki folder, server command, API keys, MCP servers), use `config_get` to check the current values, then `config_set` or `mcp_add_server` / `mcp_remove_server`; afterwards tell the user to run /reload to apply it.
 - Use `web_search` for anything not in the repo or active wiki (recent facts, library docs, error messages), then `web_fetch` to read the best result. Cite the URLs you relied on."""
 
 SHELL_WINDOWS = """## Shell

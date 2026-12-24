@@ -3,6 +3,32 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.9.0: SOPHIE sets herself up; the wiki setting
+
+**What changed**
+- New `tools/config.py`:
+  - `config_get` shows each setting's value, source and purpose. Keys are in full for local models,
+    masked for hosted ones.
+  - `config_set` edits `.env` in place.
+  - `mcp_add_server` / `mcp_remove_server` edit `mcp.json` or `.mcp.json`, validated.
+- The writes need approval (and are refused in plan mode); the approval box shows exactly what
+  changes.
+- `/reload` rebuilds the agent from the current settings without a restart.
+- Why SOPHIE never called the wiki: `SOPHIE_WIKI_DIR` was unset and the Desktop shortcut starts in
+  `F:\workspace`, which has no `wiki/`, so the wiki plugin loaded nothing. `SOPHIE_WIKI_DIR` is now set
+  in the user's `.env` (284 pages, 11 tools).
+- Found live: parallel `config_set` calls raced and wiped `.env`. The writes are now locked and
+  atomic, with a regression test.
+
+**Verified**
+- `uv run pytest -q`: 92 passed. New `test_config_tools.py` covers in-place edits and quoting,
+  sources and masking, bad names and configs, MCP add/remove, approval and plan refusal, `/reload`,
+  and 24 parallel writes losing nothing.
+- Live, Qwen4: asked to "use a 16384-token context window and my wiki at F:\workspace\quant-wiki".
+  - It ran `config_get`, then two `config_set` calls in one step, both approved.
+  - All 39 original `.env` lines survived.
+  - `/reload` switched to a 16384 context and loaded the wiki plugin.
+
 ## 2026-12-23 — v0.8.1: copy and paste with the mouse
 
 **What changed**

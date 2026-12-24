@@ -109,6 +109,11 @@ def _rename(app, arg):
         app.retitle(force=True)
 
 
+@command("/reload", "", "rebuild SOPHIE from her settings (.env, mcp.json, wiki) without restarting")
+def _reload(app, arg):
+    app.reload()
+
+
 @command("/model", "[name [provider]]", "show or switch the model")
 def _model(app, arg):
     s = app.agent.settings

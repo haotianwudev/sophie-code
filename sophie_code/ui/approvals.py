@@ -29,6 +29,15 @@ def approval_widget(req: dict) -> Static:
             parts.append(Syntax("\n".join(body.splitlines()[:40]), "text", theme="ansi_dark", word_wrap=True))
         elif name == "execute":
             parts.append(Text(f"$ {args.get('command')}", style="bold"))
+        elif name == "config_set":
+            value = str(args.get("value", ""))
+            parts.append(Text(f"set {args.get('key')} = {value}" if value else f"clear {args.get('key')}", style="bold"))
+            parts.append(Text("in ~/sophie-code-cache/.env · applies after /reload", style="dim"))
+        elif name in ("mcp_add_server", "mcp_remove_server"):
+            verb = "add MCP server" if name == "mcp_add_server" else "remove MCP server"
+            parts.append(Text(f"{verb} {args.get('name')!r} ({args.get('scope', 'personal')})", style="bold"))
+            if args.get("server_config"):
+                parts.append(Syntax(str(args["server_config"]), "json", theme="ansi_dark", word_wrap=True))
         elif name == "exit_plan_mode":
             parts.append(Text("Plan", style="bold cyan"))
             parts.append(RichMarkdown(str(args.get("plan", ""))))

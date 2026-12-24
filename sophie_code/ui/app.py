@@ -51,6 +51,7 @@ from sophie_code.ui.widgets import (
     activity_verbs, context_meter, short_args, spinner_text, splash_text,
 )
 
+from sophie_code.config import Settings
 from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
 from sophie_code.ui.commands import COMMANDS, run_skill
 from sophie_code.core.messages import reasoning_of, text_of
@@ -335,6 +336,29 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
             u = last.usage_metadata
             self.context_used = u["input_tokens"] + u.get("output_tokens", 0)
         self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
+        self._status()
+
+    def reload(self) -> None:
+        """/reload: a fresh agent from the current settings (.env, environment, mcp.json, wiki), e.g.
+        after config_set. Launch-time CLI flags (--model, --provider, …) are not reapplied."""
+        if self._busy("reloading"):
+            return
+        try:
+            self.agent = build_agent(
+                Settings(),
+                cwd=self.agent.cwd,
+                as_of=self.agent.as_of,
+                checkpointer=self.checkpointer,
+                plugin_specs=self.agent.plugin_specs,
+            )
+        except Exception as exc:  # noqa: BLE001 - show it; the old agent stays usable
+            self.report_error(exc, "reload")
+            return
+        s = self.agent.settings
+        names = ", ".join(p.name for p in self.agent.plugins) or "none"
+        self.info(f"reloaded · {s.provider}/{s.model} · thinking {'on' if s.think else 'off'} · plugins: {names}")
+        for err in self.agent.plugin_errors:
+            self.info(escape(err), "error")
         self._status()
 
     def rebuild(self, **changes) -> None:

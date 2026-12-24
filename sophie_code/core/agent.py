@@ -29,10 +29,12 @@ from sophie_code.core.prompts import build_prompt
 from sophie_code.extensions.skills import Skill, discover
 from sophie_code.tools import DEFAULT_TOOLS, make_workspace_tools
 
-# Tools that pause for approval in "ask" mode. exit_plan_mode pauses so the user can approve a plan.
-APPROVAL_TOOLS = ("write_file", "edit_file", "execute", "exit_plan_mode")
+# Tools that pause for approval in "ask" mode. exit_plan_mode pauses so the user can approve a plan;
+# the config writes (tools/config.py) change SOPHIE's own settings.
+CONFIG_WRITES = ("config_set", "mcp_add_server", "mcp_remove_server")
+APPROVAL_TOOLS = ("write_file", "edit_file", "execute", "exit_plan_mode", *CONFIG_WRITES)
 # Refused without asking while plan mode is on; `execute` still asks, for read-only commands.
-PLAN_BLOCKED = ("write_file", "edit_file")
+PLAN_BLOCKED = ("write_file", "edit_file", *CONFIG_WRITES)
 PLAN_BLOCKED_MESSAGE = ("Plan mode is on: no edits yet. Finish researching, then present your plan "
                         "with exit_plan_mode.")
 HOME_ROUTE = "/~sophie/"
@@ -102,6 +104,14 @@ def skill_sources(settings: Settings, cwd: Path) -> list[tuple[str, Path, str]]:
     ]
 
 
+def _is_local(settings: Settings) -> bool:
+    """Whether the model runs on this machine (then config_get may show keys in full)."""
+    from sophie_code.models import resolve
+
+    provider = resolve(settings.provider)
+    return bool(provider and provider.local)
+
+
 def build_agent(
     settings: Settings | None = None,
     *,
@@ -140,7 +150,8 @@ def build_agent(
     graph = create_deep_agent(
         model=llm,
         middleware=[InboxMiddleware(inbox), *fault_tolerance(reporter)],
-        tools=[*DEFAULT_TOOLS, *make_workspace_tools(cwd, llm), *(t for p in plugins for t in p.tools)],
+        tools=[*DEFAULT_TOOLS, *make_workspace_tools(cwd, llm, settings, _is_local(settings)),
+               *(t for p in plugins for t in p.tools)],
         system_prompt=prompt,
         subagents=[s for p in plugins for s in p.subagents],
         backend=backend,
