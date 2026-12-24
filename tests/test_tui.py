@@ -119,7 +119,7 @@ def test_app_does_not_shadow_textual_names():
     assert not clashes, f"rename these, Textual already uses them: {sorted(clashes)}"
     # Textual also calls `_on_<event>` / `on_<event>` methods when that event fires (a `_on_ready`
     # helper ran on Textual's Ready event before the agent existed). Only real handlers may use them.
-    handlers = {"on_mount", "on_prompt_box_submitted"}
+    handlers = {"on_mount", "on_prompt_box_submitted", "on_text_selected", "on_mouse_down"}
     stray = {n for n in mine if (n.startswith("_on_") or n.startswith("on_")) and n not in handlers}
     assert not stray, f"`on_*`/`_on_*` names are Textual event handlers; rename: {sorted(stray)}"
 

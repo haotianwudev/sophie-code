@@ -39,6 +39,7 @@ from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.widgets import Markdown, Static
 
+from sophie_code.ui import clipboard
 from sophie_code.ui.approvals import approval_widget
 from sophie_code.ui.boot import BootMixin
 from sophie_code.ui.guard import guarded
@@ -379,6 +380,32 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         self._show_title(title)
         self.info(f"renamed → {escape(title)}")
 
+    def copy(self, text: str) -> None:
+        """Put text on the system clipboard (ui/clipboard.py)."""
+        clipboard.copy(self, text)
+        self.notify(f"copied {len(text):,} characters", timeout=2)
+
+    @guarded("input")
+    def on_text_selected(self, event) -> None:
+        """Copy on select: a mouse selection is copied when the button is released."""
+        text = self.screen.get_selected_text()
+        if text and text.strip():
+            self.copy(text)
+
+    @guarded("input")
+    def on_mouse_down(self, event) -> None:
+        """Right-click pastes into the prompt (the app captures the mouse, so the terminal's own
+        right-click paste never fires)."""
+        if event.button != 3 or self.agent is None:
+            return
+        text = clipboard.paste_text()
+        if not text:
+            self.notify("the clipboard has no text", timeout=2)
+            return
+        prompt = self.query_one("#prompt", PromptBox)
+        prompt.focus()
+        prompt.insert(text.replace("\r\n", "\n"))
+
     def background(self, fn, then) -> None:
         """For commands: run `fn()` off the UI thread, then `then(result)` back on it."""
         self._background_worker(fn, then)
@@ -488,15 +515,23 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
 
     @guarded("key")
     def action_ctrl_c(self) -> None:
-        """Interrupt a running turn; when idle, clear the prompt. Quitting is Ctrl+D or /quit."""
+        """Copy the selection if there is one (mouse-selected text anywhere, or text selected in the
+        prompt); otherwise interrupt a running turn, or clear the prompt when idle. Never quits:
+        that is Ctrl+D or /quit. (SOPHIE's binding has priority over Textual's own copy binding,
+        so copying has to happen here.)"""
+        prompt = self.query_one("#prompt", PromptBox)
+        selected = self.screen.get_selected_text() or (prompt.selected_text if self.focused is prompt else "")
+        if selected:
+            self.copy(selected)
+            self.screen.clear_selection()
+            return
         if self.running:
             self.action_interrupt()
             return
-        prompt = self.query_one("#prompt", PromptBox)
         if prompt.value:
             prompt.value = ""
         else:
-            self.notify("Ctrl+D or /quit to exit", timeout=2)
+            self.notify("Ctrl+D or /quit to exit · select text and Ctrl+C to copy", timeout=2)
 
     @guarded("key")
     def action_cycle_mode(self) -> None:

@@ -55,3 +55,46 @@ def test_value_setter_and_queue_restore_keep_lines(settings, workspace):
 
     value, cursor = asyncio.run(go())
     assert value == "a\nb" and cursor == (1, 1)
+
+
+def test_ctrl_c_copies_a_selection_instead_of_interrupting(settings, workspace, monkeypatch):
+    from sophie_code.ui import clipboard
+
+    copied = []
+    monkeypatch.setattr(clipboard, "copy", lambda app, text: copied.append(text))
+    app = _app(settings, workspace)
+
+    async def go():
+        async with app.run_test() as pilot:
+            prompt = app.query_one("#prompt")
+            prompt.value = "select me"
+            prompt.select_all()
+            await pilot.press("ctrl+c")
+            return prompt.value
+
+    assert asyncio.run(go()) == "select me" and copied == ["select me"]
+
+
+def test_mouse_selection_is_copied_and_right_click_pastes(settings, workspace, monkeypatch):
+    from textual import events
+
+    from sophie_code.ui import clipboard
+
+    copied = []
+    monkeypatch.setattr(clipboard, "copy", lambda app, text: copied.append(text))
+    monkeypatch.setattr(clipboard, "paste_text", lambda: "pasted\r\nline two")
+    app = _app(settings, workspace)
+
+    async def go():
+        async with app.run_test() as pilot:
+            banner = app.query_one(".banner")
+            banner.text_select_all()          # what a mouse drag over the banner produces
+            app.screen.post_message(events.TextSelected())
+            await pilot.pause(0.1)
+            await pilot.click("#prompt", button=3)  # right-click
+            await pilot.pause(0.1)
+            return app.query_one("#prompt").value
+
+    pasted = asyncio.run(go())
+    assert copied and "cwd" in copied[0]
+    assert pasted == "pasted\nline two"

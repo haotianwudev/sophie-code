@@ -43,6 +43,9 @@ def help_markdown(commands: dict[str, SlashCommand]) -> str:
         "- `/<skill-name> [args]` run a skill (see `/skills`)",
         "- `!<cmd>` run a shell command yourself · `@path` attach a file",
         "",
+        "**Copy & paste** select text with the mouse: it is copied when you let go · "
+        "right-click pastes into the prompt · Ctrl+V pastes too",
+        "",
         "**Keys** Enter send · Esc or Ctrl+C interrupt · Shift+Tab mode: ask/auto/plan · Ctrl+O last tool output · "
         "Ctrl+R fold/unfold thinking · Ctrl+T subagent steps · Ctrl+D quit",
     ]

@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.8.1: copy and paste with the mouse
+
+**What changed**
+- Selecting text with the mouse anywhere on screen copies it when the button is released
+  (`on_text_selected`); Ctrl+C on a selection copies too. Before, SOPHIE's priority Ctrl+C
+  (interrupt) shadowed Textual's copy binding, so selections could not be copied.
+- Right-click pastes the clipboard into the prompt. The app captures the mouse, so the terminal's
+  own right-click paste never fired.
+- `ui/clipboard.py`: OSC 52 plus `clip.exe` on Windows for copy; the Win32 API (`pbpaste`/`wl-paste`/
+  `xclip` elsewhere) for paste.
+
+**Verified**
+- `uv run pytest -q`: 85 passed. New tests: Ctrl+C copies a prompt selection, a mouse selection is
+  copied on release, right-click pastes with Windows line endings normalised. The clipboard read
+  works on this machine.
+
 ## 2026-12-23 — LLM Wiki built-in plugin + quant-wiki test copy
 
 **What changed**

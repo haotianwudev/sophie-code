@@ -174,6 +174,9 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | **Ctrl+D** | quit |
 | Shift+Tab | cycle modes: ask → auto → plan |
 | y / n / a | answer a pending approval |
+| mouse drag | select text anywhere on screen: it is **copied when you let go** |
+| right-click | paste the clipboard into the prompt (Ctrl+V pastes too) |
+| Ctrl+C on a selection | copy it (without a selection, Ctrl+C interrupts or clears the prompt) |
 | Ctrl+O | open or close the last tool output |
 | Ctrl+R | fold or unfold all thinking blocks (open by default; click one to fold just it) |
 | Ctrl+T | show or hide subagent steps |

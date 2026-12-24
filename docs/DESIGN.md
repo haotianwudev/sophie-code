@@ -81,6 +81,7 @@ sophie_code/
     recovery.py  guard.py      mixin: error reports and recovery turns · @guarded
     approvals.py  widgets.py   the approval box · ToolCall, Thinking, spinner, doodle, tips, splash, ctx meter
     prompt.py                  PromptBox: multi-line prompt (Enter sends, Shift+Enter/Ctrl+J/\ newline)
+    clipboard.py               copy on mouse select (OSC 52 + clip.exe), right-click paste (Win32 / pbpaste)
     commands.py                slash-command registry
 ```
 
@@ -138,6 +139,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `ui/guard.py` | `@guarded(phase)` for every UI entry point | |
 | `ui/approvals.py` | `approval_widget(req)`: diff, preview, command, plan or arguments | a tool's rendering |
 | `ui/prompt.py` | `PromptBox(TextArea)`: Enter posts `Submitted`, Shift+Enter / Ctrl+J / `\`+Enter add a line; `.value`/`.placeholder`/`.disabled` like the old Input | `NEWLINE_KEYS` |
+| `ui/clipboard.py` | `copy(app, text)` (OSC 52 plus `clip.exe` on Windows), `paste_text()` (Win32 API, `pbpaste`, `wl-paste`, `xclip`) | another platform's clipboard |
 | `ui/widgets.py` | `ToolCall`, `Thinking`; the spinner (`ACTIVITY_VERBS`, `doodle`, `TIPS`, `spinner_text`); `splash_text`; `MODES`/`MODE_LABEL` | a tool's verbs; a tip; a mode label |
 | `ui/commands.py` | slash commands as a registry; `run_skill` | `@command("/name", …)`, `Plugin.commands` |
 | `cli.py` | `sophie` entry point | flags |
@@ -321,6 +323,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | A helper ran at startup with `self.agent` still None | Textual calls any `_on_<event>`/`on_<event>` method when that event fires (`_on_ready` ran on Ready) | never name helpers `on_*`/`_on_*`; `test_app_does_not_shadow_textual_names` checks every class in the app's MRO, mixins included |
 | `web_search` / `web_fetch` retries never fired | the tools swallowed every error into a string, so `ToolRetryMiddleware` saw nothing to retry | transient failures (network, timeouts, 429/5xx as `TransientHTTPError`) raise; permanent ones return text |
 | `SELECT 'a;b'` rejected, `'a--b'` mangled | regex comment stripping ignored quotes | `tools/sql.py:scan` honours quoted strings and identifiers |
+| Selecting text and pressing Ctrl+C did nothing | SOPHIE's priority Ctrl+C (interrupt) shadowed Textual's screen copy binding | `action_ctrl_c` copies a selection first; `on_text_selected` copies on mouse release; right-click (`on_mouse_down`, button 3) pastes, since the app captures the mouse |
 | Every stdio MCP server fails with `UnsupportedOperation: fileno` | the stdio client sends the server's stderr to `sys.stderr`, which has no file descriptor under Textual or pytest | open stdio sessions with `errlog=` a log file (`McpHub._open_stdio`) |
 | MCP tool fails: "content_and_artifact … two-tuple" | `ainvoke` unwraps the adapter's `(content, artifact)` result to content only | call the adapter tool's `coroutine` directly in the sync wrapper |
 | Schema summary hangs on a big SQLite table | `COUNT(*)` scans the whole table | `MAX(rowid)` (approximate only after deletes); exact counts on request through `sql_query` |
