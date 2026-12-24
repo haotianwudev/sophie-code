@@ -268,7 +268,7 @@ def _remote(app, arg):
     app.toggle_remote(arg)
 
 
-@command("/viewer", "[wiki|sql [path]|runs [id]|port|stop]", "local web viewer: Wiki, SQLite, backtest runs (read-only)", aliases=("/view",), group="Project & knowledge")
+@command("/viewer", "[wiki|sql [path]|runs [id]|port|off]", "local web viewer: Wiki, SQLite, backtest runs (read-only)", aliases=("/view",), group="Project & knowledge")
 def _viewer(app, arg):
     from pathlib import Path
 
@@ -280,7 +280,7 @@ def _viewer(app, arg):
     sub = parts[0].lower() if parts else ""
     rest = parts[1].strip() if len(parts) > 1 else ""
 
-    if sub == "stop":
+    if sub in ("off", "stop", "close"):
         app.info("viewer stopped" if viewer.stop_viewer(a.cwd) else "viewer is not running")
         return
 
@@ -306,7 +306,7 @@ def _viewer(app, arg):
             route = "/sqlite"
             db_path = cand
         else:
-            app.info("usage: /viewer [wiki | sql [path] | runs [id] | port | stop]")
+            app.info("usage: /viewer [wiki | sql [path] | runs [id] | port | off]")
             return
 
     wiki_root = resolve_wiki_root(a.settings.wiki_dir, a.cwd)
@@ -324,7 +324,7 @@ def _viewer(app, arg):
         f"**SOPHIE Viewer {label}:** [{url}]({url})\n"
         f"- Wiki: [{server.url}/]({server.url}/) · SQLite: [{server.url}/sqlite]({server.url}/sqlite)"
         + (f" · Runs: [{server.url}/runs]({server.url}/runs)" if server.has_runs else "") + "\n"
-        "- `/viewer stop` to close it"
+        "- `/viewer off` to close it"
     )
 
 

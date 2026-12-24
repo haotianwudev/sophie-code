@@ -3,6 +3,12 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.14.1: `/viewer off`
+
+- `/viewer off` closes the viewer (`stop` and `close` still work); usage, help and the MANUAL say
+  `off`. Before, `off` was read as a database path and only printed the usage line.
+- Verified: `uv run pytest -q` (test_viewer covers off, then stop when nothing is running).
+
 ## 2026-12-24 — v0.14.0: sweeps, tearsheets and the unified viewer, reviewed
 
 Sweeps, tearsheets and the unified viewer (Wiki + SQLite tabs, `viewer_sql` live pushes) were first

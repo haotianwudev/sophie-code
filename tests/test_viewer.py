@@ -151,8 +151,10 @@ def test_slash_viewer_replaces_wiki_viewer(tmp_path, monkeypatch):
         cmd.run(app, f"sql {db_path}")
         assert opened and "/sqlite?db=" in opened[-1]
         assert app.msgs and "SOPHIE Viewer started" in app.msgs[-1][1]
-        cmd.run(app, "stop")
+        cmd.run(app, "off")
         assert app.msgs[-1] == ("info", "viewer stopped")
+        cmd.run(app, "stop")  # stop and close still work, and say so when nothing is running
+        assert app.msgs[-1] == ("info", "viewer is not running")
     finally:
         viewer.stop_viewer(cwd)
 
