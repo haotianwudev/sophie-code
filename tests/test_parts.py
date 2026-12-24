@@ -43,7 +43,7 @@ def test_llamacpp_keeps_streamed_reasoning():
 def test_bad_plugin_is_reported_not_raised(tmp_path):
     s = Settings(home=tmp_path, entry_point_plugins=False, plugins=("no_such_module:load",))
     plugins, errors = load_plugins(PluginContext(s, llm=None, cwd=tmp_path))
-    assert plugins == [] and "no_such_module" in errors[0]
+    assert [p.name for p in plugins] == ["quant"] and "no_such_module" in errors[0]  # built-ins still load
 
 
 def test_help_lists_every_command_once():

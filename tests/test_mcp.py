@@ -58,7 +58,7 @@ def test_mcp_tool_is_called_through_a_persistent_session(settings, workspace, ca
         AIMessage(content="The server said 42 and HI!"),
     )
     agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
-    assert [p.name for p in agent.plugins] == ["mcp"] and "echo" in agent.plugins[0].banner
+    assert [p.name for p in agent.plugins if p.name != "quant"] == ["mcp"] and "echo" in agent.plugins[0].banner
     assert run_once(agent, "use the server", auto_approve=False, quiet=True) == 0  # trusted: no approval
     results = [m.content for m in agent.graph.get_state({"configurable": {"thread_id": _last_thread(agent)}}).values["messages"]
                if isinstance(m, ToolMessage)]

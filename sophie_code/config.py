@@ -20,6 +20,8 @@ Environment variables (all optional):
     SOPHIE_PLUGINS                   extra plugins, comma separated "module:attr"
     SOPHIE_SERVER_CMD                command that starts the local model server; run when it is down
     SOPHIE_SEARCH                    force a web_search backend (tavily, brave, duckduckgo)
+    SOPHIE_QUANT_DATA                where built quant data (qlib bins) goes; big, so D: is fine
+    SOPHIE_QLIB_PYTHON               python of the separate qlib environment (see sophie_code/quant)
 """
 
 from __future__ import annotations
@@ -54,6 +56,10 @@ ENV_TEMPLATE = [
         ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
         ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
         ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
+    ]),
+    ("Quant research", [
+        ("SOPHIE_QUANT_DATA", "", "where big built data (qlib bins) go, e.g. D:\\sophie-data; empty = SOPHIE_HOME/quant/data"),
+        ("SOPHIE_QLIB_PYTHON", "", "python of the separate qlib environment; empty = SOPHIE_HOME/quant/envs/qlib"),
     ]),
     ("API keys (only the providers you use)", [
         ("DEEPSEEK_API_KEY", "", ""),
@@ -144,6 +150,9 @@ class Settings:
     entry_point_plugins: bool = True
     # Optional LLM Wiki root; when unset, auto-detected if cwd has wiki/ plus index.md, raw/, or log.md.
     wiki_dir: str | None = field(default_factory=lambda: _env("SOPHIE_WIKI_DIR"))
+    # Quant research (sophie_code/quant): where built data goes, and the separate qlib environment.
+    quant_data_dir: str | None = field(default_factory=lambda: _env("SOPHIE_QUANT_DATA"))
+    qlib_python: str | None = field(default_factory=lambda: _env("SOPHIE_QLIB_PYTHON"))
 
     def with_(self, **changes) -> "Settings":
         """A copy with the given fields changed; None values are ignored (unset CLI flags)."""

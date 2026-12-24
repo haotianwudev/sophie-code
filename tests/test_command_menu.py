@@ -75,6 +75,6 @@ def test_enter_runs_the_highlighted_command_and_tab_completes(settings, workspac
             return after_run, completed, btw, app.query_one("#cmdmenu").display
 
     after_run, completed, btw, menu_open = asyncio.run(go())
-    assert ran and ("plugins" in ran[0].lower() or "no plugins" in ran[0].lower())
+    assert ran and ("plugins" in ran[0].lower() or "subagents" in ran[0].lower())  # /plugins output
     assert after_run == ""
     assert completed == "/plan " and btw == "/btw " and not menu_open

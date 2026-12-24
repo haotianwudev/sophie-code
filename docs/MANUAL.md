@@ -212,6 +212,7 @@ commands included):
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
 | `/wiki`, `/wiki viewer [port\|stop]\|lint\|index\|log\|search <q>\|links <path>` | LLM Wiki local web viewer, status, health lint, index rebuild, recent log, search, and page link graph |
+| `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|guide [engine]` | quant research: engines and datasets, stored backtest runs, side-by-side comparison, an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model [name [provider]]` | show or switch the model mid-session |
@@ -281,7 +282,59 @@ Just ask: "In D:\sophie-data\spx_options_2021.sqlite, what was the average bid-a
 with delta −0.30 to −0.20 by month?" The database can live anywhere, including another drive for big
 files. SOPHIE aggregates in SQL instead of pulling rows.
 
-## 11. MCP servers
+## 11. Quant research: datasets and backtests
+
+Ask in plain words ("backtest a 30-delta SPX short put in 2021, exit at 21 DTE"); SOPHIE writes a
+spec, a tested engine runs it, and you get the metrics with their warnings. She never writes her own
+backtest loop. `/quant` shows the state; `/quant runs`, `/quant run <id>`, `/quant compare <id> <id>`
+show stored results.
+
+**1. Register your data once** (SOPHIE asks before she does it, or run it yourself):
+
+```powershell
+uv run --project F:\workspace\sophie-code python -m sophie_code.quant add spx_2021 D:\sophie-data\spx_options_2021.sqlite option_chain
+uv run --project F:\workspace\sophie-code python -m sophie_code.quant add us_largecap D:\sophie-data\bars\us_largecap_daily.parquet bars
+```
+
+| Role | What it is | Columns (map yours with `--map standard=yours`) |
+|---|---|---|
+| `option_chain` | one row per contract per day | quote_date, expiration, strike, option_type, bid, ask, delta, underlying_price |
+| `bars` | daily prices, many symbols | date, symbol, close (+ open, high, low, volume, factor) |
+| `qlib` | a qlib data folder | built from a bars dataset (below) |
+| `table` | anything else | described, not interpreted |
+
+SQLite, Parquet (a file or a folder) and CSV all work, on any drive.
+
+**2. Engines**
+
+| Engine | For | Notes |
+|---|---|---|
+| `options` | option strategies on a chain (short puts, spreads, condors, calendars …) via optopsy | equity moves only when a trade closes, so drawdown is understated; compare runs with each other |
+| `qlib` | cross-sectional stock selection: Alpha158/360 features, LightGBM or ridge, top-k portfolio vs a benchmark | runs in its own environment; read IC first, then excess return after costs |
+
+`/quant guide options` (or ask "how do I write a qlib spec?") shows each engine's parameters and an
+example. The same spec on the same data is not run twice: the stored result comes back instantly.
+
+**3. qlib, once:**
+
+```powershell
+uv run --project F:\workspace\sophie-code python -m sophie_code.quant install-qlib          # its own environment, a few minutes
+uv run --project F:\workspace\sophie-code python -m sophie_code.quant build-qlib us_largecap  # -> SOPHIE_QUANT_DATA\qlib\us_largecap_qlib
+```
+
+Or ask SOPHIE (she asks before installing). `SOPHIE_QUANT_DATA` in `.env` says where built data
+goes (`D:\sophie-data` here). A universe of today's large caps only contains survivors, which makes
+every result look better; SOPHIE warns about it.
+
+**Where things are:** `~/sophie-code-cache/quant/` holds `datasets.json`, `runs.sqlite` and
+`runs/<run id>/` (equity and trades as Parquet; qlib's log and reports). Delete a run with
+"delete run <id>" or the `runs` tool.
+
+**Every command:** `python -m sophie_code.quant` with `status`, `datasets [name]`, `add`, `guide
+[engine]`, `run <spec.json|yaml> [--force]`, `runs`, `show <id>`, `compare <id> <id>`,
+`install-qlib`, `build-qlib <bars> [--name N --start D --end D --overwrite]`.
+
+## 12. MCP servers
 
 SOPHIE calls external [MCP](https://modelcontextprotocol.io) servers, configured exactly like Claude
 Code:
@@ -304,7 +357,7 @@ Code:
 - **Checking:** `/mcp` shows what loaded and what failed. A broken server never stops SOPHIE. Each
   stdio server's log is in `~/sophie-code-cache/logs/mcp-<server>.log`.
 
-## 12. LLM Wiki
+## 13. LLM Wiki
 
 Open any folder following the LLM Wiki layout (`raw/` immutable sources, `wiki/` agent-owned
 Markdown pages, `index.md` catalog, `log.md` append-only trail, `AGENTS.md` schema) and SOPHIE
@@ -325,7 +378,7 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   `catalogs/*.md` browsing, `raw/` file search, lint health, and log history. You can also launch
   it standalone with `uv run python -m sophie_code.extensions.wiki_viewer <wiki-dir> [--port N]`.
 
-## 13. Using SOPHIE from your phone (Telegram)
+## 14. Using SOPHIE from your phone (Telegram)
 
 No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge using outbound polling:
 
@@ -345,7 +398,7 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
 - **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/wiki`).
 - Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.
 
-## 14. When something goes wrong
+## 15. When something goes wrong
 
 SOPHIE never crashes on an error.
 1. It writes a debug report to `~/sophie-code-cache/errors/<time>-<Error>.txt` and opens it in your
@@ -361,7 +414,7 @@ SOPHIE never crashes on an error.
 Set `SOPHIE_OPEN_ERRORS=0` in `.env` to keep saving reports without opening them. Attach a report
 when you file a bug.
 
-## 13. Skills, memory, web
+## 16. Skills, memory, web
 
 - **Skills.** A skill is a folder holding a `SKILL.md` that starts with frontmatter:
 
@@ -383,7 +436,7 @@ when you file a bug.
     use those instead, or force one with `SOPHIE_SEARCH`.
   - `web_fetch` reads a page as plain text.
 
-## 14. Plugins
+## 17. Plugins
 
 A plugin adds subagents, tools, prompt text and slash commands from another package:
 
@@ -410,7 +463,7 @@ Run `sophie` in an environment where both packages are installed, or pass
 `--plugin my_pkg.sophie_plugin:load`. Use `ctx.llm` to share the session's model. A plugin that
 fails to load shows under `/plugins`; it never stops SOPHIE.
 
-## 15. Troubleshooting
+## 18. Troubleshooting
 
 | Symptom | Fix |
 |---|---|

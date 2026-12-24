@@ -8,7 +8,7 @@ description: Develop SOPHIE, the terminal coding agent in this repo. Use before 
 Read `docs/DESIGN.md` from top to bottom first; it is the full developer guide:
 - §2 environment and state
 - §3 architecture
-- §4 how a turn, the modes and models work
+- §4 how a turn, the modes and models work, and quant research (datasets, engines, the run store)
 - §5 recipes for each extension point
 - §6 offline and live testing
 - §7 lessons learned

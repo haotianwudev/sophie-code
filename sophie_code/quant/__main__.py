@@ -1,0 +1,72 @@
+"""Quant from the command line (the same code the agent's tools call):
+
+    python -m sophie_code.quant status
+    python -m sophie_code.quant datasets [name]
+    python -m sophie_code.quant add <name> <path> <role> [--table T] [--map std=src ...] [--desc TEXT]
+    python -m sophie_code.quant guide [engine]
+    python -m sophie_code.quant run <spec.json|spec.yaml> [--force]
+    python -m sophie_code.quant runs [name] | show <id> | compare <id> <id> ...
+    python -m sophie_code.quant install-qlib
+    python -m sophie_code.quant build-qlib <bars dataset> [--name N] [--start D] [--end D] [--overwrite]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from sophie_code.config import Settings, init_home
+from sophie_code.quant.home import QuantHome
+from sophie_code.quant.tools import make_tools
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m sophie_code.quant")
+    ap.add_argument("cmd")
+    ap.add_argument("args", nargs="*")
+    ap.add_argument("--table", default="")
+    ap.add_argument("--map", nargs="*", default=[])
+    ap.add_argument("--desc", default="")
+    ap.add_argument("--name", default="")
+    ap.add_argument("--start", default="")
+    ap.add_argument("--end", default="")
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--overwrite", action="store_true")
+    a = ap.parse_args(argv)
+    init_home(Settings().home)
+    home = QuantHome.from_settings(Settings())
+    t = {tool.name: tool for tool in make_tools(home)}
+    c, args = a.cmd, a.args
+    if c == "status":
+        out = t["quant_setup"].invoke({"task": "status"})
+    elif c == "datasets":
+        out = t["datasets"].invoke({"action": "describe", "name": args[0]} if args else {"action": "list"})
+    elif c == "add" and len(args) == 3:
+        mapping = dict(m.split("=", 1) for m in a.map)
+        out = t["dataset_add"].invoke({"name": args[0], "path": args[1], "role": args[2], "table": a.table,
+                                       "columns": mapping, "description": a.desc})
+    elif c == "guide":
+        out = t["backtest_guide"].invoke({"engine": args[0] if args else ""})
+    elif c == "run" and args:
+        out = t["backtest"].invoke({"spec": Path(args[0]).read_text(encoding="utf-8"), "force": a.force})
+    elif c == "runs":
+        out = t["runs"].invoke({"action": "list", "name": args[0] if args else ""})
+    elif c == "show" and args:
+        out = t["runs"].invoke({"action": "show", "ids": args})
+    elif c == "compare" and len(args) >= 2:
+        out = t["runs"].invoke({"action": "compare", "ids": args})
+    elif c == "install-qlib":
+        out = t["quant_setup"].invoke({"task": "install_qlib"})
+    elif c == "build-qlib" and args:
+        out = t["quant_setup"].invoke({"task": "build_qlib_data", "dataset": args[0], "name": a.name,
+                                       "start": a.start, "end": a.end, "overwrite": a.overwrite})
+    else:
+        print(__doc__)
+        return 2
+    print(out)
+    return 1 if str(out).startswith(("Error", "Failed", "The engine failed")) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

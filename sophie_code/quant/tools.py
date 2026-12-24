@@ -1,0 +1,164 @@
+"""The agent's quant tools. Few and coarse on purpose (a small local model drives them):
+
+    datasets         list / describe registered datasets
+    dataset_add      register a file as a dataset (asks first)
+    backtest_guide   an engine's params, an example spec, its pitfalls
+    backtest         run one spec (or fetch it from the store) and get metrics + red flags
+    runs             list / show / compare / delete stored runs
+    quant_setup      install_qlib | build_qlib_data | status (asks first)
+"""
+
+from __future__ import annotations
+
+import json
+
+from langchain_core.tools import tool
+
+from sophie_code.quant import datasets, engines, runner, setup
+from sophie_code.quant.home import QuantHome
+from sophie_code.quant.spec import SpecError
+from sophie_code.quant.store import RunStore
+
+ASK_BEFORE = ["dataset_add", "quant_setup"]
+EXPECTED = (datasets.DatasetError, SpecError, runner.RunError, FileExistsError)
+
+
+def _fmt_describe(d: dict) -> str:
+    lines = [f"**{d['name']}** ({d['role']}) `{d['path']}`"]
+    if d.get("description"):
+        lines.append(d["description"])
+    for k in ("rows", "days", "instruments", "start", "end", "markets"):
+        if d.get(k) is not None:
+            lines.append(f"- {k}: {d[k]}")
+    if d.get("columns"):
+        lines.append(f"- columns: {', '.join(d['columns'])}")
+    if d.get("mapping"):
+        lines.append(f"- mapping (standard: source): {d['mapping']}")
+    return "\n".join(lines)
+
+
+def make_tools(home: QuantHome) -> list:
+    store = RunStore(home)
+
+    @tool("datasets")
+    def datasets_tool(action: str = "list", name: str = "") -> str:
+        """Quant datasets registered with SOPHIE. action="list" names them all; action="describe" with
+        a name gives rows, date range and columns. Use the name as a spec's "data"."""
+        try:
+            if action == "describe":
+                return _fmt_describe(datasets.describe(datasets.get(home, name.strip().lower())))
+            items = datasets.list_datasets(home)
+            if not items:
+                return ("No datasets yet. Register one with dataset_add (an option chain SQLite/Parquet, or "
+                        "daily bars).")
+            return "\n".join(f"- `{d.name}` ({d.role}) {d.description or d.path}" for d in items)
+        except EXPECTED as exc:
+            return f"Error: {exc}"
+
+    @tool
+    def dataset_add(name: str, path: str, role: str, table: str = "", columns: dict | None = None,
+                    description: str = "") -> str:
+        """Register a data file as a named dataset for backtests.
+        role: option_chain (needs quote_date, expiration, strike, option_type, bid, ask, delta,
+        underlying_price), bars (date, symbol, close [, open, high, low, volume, factor]), qlib (a qlib
+        provider folder) or table. path: a .sqlite/.db file (give table if it has several), a .parquet
+        file or folder, or a .csv. columns maps standard names to the source's where they differ, e.g.
+        {"quote_date": "biz_date", "option_type": "type"}."""
+        try:
+            ds, warns = datasets.add(home, name, path, role, table or None, columns, description)
+        except EXPECTED as exc:
+            return f"Error: {exc}"
+        out = f"Registered `{ds.name}`.\n\n" + _fmt_describe(datasets.describe(ds))
+        return out + ("\n\nWarnings:\n- " + "\n- ".join(warns) if warns else "")
+
+    @tool
+    def backtest_guide(engine: str = "") -> str:
+        """How to write a backtest spec. With no engine: the engines and what each is for. With an
+        engine name (options, qlib): its params, an example spec and its pitfalls. Read it before the
+        first backtest with an engine."""
+        found = engines.all_engines(home)
+        if engine.strip() in found:
+            return found[engine.strip()].guide()
+        lines = ["Spec: {name, engine, data, start, end, params}. Engines:"]
+        for name, eng in found.items():
+            ok, why = eng.available()
+            lines.append(f"- `{name}` (reads a {eng.role} dataset): {eng.summary}" + ("" if ok else f" [not ready: {why}]"))
+        return "\n".join(lines)
+
+    @tool
+    def backtest(spec: dict | str, force: bool = False) -> str:
+        """Run one backtest from a spec and return its metrics and red flags. The spec:
+        {"name": "...", "engine": "options" | "qlib", "data": <dataset name>, "start": "YYYY-MM-DD",
+        "end": "YYYY-MM-DD", "params": {engine params, see backtest_guide}}.
+        The same spec on the same data is served from the store; force=True runs it again.
+        Report the numbers exactly as returned, with the warnings; never compute or invent your own."""
+        try:
+            run = runner.run_spec(home, spec, force=force)
+        except EXPECTED as exc:
+            return f"Error: {exc}"
+        except RuntimeError as exc:
+            return f"The engine failed: {exc}"
+        return runner.format_run(run, home)
+
+    @tool
+    def runs(action: str = "list", ids: list[str] | None = None, name: str = "", engine: str = "",
+             limit: int = 20) -> str:
+        """Stored backtest runs. action="list" (newest first; filter by name/engine), "show" (one id:
+        metrics, warnings, spec, first trades), "compare" (2+ ids side by side, with the params that
+        differ), "delete" (ids)."""
+        ids = [i for i in (ids or []) if i]
+        if action == "show":
+            if not ids:
+                return "Error: give ids=[<run id>]"
+            run = store.get(ids[0])
+            if not run:
+                return f"Error: no single run matches {ids[0]!r}"
+            out = runner.format_run(run, home) + "\n\nSpec:\n```json\n" + json.dumps(run["spec"], indent=1) + "\n```"
+            trades = store.trades(run["run_id"])
+            if trades is not None and len(trades):
+                cols = [c for c in ("entry_date", "exit_date", "description", "exit_type", "pnl") if c in trades.columns]
+                out += "\n\nFirst trades:\n" + trades[cols].head(10).to_string(index=False)
+            return out
+        if action == "compare":
+            found = [store.get(i) for i in ids]
+            missing = [i for i, r in zip(ids, found) if not r]
+            if missing or len(found) < 2:
+                return f"Error: need 2+ existing run ids (not found: {missing})"
+            return runner.format_compare(found)
+        if action == "delete":
+            gone = [i for i in ids if store.delete(i)]
+            return f"Deleted {len(gone)} run(s)."
+        rows = store.list(name=name or None, engine=engine or None, limit=limit)
+        if not rows:
+            return "No runs stored yet."
+        lines = ["| id | name | engine | data | period | sharpe | total return | trades | flags |", "|---|---|---|---|---|---|---|---|---|"]
+        for r in rows:
+            m = r["metrics"]
+            lines.append(f"| `{r['run_id']}` | {r['spec'].get('name', '')} | {r['engine']} | {r['data']} | "
+                         f"{m.get('start')}→{m.get('end')} | {runner.metrics.fmt(m.get('sharpe'))} | "
+                         f"{runner.metrics.fmt(m.get('total_return'), 'total_return')} | {m.get('trades', '-')} | "
+                         f"{len(r['warnings'])} |")
+        return "\n".join(lines)
+
+    @tool
+    def quant_setup(task: str, dataset: str = "", name: str = "", start: str = "", end: str = "",
+                    overwrite: bool = False) -> str:
+        """Quant setup. task="status": engines, datasets, paths. task="install_qlib": create the
+        separate qlib environment (a few minutes, downloads packages). task="build_qlib_data": turn a
+        bars dataset into a qlib folder (registered as dataset `name`, default <dataset>_qlib), for
+        the qlib engine; optional start/end, overwrite=True to rebuild."""
+        try:
+            if task == "install_qlib":
+                return setup.install_qlib(home)
+            if task == "build_qlib_data":
+                ds, meta = setup.build_qlib_data(home, dataset.strip().lower(), name.strip() or None,
+                                                 start or None, end or None, overwrite)
+                return f"Built `{ds.name}` at `{ds.path}`: {meta['symbols']} symbols, {meta['days']} days, " \
+                       f"{meta['start']} to {meta['end']}."
+            return setup.status(home)
+        except EXPECTED as exc:
+            return f"Error: {exc}"
+        except RuntimeError as exc:
+            return f"Failed: {exc}"
+
+    return [datasets_tool, dataset_add, backtest_guide, backtest, runs, quant_setup]

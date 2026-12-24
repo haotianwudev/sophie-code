@@ -77,6 +77,15 @@ sophie_code/
     plugins.py                 Plugin, PluginContext, SlashCommand, discovery (BUILTIN, entry points, specs)
     skills.py  mcp.py  wiki.py SKILL.md discovery · MCP servers · LLM Wiki toolkit (built-in plugins)
     wiki_viewer.py             zero-dep local read-only web viewer (`127.0.0.1`) for `/wiki viewer`
+  quant/                       quant research: datasets, backtest engines, one results store (built-in plugin)
+    home.py  spec.py           QuantHome (paths) · Spec (engine + data + dates + params), run ids
+    datasets.py                named datasets: SQLite / Parquet / CSV / qlib folder; roles; column mapping; load
+    engines/                   Engine base + registry · options.py (optopsy) · qlib.py (out of process)
+    runner.py  metrics.py      run_spec (the one way to run) · shared metrics, PSR, red flags
+    store.py                   RunStore: runs.sqlite + runs/<id>/ equity and trades parquet
+    qlib_data.py  setup.py     bars -> qlib binary folder · install_qlib, build_qlib_data, status
+    workers/qlib_worker.py     runs inside the qlib environment; never imports sophie_code
+    tools.py  plugin.py        the six agent tools · Plugin + /quant; __main__.py is the CLI
   ui/                          the terminal UI (the only place Textual is imported)
     app.py                     SophieApp: layout, input, the run, streaming, approvals flow, modes
     boot.py  talk.py           mixins: startup splash · mid-turn queue and /btw
@@ -100,7 +109,7 @@ sophie_code/
                                                           interrupt  APPROVAL_TOOLS + Plugin.ask_before)
                                                             ▲
                          extensions.load_plugins(PluginContext(settings, llm, cwd, as_of))
-                         BUILTIN (mcp, wiki) · entry points "sophie_code.plugins" · --plugin · SOPHIE_PLUGINS
+                         BUILTIN (mcp, wiki, quant) · entry points "sophie_code.plugins" · --plugin · SOPHIE_PLUGINS
 ```
 
 **Dependency rules** (enforced by `tests/test_structure.py`):
@@ -137,6 +146,15 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `extensions/skills.py` | `SKILL.md` discovery (personal > `.agents/skills` > `.claude/skills`) | a source in `core.agent.skill_sources` |
 | `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
 | `extensions/wiki.py` | LLM Wiki built-in plugin (`raw/`, `wiki/`, `index.md`, `log.md`); read/section search/outline/links/lint + gated write tools; `/wiki` | `resolve_wiki_root`, `WikiStore` |
+| `quant/datasets.py` | the dataset registry (`SOPHIE_HOME/quant/datasets.json`); `ROLES` (option_chain, bars, qlib, table) with standard column names and a per-dataset mapping; `load` with date / DTE / option-type pushdown and a 2-slice cache keyed by the file's fingerprint | a role in `ROLES`; a source kind in `Dataset.kind` + `load` |
+| `quant/spec.py` | `Spec.parse` (dict, JSON or YAML), `run_id` = hash of engine version, data fingerprint, dates, params (not name) | |
+| `quant/engines/` | `Engine` (`version`, `available`, `guide`, `check`, `run`), `EngineResult` (daily equity, trades, metrics, notes, warnings), `engine_classes()` | a module + one line in `engine_classes()` |
+| `quant/engines/options.py` | optopsy in process; parameter coercion (delta shorthand, int params), loud checks (stop_loss sign, unknown params, narrow bands), entries limited to [start, end] with exits allowed after, closed-trade daily equity | `GUIDE` text; `option_types_for` |
+| `quant/engines/qlib.py` + `workers/qlib_worker.py` | qlib's Alpha158/360 + LightGBM/ridge + TopkDropout backtest, run by the qlib environment's Python on `job.json`; checks for segment order (look-ahead), benchmark, market, topk; survivorship warning | `KNOWN` params, `MODELS`, `HANDLERS` (both files) |
+| `quant/runner.py` | `run_spec`: parse, engine, dataset role, check, cache by run id, run, metrics + flags, store; `format_run`, `format_compare` | `KEY_METRICS` |
+| `quant/metrics.py` | `standard(equity, trades)`, `psr`, `flags`, `fmt` | a metric or a red flag |
+| `quant/qlib_data.py` | `build(bars, out)`: qlib's calendar / instruments / `<field>.day.bin` format, written with numpy only | a field in `FIELDS` |
+| `quant/tools.py`, `quant/plugin.py` | `datasets`, `dataset_add`*, `backtest_guide`, `backtest`, `runs`, `quant_setup`* (* asks first); prompt section; `/quant` | a tool in `make_tools` |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands | |
 | `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |
 | `ui/talk.py` | `TalkMixin`: mid-turn queue, delivery marks, `/btw` | |
@@ -259,6 +277,47 @@ deepagents summarises.
 - The `.env` uses single quotes for values with spaces or backslashes, because python-dotenv reads
   single quotes literally.
 
+**Quant research** (`sophie_code/quant/`, the built-in `quant` plugin).
+
+The model never writes a backtest loop: a small local model gets those subtly wrong (look-ahead,
+fills, sign errors) and the numbers look fine. It fills in a spec; tested engines run it; the runner
+adds the same metrics and red flags to every result and stores it.
+
+```
+backtest(spec) ─► runner.run_spec ─► Spec.parse ─► engines.get(engine, home)
+                                    ├─ datasets.get(data)          role must match the engine's
+                                    ├─ engine.check(spec, ds)      errors stop, warnings travel
+                                    ├─ run id = hash(engine version, data fingerprint, dates, params)
+                                    │    └─ in the store already? return it (force=True reruns)
+                                    ├─ engine.run(spec, ds, runs/<id>/) -> EngineResult
+                                    ├─ metrics.standard + metrics.flags
+                                    └─ RunStore.save               runs.sqlite + runs/<id>/*.parquet
+```
+
+- **Datasets are named once** (`dataset_add`, or `python -m sophie_code.quant add`). A role fixes the
+  standard column names an engine can rely on; a mapping covers sources that name them differently.
+  SQLite is read through the stdlib so its date index is used; Parquet and CSV through DuckDB.
+  Option chains get the DTE window and option type pushed into the query (DTE only falls, so a
+  contract outside the window never re-enters it): a year of SPX puts loads in about 9 s instead of 18.
+- **options engine = optopsy 2.4.2**, pinned exactly. Equity is closed-trade only (optopsy marks
+  nothing daily), which is stated in every result and is why a Sharpe above 3 is flagged.
+- **qlib engine runs out of process.** pyqlib brings mlflow, redis, pymongo, gym, cvxpy and jupyter,
+  has wheels only up to Python 3.12 and pins libraries differently. It lives in
+  `SOPHIE_HOME/quant/envs/qlib` (or `SOPHIE_QLIB_PYTHON`); SOPHIE writes `job.json`, runs
+  `workers/qlib_worker.py` with that Python (`-I`, `PYTHONPATH` removed), and reads `report.csv`,
+  `ic.csv`, `result.json`. A qlib crash is a failed tool call with the log's last lines.
+- **qlib data without qlib**: `qlib_data.build` writes qlib's binary layout from any bars dataset
+  (calendar = union of dates, per-symbol float32 arrays starting at their calendar index, Windows
+  device names prefixed like `qlib.utils.code_to_fname`). Big output goes to `SOPHIE_QUANT_DATA`
+  (D: here).
+- **Red flags travel with the numbers**: zero or few trades, PSR < 0.95, short samples, Sharpe > 3;
+  for qlib also rank IC near zero, negative excess return after costs, and a survivors-only universe.
+- **Verified against sophie-option-research** on the 2021 SQLite chain (`D:\sophie-data`): with
+  `slippage: mid` and no early exits, SOPHIE (optopsy 2.4.2) and the research repo (optopsy 2.3.0)
+  give identical trades (33, $52,941). They differ, rightly, in two places: 2.4.2's default fill is
+  `spread` (half the spread), and 2.3.0 lets trades with take_profit / stop_loss run past `exit_dte`
+  hunting for the profit target (17 of 30 trades in the test), which flatters its results.
+
 ## 5. Recipes
 
 | To add | Do |
@@ -276,6 +335,8 @@ deepagents summarises.
 | a mode | `MODES`/`MODE_LABEL` in `ui/widgets.py`; its policy in `ui/app.py:_finish` and `action_decide` |
 | a subpackage | a folder with an `__init__.py` docstring saying what it is for; absolute imports; keep `ui/` a leaf (`test_structure.py` checks all three) |
 | domain agents | a plugin in the domain's own package (see the MANUAL), never in this repo |
+| a backtest engine | a module in `quant/engines/` with an `Engine` subclass (`name`, `role`, `summary`, `version()` ending in `/N` that you bump when results change, `guide()`, `check()`, `run()` returning daily equity), one line in `engine_classes()`, a test in `test_quant.py` on synthetic data. Heavy or conflicting dependencies: run it out of process like `qlib.py`. |
+| a dataset role | an entry in `quant/datasets.py:ROLES` (date column, required and optional standard columns), normalisation in `load` if engines need typed columns |
 
 ## 6. Testing
 
@@ -353,6 +414,13 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | `UnicodeEncodeError: 'gbk'` printing | Windows console code page | `PYTHONIOENCODING=utf-8` for scripts; cli reconfigures stdout |
 | `a` in plan mode let edits through | the auto key on a command approval switched to auto | in plan mode, only an approved plan leaves plan mode |
 | Duplicate 30 GB model download | only the HF cache was checked | search drives for `*.gguf`/`llama-server.exe` first |
+| optopsy wanted `rich<15`, Textual `rich>=14.2` | two dependencies' caps meet only at rich 14.x | the lock holds rich 14.3; check both before bumping either |
+| `optopsy` cannot be locked for Python 3.11 / 3.14 | optopsy 2.4.2 supports 3.12–3.13 only | an environment marker in the `quant` extra; the options engine reports itself unavailable elsewhere |
+| `Relations no longer have fetchone()` | DuckDB 2.0 removed result methods on relations | use `duckdb.execute(sql).fetch*()`, never `duckdb.sql(...).fetchone()` |
+| qlib worker: "filesystem tracking backend … maintenance mode" | recent mlflow refuses `./mlruns` | qlib's exp manager uses `sqlite:///<run>/mlflow.db` |
+| Same optopsy config, different trades in two repos | optopsy 2.4 changed the default fill to `spread` and stopped 2.3's early-exit scan from running past `exit_dte` | pin optopsy exactly; the engine version is in every run id |
+| `__version__` says 2.2.0, pip says 2.3.0 | optopsy's `__version__` string is stale | read versions with `importlib.metadata.version` |
+| A RuntimeWarning printed over the TUI during a backtest | empyrical divides by zero on short samples; `catch_warnings` is not thread-safe and tools run in threads | a process-wide `filterwarnings` for empyrical in `engines/options.py` |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
 
 ## 8. Safety
@@ -385,3 +453,11 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 - **Sampling in the client, per model family**, so existing server scripts work unchanged.
 - **One home folder** (`~/sophie-code-cache`) for everything the user owns: settings, data, plans.
 - **uv for Python packages**: a lock file, a standalone `.venv`, `uv run` at launch.
+- **Backtests by spec, not by code.** The model chooses; tested engines compute. Every engine shares
+  one result shape (daily equity, optional trades) so metrics, flags, storage and comparison are
+  written once.
+- **optopsy as the options engine, not our own**: 40 tested strategies, early exits and slippage
+  models; SOPHIE adds the loading, the checks for its silent failures and the shared metrics.
+- **qlib out of process, in its own environment**: its dependency tree would break SOPHIE's, and a
+  separate interpreter turns any qlib failure into a tool error. Talking through files (job.json in,
+  CSV/JSON out) keeps the worker free of `sophie_code` imports.

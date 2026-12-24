@@ -3,6 +3,58 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.13.0: quant research (option backtests on SQLite, qlib)
+
+**What changed**
+- **`sophie_code/quant/`**, a built-in plugin, generic for quant work:
+  - **Datasets by name** (`datasets`, `dataset_add`): SQLite, Parquet, CSV or a qlib folder, with a
+    role (`option_chain`, `bars`, `qlib`, `table`) and a column mapping. SQLite reads use the date
+    index; option chains push the DTE window and option type into the query.
+  - **Specs, not code** (`backtest`, `backtest_guide`): engine + dataset + dates + params. The run
+    id hashes the engine version, the data's fingerprint, the dates and the params, so a repeated
+    spec comes from the store.
+  - **One result shape for every engine**: daily equity (+ trades), then shared metrics (CAGR,
+    Sharpe, PSR, drawdown, trade stats) and red flags; stored in `quant/runs.sqlite` +
+    `runs/<id>/` (`runs` list / show / compare / delete; `/quant`).
+  - **options engine**: optopsy 2.4.2 (40 strategies), with checks for its silent failures
+    (stop_loss sign, unknown params, narrow delta bands), delta shorthand, entries limited to
+    [start, end] with exits allowed after, and a weekday entry filter.
+  - **qlib engine**: Microsoft qlib (Alpha158/360, LightGBM/ridge, TopkDropout vs a benchmark) run
+    out of process in `quant/envs/qlib` (`quant_setup install_qlib`), on qlib bins SOPHIE writes
+    itself from any bars dataset (`quant_setup build_qlib_data`, into `SOPHIE_QUANT_DATA`). Checks
+    segment order (look-ahead), benchmark, market and topk; warns on survivors-only universes, a
+    near-zero IC and negative excess return after costs.
+  - CLI: `python -m sophie_code.quant` (status, datasets, add, guide, run, runs, show, compare,
+    install-qlib, build-qlib).
+- Settings `SOPHIE_QUANT_DATA`, `SOPHIE_QLIB_PYTHON`; the `quant` extra (optopsy, duckdb, pandas,
+  pyarrow, pyyaml). `rich` is now 14.3 (optopsy needs <15, Textual >=14.2).
+
+**Verified**
+- `uv run pytest -q`: all pass, 9 new in `test_quant.py` (registry and pushdown on a synthetic
+  SQLite chain, qlib bin layout incl. a Windows device-name symbol, spec ids, metrics, the options
+  engine end to end with caching and compare, its refusals, qlib look-ahead checks, the worker's
+  imports, tools and plugin).
+- Real data, `D:\sophie-data\spx_options_2021.sqlite`: 30-delta short put, 45 DTE, exit 21 DTE,
+  50% / 2x: 47 trades, 9.5 s (whole-chain load was 18 s); the rerun comes from the store.
+- **Cross-check with sophie-option-research** (same chain, its optopsy 2.3.0): identical with
+  `slippage: mid` and no early exits (33 trades, $52,941). Two real differences: 2.4.2 fills at half
+  the spread by default, and **2.3.0 lets take_profit / stop_loss trades run past `exit_dte`** (17 of
+  30), which flatters every managed-exit study run there (win rate 97% vs 79%).
+- qlib end to end: 41 US large caps + SPY (yfinance, 2014–2025, `D:\sophie-data\bars`) → qlib bins
+  → LightGBM Alpha158, train 2015–20 / valid 2021–22 / test 2023–25, top 10: 37 s; rank IC 0.014,
+  excess after costs −2.7%/yr, with the survivors, noise and beta warnings.
+- Live on Qwen4 (`scripts/dev/pilot.py`): asked for the short put with and without the stop, SOPHIE
+  ran both specs through `backtest`, compared them, and reported the closed-trade and in-sample
+  caveats.
+
+**Next**
+- Sweeps with in-sample / out-of-sample splits (`sweep(spec, grid, split)`), and a
+  `quant-research` skill (discipline: walk-forward, PSR, no tuning on the test period).
+- A `signal` engine for bars (rules on daily prices) and a `python` engine (a strategy file using
+  the dataset and store API).
+- Daily mark-to-market for option positions; a `/quant viewer` for equity curves.
+- Fix or re-run sophie-option-research's managed-exit studies on optopsy ≥ 2.4.
+
 ## 2026-12-23 — v0.12.0: organised /help; wiki viewer reviewed and shipped
 
 **What changed**
