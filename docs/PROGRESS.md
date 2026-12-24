@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — Google NotebookLM built-in plugin (`/nlm`)
+
+**What changed**
+- Added `sophie_code/extensions/notebooklm.py` (registered in `plugins.BUILTIN`): wraps the
+  installed `notebooklm` CLI (`notebooklm-py`) with zero new dependencies. Quietly stays off when
+  `notebooklm` is not on PATH.
+- Always runs with `PYTHONUTF8=1` (Windows GBK safety), uses `--json` for full non-truncated IDs,
+  and submits `audio`/`video` generation with `--no-wait`.
+- Read tools (`nlm_status`, `nlm_list`, `nlm_sources`, `nlm_ask`, `nlm_artifacts`) run directly;
+  mutating tools (`nlm_use`, `nlm_create`, `nlm_add_source`, `nlm_generate`) gate via
+  `Plugin.ask_before`.
+- Added `/nlm [status|list|sources|artifacts|use <id>|ask <q>]`.
+
+**Verified**
+- `uv run pytest -q tests/test_notebooklm.py tests/test_structure.py`: **5 passed in 0.29s**.
+
 ## 2026-12-24 — v0.19.1: DeepSeek's own API in the short /model list
 
 **What changed**

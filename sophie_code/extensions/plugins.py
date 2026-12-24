@@ -28,6 +28,7 @@ BUILTIN = (
     "sophie_code.extensions.mcp:load",
     "sophie_code.extensions.wiki:load",
     "sophie_code.extensions.viewer:load",
+    "sophie_code.extensions.notebooklm:load",
     "sophie_code.quant.plugin:load",
     "sophie_code.projects.plugin:load",
 )
