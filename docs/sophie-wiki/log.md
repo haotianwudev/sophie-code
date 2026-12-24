@@ -18,3 +18,4 @@
 ## [2026-12-24] init | SOPHIE wiki: NotebookLM tools
 ## [2026-12-24] init | SOPHIE wiki: Telegram: SOPHIE from the phone
 ## [2026-12-24] update | viewer/research-panel: which API feeds each part
+## [2026-12-24] init | SOPHIE wiki: the rules for changing SOPHIE

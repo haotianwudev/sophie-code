@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.21.1: the rules for changing SOPHIE, in DESIGN.md §0
+
+**What changed**
+- `docs/DESIGN.md` §0 **Rules for changing SOPHIE**: 17 rules gathered from this session's mistakes and the
+  user's decisions (what SOPHIE must know about a feature: command notes, next steps, her own wiki, settings
+  recipes, a small prompt; side calls on the helper; known windows; no retries on user-fixable refusals;
+  short numbered lists; server-side viewer settings; tests independent of the machine; commit only on a
+  green suite, naming your files; the definition of done). §5 gains recipes for a command SOPHIE should know
+  about, a numbered list, a side model call, a viewer setting, a page of SOPHIE's wiki.
+- `AGENTS.md` and the `sophie-code-dev` skill point to §0; SOPHIE's wiki has `architecture/changing-sophie`.
+
+**Verified**
+- `uv run pytest -q` passes (the self-wiki lint test covers the new page).
+
 ## 2026-12-24 — v0.21.0: SOPHIE knows what she did, and about herself
 
 **What changed**

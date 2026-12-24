@@ -12,6 +12,65 @@ it top to bottom and you can carry on development without other context. The ski
 
 ---
 
+## 0. Rules for changing SOPHIE (read first, follow every time)
+
+Whoever changes SOPHIE (a person, Claude Code, agy, SOPHIE herself) follows these. Each came from a
+real mistake or a decision the user made; the details are in the sections named.
+
+**Before**
+1. Read this file, then `docs/PROGRESS.md` for where work stopped. Make the change through the matching
+   recipe (§5); add to a registry, never branch existing code for one case.
+2. Look at `git status` and `git log -5` first: other agents work in this repo at the same time. Never
+   commit, revert or rewrite their uncommitted files unless the user asks (see "Committing" below).
+
+**What SOPHIE must know (the model's side of every feature)**
+3. **She knows what commands did.** Slash commands run outside the conversation. A command that
+   changes something calls `tell(app, note)` (`ui/commands.py`, `app.tell_model`): what happened and
+   the obvious next step. It reaches her with the next message (§4 Turn).
+4. **Every artifact says what it is for and what comes next.** A tool's docstring says when to use it;
+   its reply states the next step (e.g. `projects/bundle.py:notebooklm_next`: the bundle is for
+   NotebookLM; add it, then ask NotebookLM for a summary). Share that text between the command's note,
+   the tool and the prompt instead of writing it three times.
+5. **She can answer questions about herself.** A change that makes a page of SOPHIE's own wiki
+   (`docs/sophie-wiki/`) wrong updates that page, through `WikiStore.write_page`; a new part gets a page.
+   The user's own wiki (SOPHIE_WIKI_DIR) is never used for SOPHIE's docs.
+6. **She can set herself up.** A new setting goes in `Settings`, `ENV_TEMPLATE`, and, when it goes with
+   others (a provider's key, provider and model), in `tools/config.py:RECIPES`, so a pasted key and a
+   plain request are enough. Keys are saved with `config_set` and never repeated back.
+7. **Prompt text stays small.** The system prompt is built from sections and stays cacheable: per-turn
+   reminders ride on the user message (`PLAN_REMINDER`, `command_notes`). Rules needed only for rare work
+   (how to write a wiki page) belong in that work's own file (a schema, a skill), not in every prompt.
+
+**Cost, models and failures**
+8. **Repeated side calls use the helper** (`agent.title_llm` / `agent.helper`, §4 Context windows), never
+   the main model directly, and send at most `agent.helper_chars(cap)` characters: a paid main model is
+   billed only for the work, and a small local helper is never overfilled.
+9. **Every model has a known window**: from its provider, `KNOWN_WINDOWS` (conservative) or
+   `SOPHIE_CONTEXT_WINDOW`. A new provider sets `profile["max_input_tokens"]`.
+10. **A refusal only the user can fix is not retried** (`core/errors.py:needs_user`): add its wording there.
+11. Never send a parameter a model rejects or warns about (a warning prints over the TUI).
+
+**Interface**
+12. **Lists the user picks from are short and numbered**: set `app.<name>_listing` and
+    `app.pick_command`, so a bare number picks from what was shown; keep the default view to a few lines
+    and put the rest behind `all`.
+13. **The viewer remembers settings on the server** (`PREFS` in `viewer.json` via `/api/prefs`), never in
+    localStorage (the port changes every launch). A new tab page gets the light-theme variables, the
+    theme button and `THEME_SCRIPT` through `server.page()`.
+
+**Tests and committing**
+14. **Tests are independent of this machine**: no real home, browser, network, model or installed CLI
+    (`tests/conftest.py`: `isolated_environ`, `no_browser`, `no_local_clis`). A built-in plugin that turns on
+    when something is installed gets a fixture that turns it off.
+15. **Commit only on a green suite**, in one chain: `uv run pytest -q && git add <paths> && git commit
+    && git push`. Never `;` between the tests and the commit (that pushed a red build once).
+16. **Commit your own files by name**, not `git add -A`, unless the user asks to commit everything (that
+    once swept another session's unfinished file into a commit).
+17. **Definition of done** (§6): offline suite green; a live check for anything the model or UI touches
+    (a real question to SOPHIE for model-facing text); `docs/PROGRESS.md` entry; DESIGN, MANUAL and
+    SOPHIE's wiki updated where they changed; version bumped in `pyproject.toml`, `sophie_code/__init__.py`
+    and `uv.lock`; committed and pushed.
+
 ## 1. What SOPHIE is
 
 A light terminal coding agent in the spirit of Deep Agents Code (`dcode`) and Claude Code. It is
@@ -474,6 +533,11 @@ backtest(spec) ─► runner.run_spec ─► Spec.parse ─► engines.get(engin
 | a subpackage | a folder with an `__init__.py` docstring saying what it is for; absolute imports; keep `ui/` a leaf (`test_structure.py` checks all three) |
 | domain agents | a plugin in the domain's own package (see the MANUAL), never in this repo |
 | a backtest engine | an `Engine` subclass decorated with `@register` (`name`, `role`, `summary`, `equity_basis`, `native_split` if its params define the OOS period, `version()` ending in `/N` that you bump when results change, `guide()`, `check()`, `run()` returning daily equity and trades with `entry_date` + `pnl`). In this repo: a module in `quant/engines/` listed in `BUILTIN`; elsewhere: an entry point in `sophie_code.quant_engines`. Heavy or conflicting dependencies: subclass `IsolatedEngine` and write a worker script that imports nothing from `sophie_code` (see `qlib.py`). Test on synthetic data in `test_quant.py`. |
+| a command SOPHIE should know about | call `tell(app, "<what happened>. Next: <step>")` once it succeeds (§0 rule 3); if the step is shared with a tool or the prompt, put its text in one function (like `bundle.notebooklm_next`) |
+| a numbered list | store what was shown (`app.<name>_listing`) and set `app.pick_command = "/<command>"`; resolve `/<command> <n>` against the stored list, not the current order |
+| a side model call | `agent.title_llm.invoke(...)` with input cut to `agent.helper_chars(cap)`; run it off the UI thread |
+| a viewer setting | a key and its allowed values in `extensions/viewer.py:PREFS`; read it in the page through the `<html>` attribute or `/api/prefs` |
+| a page of SOPHIE's wiki | `WikiStore(selfwiki.ROOT).write_page(path="<field>/<slug>", ...)` following `docs/sophie-wiki/SCHEMA.md`; link it from a related page; `lint()` must report no broken links, orphans or index drift (`test_wiki_viewer.py` checks) |
 | a dataset role | an entry in `quant/datasets.py:ROLES` (date column, required and optional standard columns), normalisation in `load` if engines need typed columns |
 
 ## 6. Testing

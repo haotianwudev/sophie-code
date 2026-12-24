@@ -36,3 +36,4 @@ research layer, a local web viewer and plugins.
 - [[architecture/turn-lifecycle|A turn, start to finish]]
 - [[architecture/settings-and-home|Settings and the home folder]]
 - [[extensions/plugins|Plugins]]
+- [[architecture/changing-sophie|Changing SOPHIE: the rules]]

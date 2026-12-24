@@ -1,10 +1,11 @@
 # Wiki Index
 
-_17 pages across 7 categories · updated 2026-12-24_
+_18 pages across 7 categories · updated 2026-12-24_
 
-## architecture (3)
+## architecture (4)
 
 - [[architecture/turn-lifecycle|A turn, start to finish (and when it fails)]] — How a typed message becomes a model turn, how approvals and modes apply, and how errors are handled.
+- [[architecture/changing-sophie|Changing SOPHIE: the rules]] — The rules every change to SOPHIE follows (DESIGN.md §0): what SOPHIE must know about a feature, cost, interface, tests and committing.
 - [[architecture/settings-and-home|Settings and the home folder]] — Where SOPHIE keeps settings and data (~/sophie-code-cache), and how SOPHIE changes her own settings.
 - [[architecture/overview|SOPHIE: overview and architecture]] — What SOPHIE is, the packages it is built from, and how they fit together.
 
