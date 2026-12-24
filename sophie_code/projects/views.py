@@ -45,18 +45,24 @@ def next_steps(body: str) -> list[str]:
     return out
 
 
-def list_markdown(store: ProjectStore, active: str | None = None) -> str:
-    projects = store.list()
+def list_markdown(store: ProjectStore, active: str | None = None, archived: bool = False) -> str:
+    everything = store.list()
+    projects = everything if archived else [p for p in everything if not p.archived]
+    hidden = len(everything) - len(projects)
     if not projects:
-        return "No projects yet. `/project <name>` creates one in the current folder."
+        return ("No projects yet. `/project <name>` creates one in the current folder."
+                + (f" ({hidden} archived: `/project list all`)" if hidden else ""))
     lines = ["| project | updated | latest progress | threads | runs |", "|---|---|---|---|---|"]
     for p in projects:
         entries = store.progress(p.slug)
         latest = entries[-1].summary if entries else "_none yet_"
-        mark = " ◀" if p.slug == active else ""
+        mark = (" ◀" if p.slug == active else "") + (" _(archived)_" if p.archived else "")
         lines.append(f"| **{p.name}**{mark} (`{p.slug}`) | {p.updated[:16].replace('T', ' ')} | {latest} | "
                      f"{len(p.threads)} | {len(project_runs(store.root.parent, p.slug))} |")
-    lines.append("\n`/project <name>` opens one (or creates it) · `/project off` leaves · `/project viewer` shows it in the browser")
+    if hidden:
+        lines.append(f"\n{hidden} archived project{'s' if hidden > 1 else ''} hidden: `/project list all`")
+    lines.append("\n`/project <name>` opens one (or creates it) · `/project off` leaves · `/project viewer` shows it in "
+                 "the browser · `/project archive|delete <name>` tidies up")
     return "\n".join(lines)
 
 
@@ -113,6 +119,8 @@ def projects_payload(home: Path) -> dict:
     store = ProjectStore(home)
     out = []
     for p in store.list():
+        if p.archived:
+            continue
         entries = store.progress(p.slug)
         out.append({"slug": p.slug, "name": p.name, "updated": p.updated, "description": p.description,
                     "latest": entries[-1].summary if entries else "", "entries": len(entries),

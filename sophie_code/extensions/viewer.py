@@ -603,16 +603,17 @@ def start_viewer(
     return server, reused, target
 
 
-def open_project_viewer(settings, cwd: Path, slug: str) -> str | None:
-    """Start (or reuse) the viewer and open project `slug`'s page in the browser; the URL, or None
-    when SOPHIE_PROJECT_VIEWER=0."""
-    if not getattr(settings, "project_viewer", True):
+def open_project_viewer(settings, cwd: Path, slug: str | None, force: bool = False) -> str | None:
+    """Start (or reuse) the viewer, with the configured wiki, and open project `slug`'s page (the
+    project list when None) in the browser. The URL, or None when SOPHIE_PROJECT_VIEWER=0 and not
+    `force` (an explicit /project viewer)."""
+    if not force and not getattr(settings, "project_viewer", True):
         return None
     from sophie_code.extensions.wiki import resolve_wiki_root
 
     root = resolve_wiki_root(getattr(settings, "wiki_dir", None), cwd)
     _, _, url = start_viewer(home=settings.home, cwd=cwd, store=WikiStore(root) if root else None,
-                             open_browser=True, route=f"/projects?slug={slug}")
+                             open_browser=True, route="/projects" + (f"?slug={slug}" if slug else ""))
     return url
 
 

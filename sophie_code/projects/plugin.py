@@ -106,15 +106,23 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         if not SKILL_NAME.match(name):
             return "Error: name is lowercase letters, digits and dashes, e.g. spx-data-layout"
         folder = store.skills_dir(slug) / name
+        existed = (folder / "SKILL.md").is_file()
         folder.mkdir(parents=True, exist_ok=True)
         desc = " ".join(description.split()).replace('"', "'")
         (folder / "SKILL.md").write_text(f'---\nname: {name}\ndescription: "{desc}"\n---\n\n{body.strip()}\n',
                                          encoding="utf-8")
+        newly_default = False
         if default:
             p = store.get(slug)
             if name not in p.skills:
                 store.update(slug, skills=[*p.skills, name])
-        return f"Saved skill {name} to the project{' (a default skill)' if default else ''}."
+                newly_default = True
+        out = f"{'Updated' if existed else 'Created'} project skill {name}."
+        if newly_default:
+            out += " It is now a default skill: it is listed in the instructions from the next /project open or /reload."
+        elif default:
+            out += " (already a default skill)"
+        return out
 
     return [project_progress, project_update, project_skill_save]
 

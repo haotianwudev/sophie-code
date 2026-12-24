@@ -246,3 +246,30 @@ def test_viewer_sql_tool_takes_dataset_names_and_keeps_the_wiki(tmp_path, monkey
         assert "error" in tool.invoke({"path": "no_such_thing"})
     finally:
         viewer.stop_viewer(cwd)
+
+
+def test_project_viewer_command_keeps_the_wiki(tmp_path):
+    home, cwd, wiki_root = tmp_path / "home", tmp_path / "ws", tmp_path / "wiki"
+    cwd.mkdir()
+    _seed_wiki(wiki_root)
+
+    class App:
+        def __init__(self):
+            settings = type("S", (), {"home": home, "project": None, "wiki_dir": str(wiki_root),
+                                      "project_viewer": False})()
+            self.agent = type("A", (), {"settings": settings, "cwd": cwd})()
+            self.msgs = []
+
+        def markdown(self, t):
+            self.msgs.append(t)
+
+        def info(self, t, *a):
+            self.msgs.append(t)
+
+    app = App()
+    try:
+        COMMANDS["/project"].run(app, "viewer")  # explicit: opens even with SOPHIE_PROJECT_VIEWER=0
+        assert "Projects in the viewer" in app.msgs[-1]
+        assert viewer._ACTIVE[str(cwd.resolve())].store is not None  # the Wiki tab is there
+    finally:
+        viewer.stop_viewer(cwd)

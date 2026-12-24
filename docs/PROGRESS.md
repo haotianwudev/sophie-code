@@ -3,6 +3,31 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.15.2: project review fixes; archive and delete
+
+**Fixed (from a review)**
+- `/project viewer` started the viewer without the wiki (no Wiki tab); it now goes through
+  `open_project_viewer` (and opens even with `SOPHIE_PROJECT_VIEWER=0`, since it was asked for).
+- `/project off` mid-turn printed "left project" although leaving was refused: `leave_project`
+  returns a bool and the message only shows on success.
+- The project card raced the new conversation's deferred log clear (could vanish or sit above the
+  banner): `new_thread(then)` / `open_project(slug, then)` run it after the banner.
+- Path traversal: every project path goes through `ProjectStore.dir()`, which accepts only a valid
+  slug; `get("../x")` is None.
+- `add_progress` stamps `updated` under the same lock as the append.
+- `project_skill_save` says Created or Updated, and when a new default skill takes effect.
+- Progress headings with `-` or `–`, or a date without a time, parse (hand edits are no longer
+  skipped).
+
+**Added**
+- `/project archive [name]` (hidden from list and viewer; `/project list all`; opening unarchives)
+  and `/project delete <name>` (moves the folder to `projects/.trash/`; refused for the open project).
+
+**Verified**
+- `uv run pytest -q`: 149 passed (new: archive / delete / list all, busy `/project off`, the card
+  after the banner, path guards, hand-edited headings, skill-save messages, `/project viewer` keeps
+  the wiki); ruff clean.
+
 ## 2026-12-24 — v0.15.1: opening a project opens its viewer page
 
 - `/project <name>` and `sophie --project` open the project's page in the local viewer (started or

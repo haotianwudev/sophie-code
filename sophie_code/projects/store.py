@@ -9,9 +9,12 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-RESERVED = {"list", "off", "close", "stop", "viewer", "view", "resume", "save", "status", "new"}
+RESERVED = {"list", "off", "close", "leave", "stop", "viewer", "view", "resume", "save", "status", "new",
+            "archive", "unarchive", "delete", "all"}
 SLUG_RE = re.compile(r"[^a-z0-9]+")
-ENTRY_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) — (.*)$", re.M)
+VALID_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+# "## 2026-12-24 07:52 — summary"; hand edits with "-" or "–", or a date without a time, count too.
+ENTRY_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?) +[—–-] +(.*)$", re.M)
 MAX_THREADS = 200
 _LOCK = threading.Lock()
 
@@ -41,6 +44,7 @@ class Project:
     description: str = ""
     skills: list[str] = field(default_factory=list)       # default skills, by name, read on start
     threads: list[dict] = field(default_factory=list)     # {"id", "started", "last"}, newest last
+    archived: bool = False                                 # hidden from /project list (list all shows it)
     created: str = field(default_factory=now)
     updated: str = field(default_factory=now)
 
@@ -58,6 +62,10 @@ class ProjectStore:
 
     # ---- paths -----------------------------------------------------------------------------
     def dir(self, slug: str) -> Path:
+        """The project's folder. Only a valid slug: a name from the browser or the model can never
+        point outside SOPHIE_HOME/projects (`../x` is refused, not looked up)."""
+        if not isinstance(slug, str) or not VALID_SLUG.match(slug):
+            raise ProjectError(f"not a project name: {slug!r}")
         return self.root / slug
 
     def skills_dir(self, slug: str) -> Path:
@@ -70,7 +78,8 @@ class ProjectStore:
     def list(self) -> list[Project]:
         if not self.root.is_dir():
             return []
-        out = [p for p in (self._read(d.name) for d in self.root.iterdir() if d.is_dir()) if p]
+        out = [p for p in (self._read(d.name) for d in self.root.iterdir()
+                           if d.is_dir() and VALID_SLUG.match(d.name)) if p]
         return sorted(out, key=lambda p: p.updated, reverse=True)
 
     def get(self, slug: str) -> Project | None:
@@ -100,15 +109,33 @@ class ProjectStore:
 
     def update(self, slug: str, **changes) -> Project:
         with _LOCK:
-            p = self._read(slug)
-            if p is None:
-                raise ProjectError(f"no project {slug!r}")
-            for k, v in changes.items():
-                if v is not None:
-                    setattr(p, k, v)
-            p.updated = now()
-            self._write(p)
+            return self._update_locked(slug, **changes)
+
+    def _update_locked(self, slug: str, **changes) -> Project:
+        p = self._read(slug)
+        if p is None:
+            raise ProjectError(f"no project {slug!r}")
+        for k, v in changes.items():
+            if v is not None:
+                setattr(p, k, v)
+        p.updated = now()
+        self._write(p)
         return p
+
+    def delete(self, slug: str) -> Path:
+        """Move the project's folder to projects/.trash/<slug>-<time> (recoverable; delete that folder
+        to free the space). Its quant runs stay in the run store."""
+        import shutil
+        from datetime import datetime as _dt
+
+        with _LOCK:
+            src = self.dir(slug)
+            if not (src / "project.json").is_file():
+                raise ProjectError(f"no project {slug!r}")
+            dest = self.root / ".trash" / f"{slug}-{_dt.now():%Y%m%d-%H%M%S}"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dest))
+        return dest
 
     def touch_thread(self, slug: str, thread_id: str) -> None:
         """Record that a conversation of this project had a turn now."""
@@ -145,12 +172,12 @@ class ProjectStore:
             parts.append(f"_thread {thread_id}_")
         body = "\n\n".join(parts)
         text = f"\n## {when} — {' '.join(summary.split())}\n\n{body}\n"
-        with _LOCK:
+        with _LOCK:  # append and stamp `updated` under one lock
             if self._read(slug) is None:
                 raise ProjectError(f"no project {slug!r}")
             with self.progress_file(slug).open("a", encoding="utf-8") as fh:
                 fh.write(text)
-        self.update(slug)
+            self._update_locked(slug)
         return ProgressEntry(when, summary.strip(), body)
 
     def progress(self, slug: str) -> list[ProgressEntry]:
@@ -167,6 +194,8 @@ class ProjectStore:
 
     # ---- io ----------------------------------------------------------------------------------
     def _read(self, slug: str) -> Project | None:
+        if not isinstance(slug, str) or not VALID_SLUG.match(slug):
+            return None
         f = self.dir(slug) / "project.json"
         if not f.is_file():
             return None

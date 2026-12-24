@@ -333,7 +333,7 @@ SAVE_PROGRESS = ("Save this project's progress now with project_progress: a one-
                  "steps for the next session.")
 
 
-@command("/project", "[name | list | off | resume | save | viewer]",
+@command("/project", "[name | list [all] | off | resume | save | viewer | archive [name] | delete <name>]",
          "projects: open or create one (its skills, progress, threads, runs), list them, leave, save progress",
          group="Project & knowledge")
 def _project(app, arg):
@@ -344,36 +344,54 @@ def _project(app, arg):
     store = ProjectStore(a.settings.home)
     active = getattr(a.settings, "project", None)
     sub = arg.strip()
-    key = sub.lower()
+    first, _, rest = sub.partition(" ")
+    key, rest = first.lower(), rest.strip()
     if key in ("", "status"):
         p = store.get(active) if active else None
         app.markdown(views.card_markdown(store, p, app.checkpointer).replace(" opened ·", " ·", 1) if p
                      else views.list_markdown(store))
     elif key == "list":
-        app.markdown(views.list_markdown(store, active))
-    elif key in ("off", "close", "leave"):
+        app.markdown(views.list_markdown(store, active, archived=rest.lower() == "all"))
+    elif key in ("off", "close", "leave") and not rest:
         if not active:
             app.info("no project is open")
             return
-        app.leave_project()
-        app.info(f"left project {active}")
-    elif key == "save":
+        app.leave_project(then=lambda: app.info(f"left project {active}"))
+    elif key == "save" and not rest:
         if not active:
             app.info("open a project first: /project <name>")
             return
         app.submit(SAVE_PROGRESS, shown="/project save")
-    elif key == "resume":
+    elif key == "resume" and not rest:
         p = store.get(active) if active else None
         if not p or not p.threads:
             app.info("no earlier conversation in this project" if p else "open a project first: /project <name>")
             return
         app.resume(p.threads[-1]["id"])
-    elif key in ("viewer", "view"):
+    elif key in ("viewer", "view") and not rest:
         from sophie_code.extensions import viewer
 
-        server, _, url = viewer.start_viewer(home=a.settings.home, cwd=a.cwd, store=None, open_browser=True,
-                                             route="/projects" + (f"?slug={active}" if active else ""))
+        try:  # an explicit request: opens even with SOPHIE_PROJECT_VIEWER=0, and keeps the Wiki tab
+            url = viewer.open_project_viewer(a.settings, a.cwd, active, force=True)
+        except OSError as exc:
+            app.info(f"could not start the viewer: {exc}", "error")
+            return
         app.markdown(f"**Projects in the viewer:** [{url}]({url})")
+    elif key in ("archive", "unarchive", "delete"):
+        target = store.find(rest) if rest else (store.get(active) if active and key != "delete" else None)
+        if target is None:
+            app.info(f"usage: /project {key} <name>" + ("" if key == "delete" else " (default: the open project)"))
+            return
+        if key == "delete":
+            if target.slug == active:
+                app.info("leave the project first (/project off), then delete it", "error")
+                return
+            where = store.delete(target.slug)
+            app.info(f"deleted project {target.name}; its folder moved to {where} (delete that to free the space)")
+            return
+        store.update(target.slug, archived=key == "archive")
+        app.info(f"{key}d project {target.name}" + (" (hidden from /project list; /project list all shows it, "
+                                                    "opening it unarchives it)" if key == "archive" else ""))
     else:
         p = store.find(sub)
         created = False
@@ -384,9 +402,15 @@ def _project(app, arg):
                 app.info(str(exc), "error")
                 return
             created = True
-        if app.open_project(p.slug):
-            app.markdown(views.card_markdown(store, store.get(p.slug), app.checkpointer, created=created))
+        elif p.archived:
+            store.update(p.slug, archived=False)
+        slug = p.slug
+
+        def shown() -> None:  # in the new conversation, after its log is cleared
+            app.markdown(views.card_markdown(store, store.get(slug), app.checkpointer, created=created))
             app.show_project_viewer()
+
+        app.open_project(slug, then=shown)
 
 
 @command("/tokens", "", "token usage", group="Model & settings")

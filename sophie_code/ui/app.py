@@ -303,7 +303,10 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             return True
         return False
 
-    def new_thread(self) -> None:
+    def new_thread(self, then=None) -> None:
+        """A new conversation. The log is cleared after the next refresh, so anything to show in the
+        new conversation goes in `then`, which runs once the banner is mounted (mounting it right
+        away would race the clear)."""
         if self._busy("starting a new conversation"):
             return
         self.thread_id = new_thread_id()
@@ -311,7 +314,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self.tokens = 0
         self.context_used = 0
         self._todos([])
-        self._reset_log(lambda: self._mount(Static(self._banner(), classes="banner")))
+        self._reset_log(lambda: (self._mount(Static(self._banner(), classes="banner")), then and then()))
 
     def history(self, tid: str) -> list:
         state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
@@ -347,9 +350,10 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
         self._status()
 
-    def open_project(self, slug: str) -> bool:
+    def open_project(self, slug: str, then=None) -> bool:
         """Rebuild the agent for project `slug` (its prompt, tools, skills) in its folder, and start
-        a new conversation in it. True when it worked."""
+        a new conversation in it; `then` runs in the new conversation's log (new_thread). True when
+        it worked."""
         from sophie_code.projects.store import ProjectStore
 
         if self._busy("switching project"):
@@ -366,9 +370,15 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         except Exception as exc:  # noqa: BLE001 - the old agent stays usable
             self.report_error(exc, "project")
             return False
-        self.new_thread()
-        for err in self.agent.plugin_errors:
-            self.info(escape(err), "error")
+        errors = list(self.agent.plugin_errors)
+
+        def shown() -> None:
+            for err in errors:
+                self.info(escape(err), "error")
+            if then:
+                then()
+
+        self.new_thread(shown)
         return True
 
     def show_project_viewer(self) -> None:
@@ -386,17 +396,19 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         if url:
             self.info(f"project viewer: {url}  (/viewer off closes it)")
 
-    def leave_project(self) -> None:
+    def leave_project(self, then=None) -> bool:
+        """Back to no project; True when it worked (False when busy or the rebuild failed)."""
         if self._busy("leaving the project"):
-            return
+            return False
         try:
             self.agent = build_agent(dataclasses.replace(self.agent.settings, project=None), cwd=self.agent.cwd,
                                      as_of=self.agent.as_of, checkpointer=self.checkpointer,
                                      plugin_specs=self.agent.plugin_specs, llm=self._keep_llm())
         except Exception as exc:  # noqa: BLE001
             self.report_error(exc, "project")
-            return
-        self.new_thread()
+            return False
+        self.new_thread(then)
+        return True
 
     def _keep_llm(self):
         """A model given to the agent from outside (tests, embedding) survives a project switch; a

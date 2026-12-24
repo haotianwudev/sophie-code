@@ -142,12 +142,17 @@ def test_project_command_opens_tracks_and_leaves(settings, workspace, tmp_path, 
     shown = []
 
     async def go():
+        from textual.widgets import Markdown
+
         async with app.run_test(size=(110, 40)) as pilot:
-            app.markdown = lambda text: shown.append(text)
             app.query_one("#prompt").value = "/project alpha"
             await pilot.press("enter")
-            await pilot.pause(0.2)
+            await pilot.pause(0.3)
             assert app.agent.settings.project == "alpha" and app.agent.cwd == workspace.resolve()
+            # the card lands in the new conversation, after its banner (not wiped by the log reset)
+            log = list(app.query_one("#log").children)
+            assert "banner" in log[0].classes
+            shown.extend(w.source for w in log if isinstance(w, Markdown))
             assert any(pl.name == "project" for pl in app.agent.plugins)
             first_thread = app.thread_id
             app.query_one("#prompt").value = "continue"
@@ -156,9 +161,19 @@ def test_project_command_opens_tracks_and_leaves(settings, workspace, tmp_path, 
                 await pilot.pause(0.05)
                 if not app.running:
                     break
+            infos = []
+            real_info = app.info
+            app.info = lambda text, *a: (infos.append(str(text)), real_info(text, *a))
+            app.running = True  # mid-turn: leaving is refused, and says nothing about having left
             app.query_one("#prompt").value = "/project off"
             await pilot.press("enter")
             await pilot.pause(0.2)
+            assert app.agent.settings.project == "alpha" and not any("left project" in t for t in infos)
+            app.running = False
+            app.query_one("#prompt").value = "/project off"
+            await pilot.press("enter")
+            await pilot.pause(0.3)
+            assert any("left project alpha" in t for t in infos)
             return first_thread
 
     try:
@@ -189,9 +204,17 @@ def test_project_command_creates_lists_saves(monkeypatch, tmp_path):
         def info(self, t, *a):
             self.msgs.append(t)
 
-        def open_project(self, slug):
+        def open_project(self, slug, then=None):
             self.opened.append(slug)
             self.agent.settings.project = slug
+            if then:
+                then()
+            return True
+
+        def leave_project(self, then=None):
+            self.agent.settings.project = None
+            if then:
+                then()
             return True
 
         def submit(self, text, shown=None):
@@ -213,6 +236,55 @@ def test_project_command_creates_lists_saves(monkeypatch, tmp_path):
     assert app.submitted == ["/project save"]
     cmd.run(app, "list!")  # punctuation only differs: still a name, and a reserved one
     assert "subcommand" in app.msgs[-1]
+    # archive hides it from the list; list all shows it; opening unarchives
+    cmd.run(app, "archive")
+    assert "archived project Vol Study" in app.msgs[-1]
+    cmd.run(app, "list")
+    assert "Vol Study" not in app.msgs[-1] and "archived" in app.msgs[-1]
+    cmd.run(app, "list all")
+    assert "Vol Study" in app.msgs[-1]
+    cmd.run(app, "vol study")
+    assert ProjectStore(home).get("vol-study").archived is False
+    # delete: refused while open, then moved to .trash (recoverable)
+    cmd.run(app, "delete vol study")
+    assert "leave the project first" in app.msgs[-1]
+    cmd.run(app, "off")
+    cmd.run(app, "delete vol study")
+    assert "deleted project Vol Study" in app.msgs[-1] and ProjectStore(home).get("vol-study") is None
+    assert any((home / "projects" / ".trash").iterdir())
+    cmd.run(app, "delete")
+    assert "usage" in app.msgs[-1]
+
+
+def test_store_guards_paths_and_reads_hand_edited_entries(tmp_path):
+    import time
+
+    store = ProjectStore(tmp_path / "home")
+    p = store.create("alpha")
+    assert store.get("../alpha") is None and store.get("") is None
+    with pytest.raises(ProjectError):
+        store.dir("../../etc")
+    with store.progress_file(p.slug).open("a", encoding="utf-8") as fh:
+        fh.write("\n## 2026-12-25 - hand edited with a hyphen\n\nbody\n"
+                 "\n## 2026-12-26 09:00 \u2013 en dash\n\n**Next**\n- do it\n")
+    entries = store.progress(p.slug)
+    assert [e.summary for e in entries] == ["hand edited with a hyphen", "en dash"]
+    assert views.next_steps(entries[-1].body) == ["do it"]
+    before = store.get(p.slug).updated
+    time.sleep(1.1)
+    store.add_progress(p.slug, "stamped")
+    assert store.get(p.slug).updated > before  # stamped under the same lock as the append
+
+
+def test_skill_save_says_created_or_updated(settings, workspace):
+    store = ProjectStore(settings.home)
+    store.create("alpha", folder=workspace)
+    plug = project_plugin.load(PluginContext(settings.with_(project="alpha"), llm=None, cwd=workspace))
+    save = {t.name: t for t in plug.tools}["project_skill_save"]
+    first = save.invoke({"name": "layout", "description": "d", "body": "b"})
+    assert first.startswith("Created") and "next /project open or /reload" in first
+    second = save.invoke({"name": "layout", "description": "d", "body": "b2"})
+    assert second.startswith("Updated") and "already a default" in second
 
 
 # ---- viewer ------------------------------------------------------------------------------------
