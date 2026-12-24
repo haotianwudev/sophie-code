@@ -170,6 +170,7 @@ def test_plugin_gates_only_write_tools_and_slash_wiki_works(settings, tmp_path):
     assert "wiki_search" not in p.ask_before and "wiki_lint" not in p.ask_before and "wiki_links" not in p.ask_before
     assert p.status is not None and "wiki w 4p/" in p.status()
     assert "4 pages" in p.banner and "SCHEMA" in p.banner and "index" in p.banner
+    assert "Search the wiki FIRST" in p.prompt and "web_search" in p.prompt
 
     app = SophieApp(agent, agent.graph.checkpointer)
     shown = []

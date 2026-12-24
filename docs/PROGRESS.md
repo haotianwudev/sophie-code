@@ -38,6 +38,9 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   `ui/widgets.py`, and an optional `Plugin.status` hook in `extensions/plugins.py` so active wiki
   folders show in both the startup banner (`wiki <path> · N pages · F fields · R raw · SCHEMA ✓ · index ✓`)
   and the live status bar (`wiki <name> Np/Ff/Rr`, cached and invalidated on wiki writes).
+- **Wiki vs. web routing:** `core/prompts.py`, `extensions/wiki.py`, and `quant-wiki/SCHEMA.md`
+  now instruct SOPHIE to search the active wiki first for domain knowledge and only fall back to
+  `web_search` for gaps, recent/live facts, external docs, or explicit web requests.
 - **Test copy:** copied and reorganized 284 Sophie client wiki pages in `F:\workspace\quant-wiki`
   into the multi-field LLM Wiki layout (`core`, `factor-investing`, `options-vol`, `market-making`,
   `stat-arb`, `macro`, `equities-research`, `ai-ml`, `synthesis`) with `field:` and `type:`

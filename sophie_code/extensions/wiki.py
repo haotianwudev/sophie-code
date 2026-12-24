@@ -995,7 +995,6 @@ def load(ctx: PluginContext) -> Plugin | None:
     store = WikiStore(root)
     tools, ask_before = make_wiki_tools(store)
     cats = store.categories()
-    total = sum(cats.values())
     schema_hint = (
         f"Before **adding, modifying, or restructuring** any page, read `/{SCHEMA_FILE}` (or `AGENTS.md`) "
         "for the wiki's canonical taxonomy, `type:` values, frontmatter format, and workflows.\n"
@@ -1011,6 +1010,14 @@ def load(ctx: PluginContext) -> Plugin | None:
         "- Start with `wiki_index` (catalog of all pages), then `wiki_search` or `wiki_search_sections`.\n"
         "- For long pages, use `wiki_outline(path)` then `wiki_read(path, heading=...)` to save context.\n"
         "- Use `wiki_links(path)` to see outbound links, inbound backlinks, and suggested cross-links.\n\n"
+        "### Wiki vs. web search (decide natively)\n"
+        "- **Search the wiki FIRST** for domain concepts, strategies, formulas, methodologies, books, papers, "
+        "and prior research — never jump straight to `web_search` if the wiki may already cover it.\n"
+        "- **Use `web_search` / `web_fetch` only when:**\n"
+        "  1. The wiki has no relevant page or lacks the needed detail (say so briefly).\n"
+        "  2. The question needs recent/live facts, current prices, news, releases, or external API/library docs.\n"
+        "  3. The user explicitly asks to search the web or verify against external sources.\n"
+        "- When web research fills a real gap, offer to file it back into `wiki/` with `wiki_write_page`.\n\n"
         "### Writing & linking format\n"
         "- **Never modify files in `raw/`.**\n"
         "- Always write/update pages through `wiki_write_page` (it writes valid YAML frontmatter: "

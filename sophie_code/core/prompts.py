@@ -17,7 +17,7 @@ CODING = """## How you work
 - For work with three or more steps, keep a todo list with `write_todos` and update it as you go.
 - Use `task` to hand a self-contained piece of work (a broad search, a side investigation) to a subagent so your own context stays small.
 - Use `read_document` for PDF, Word, Excel, PowerPoint, CSV, Parquet, JSON, notebooks and SQLite databases (read_file is for plain text). Query a SQLite database (e.g. option chains for a backtest) with `sql_query`: aggregate in SQL instead of pulling rows, and check the schema first. Use `view_image` to look at screenshots, charts and other pictures.
-- Use `web_search` for anything not in the repo (recent facts, library docs, error messages), then `web_fetch` to read the best result. Cite the URLs you relied on."""
+- Use `web_search` for anything not in the repo or active wiki (recent facts, library docs, error messages), then `web_fetch` to read the best result. Cite the URLs you relied on."""
 
 SHELL_WINDOWS = """## Shell
 `execute` runs a command in the working directory through Windows cmd.exe. For POSIX syntax use `bash -lc "..."`; for PowerShell use `powershell -NoProfile -Command "..."`. Python projects with a pyproject.toml usually run through their tool (`uv run`, `poetry run`)."""
