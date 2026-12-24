@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.16.1: parallel dataset and backtest calls no longer collide in DuckDB
+
+- Two error reports from the live research session (`dataset_add` for cboe_put and bxm, and two
+  `backtest` calls in one step): `ResourceInUseException: connection is busy with another call`.
+  `datasets.py` used `duckdb.execute`, DuckDB's single module-wide connection; tools run in parallel
+  threads, and DuckDB 2 refuses a second caller rather than waiting. Every DuckDB call now opens its own
+  in-memory connection (`_duck()`); SQLite paths were already per call.
+- Verified: a new test registers and loads six Parquet datasets from six threads; it fails with the
+  reported exception on the old code (3 of 3 runs) and passes on the new; `uv run pytest -q` all pass.
+
 ## 2026-12-24 — v0.16.0: sophie-desk retired into SOPHIE projects
 
 **What changed in SOPHIE**

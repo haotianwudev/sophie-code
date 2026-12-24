@@ -537,7 +537,8 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | Duplicate 30 GB model download | only the HF cache was checked | search drives for `*.gguf`/`llama-server.exe` first |
 | optopsy wanted `rich<15`, Textual `rich>=14.2` | two dependencies' caps meet only at rich 14.x | the lock holds rich 14.3; check both before bumping either |
 | `optopsy` cannot be locked for Python 3.11 / 3.14 | optopsy 2.4.2 supports 3.12–3.13 only | an environment marker in the `quant` extra; the options engine reports itself unavailable elsewhere |
-| `Relations no longer have fetchone()` | DuckDB 2.0 removed result methods on relations | use `duckdb.execute(sql).fetch*()`, never `duckdb.sql(...).fetchone()` |
+| `Relations no longer have fetchone()` | DuckDB 2.0 removed result methods on relations | run SQL on a connection: `con.execute(sql).fetch*()`, never `duckdb.sql(...).fetchone()` |
+| `ResourceInUseException: connection is busy with another call` in `dataset_add` / `backtest` | the model ran two tools in parallel and both used `duckdb.execute`, DuckDB's one module-wide connection, which refuses a second caller instead of waiting | every call opens its own in-memory connection (`datasets._duck()`); never call `duckdb.execute` / `duckdb.sql` directly (`test_parallel_dataset_calls_…`) |
 | qlib worker: "filesystem tracking backend … maintenance mode" | recent mlflow refuses `./mlruns` | qlib's exp manager uses `sqlite:///<run>/mlflow.db` |
 | Same optopsy config, different trades in two repos | optopsy 2.4 changed the default fill to `spread` and stopped 2.3's early-exit scan from running past `exit_dte` | pin optopsy exactly; the engine version is in every run id |
 | qlib's LightGBM on 41 stocks: 3-split trees, scores barely vary | qlib's published params are tuned for CSI300; L1/L2 penalties of 206/581 dominate a small cross-section | preset by `universe_size` (`LGBM_SMALL` below 200) |

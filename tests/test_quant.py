@@ -397,3 +397,24 @@ def test_series_spot_join_and_entry_filter(tmp_path):
         runner.run_spec(home, {**SPEC, "data": "bare", "params": {**SPEC["params"], "entry_filter": "signal"}})
     with pytest.raises(runner.RunError, match="entry_filter"):
         runner.run_spec(home, {**spec, "params": {**spec["params"], "entry_filter": "no_such_col > 1"}})
+
+
+def test_parallel_dataset_calls_do_not_share_a_duckdb_connection(tmp_path):
+    """Two tools in one model step (e.g. two dataset_add) run in parallel threads; DuckDB's module-wide
+    connection refuses a second caller ("connection is busy"), so every call opens its own."""
+    import concurrent.futures
+
+    home = _home(tmp_path)
+    paths = []
+    for i in range(6):
+        f = tmp_path / f"s{i}.parquet"
+        pd.DataFrame({"date": pd.bdate_range("2020-01-01", periods=2000), "close": range(2000)}).to_parquet(f)
+        paths.append(f)
+
+    def add(i):
+        ds, _ = datasets.add(home, f"s{i}", str(paths[i]), "series")
+        return len(datasets.load(ds)), datasets.describe(ds)["rows"]
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(add, range(6)))
+    assert results == [(2000, 2000)] * 6 and len(datasets.list_datasets(home)) == 6

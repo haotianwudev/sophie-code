@@ -231,13 +231,21 @@ def _duck_from(ds: Dataset) -> str:
     return f"read_csv_auto('{p}')"
 
 
+def _duck():
+    """A private in-memory DuckDB connection for one call. Never `duckdb.execute`: that uses one
+    module-wide connection, and two tools running in parallel (the model often registers or reads
+    two datasets in one step) collide on it ("connection is busy with another call")."""
+    import duckdb
+
+    return duckdb.connect()
+
+
 def source_columns(ds: Dataset) -> list[str]:
     if ds.kind == "sqlite":
         with _connect(ds.p) as conn:
             return [r[1] for r in conn.execute(f"PRAGMA table_info({_q(ds.table)})")]
-    import duckdb
-
-    return [r[0] for r in duckdb.execute(f"DESCRIBE SELECT * FROM {_duck_from(ds)}").fetchall()]
+    with _duck() as con:
+        return [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {_duck_from(ds)}").fetchall()]
 
 
 def describe(ds: Dataset) -> dict:
@@ -265,10 +273,10 @@ def describe(ds: Dataset) -> dict:
                 lo, hi = conn.execute(f"SELECT MIN({_q(dc)}), MAX({_q(dc)}) FROM {t}").fetchone()
                 out.update(start=str(lo)[:10], end=str(hi)[:10])
     else:
-        import duckdb
 
         sel = "COUNT(*)" + (f", MIN({_q(dc)}), MAX({_q(dc)})" if dc else "")
-        row = duckdb.execute(f"SELECT {sel} FROM {_duck_from(ds)}").fetchone()
+        with _duck() as con:
+            row = con.execute(f"SELECT {sel} FROM {_duck_from(ds)}").fetchone()
         out["rows"] = row[0]
         if dc:
             out.update(start=str(row[1])[:10], end=str(row[2])[:10])
@@ -336,9 +344,9 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
         with _connect(ds.p) as conn:
             df = pd.read_sql_query(sql, conn, params=params)
     else:
-        import duckdb
 
-        df = duckdb.execute(f"SELECT {select} FROM {_duck_from(ds)}{clause}", params).df()
+        with _duck() as con:
+            df = con.execute(f"SELECT {select} FROM {_duck_from(ds)}{clause}", params).df()
     if ds.role == "option_chain":
         if "underlying_price" not in df.columns and ds.spot:
             df = _join_spot(df, ds, home, start, end)
