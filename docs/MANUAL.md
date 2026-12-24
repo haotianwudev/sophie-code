@@ -214,7 +214,7 @@ commands included):
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
 | `/project`, `/project <name>\|list [all]\|off\|resume\|save\|viewer\|archive [name]\|delete <name>` | projects: open (or create) one with its skills, progress, conversations and runs; list them; leave; reopen its last conversation; save progress now; see it in the browser (§12) |
-| `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<port>\|off` | the local web viewer: Wiki, SQLite databases, backtest runs with charts (read-only, opens your browser) |
+| `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<port>\|off` | the local web viewer: Wiki, Data (SQLite, Parquet, CSV), backtest runs with charts, projects (read-only, opens your browser) |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, page link graph |
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
@@ -445,9 +445,12 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
 - **Web viewer:** `/viewer` (Wiki tab) opens a local read-only browser UI (`127.0.0.1`) with
   full-text search, category filters, clickable wikilinks, KaTeX math, outline TOC,
   outbound/backlink/suggested link rails, `CATALOG.md` / `catalogs/*.md` browsing, `raw/` file
-  search, lint health and log history. The same app has a **SQLite** tab (your datasets, workspace
-  databases and SOPHIE's own: schema, paged rows, read-only SQL; SOPHIE can push a query into it
-  with `viewer_sql`, e.g. "show me puts by month in the viewer") and a **Runs** tab for backtests.
+  search, lint health and log history. The same app has a **Data** tab: every registered dataset
+  whatever its format (SQLite, a Parquet file or year-partitioned folder, CSV), the workspace's SQLite
+  files and Parquet folders (a folder of chunks is one table), and SOPHIE's own databases, each with its
+  schema, paged rows and read-only SQL. A Parquet or CSV source is one table named after the dataset:
+  `SELECT year, COUNT(*) FROM spx_chain GROUP BY year`. SOPHIE can push a query into it with
+  `viewer_sql`, e.g. "show me puts by month in the viewer". **Runs** and **Projects** tabs too.
   Standalone: `uv run python -m sophie_code.extensions.viewer --cwd <folder> [--port N] [--db file]`.
 
 ## 15. Using SOPHIE from your phone (Telegram)

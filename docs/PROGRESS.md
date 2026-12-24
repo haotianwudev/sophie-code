@@ -3,6 +3,27 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.16.3: the viewer's Data tab handles every data source
+
+**What changed**
+- The SQLite tab is now **Data**: every registered dataset whatever its format (SQLite, Parquet file or
+  year-partitioned folder, CSV; qlib folders excluded), workspace SQLite files, workspace Parquet folders
+  listed once (a folder of 168 monthly chunks is one table), and SOPHIE's own databases.
+- Parquet/CSV sources: schema (with the year partitions), row count from Parquet metadata, paged rows and
+  read-only SQL through DuckDB, the source being one table named after the dataset. Each call gets a fresh
+  DuckDB with external access off except that source's folder or file, configuration locked: reading other
+  files (`read_text('.env')`), `COPY` and `ATTACH` fail. Same statement check, row caps and timeout as SQLite.
+- `viewer_sql` takes any dataset (e.g. `spx_chain`) and says which table name to query; a path opened by hand
+  that is also a dataset gets the dataset's name.
+
+**Verified**
+- `uv run pytest -q`: 158 passed; new viewer tests: a partitioned Parquet dataset and a CSV (schema, paging,
+  queries, the sandbox refusing other files and COPY, qlib excluded), `viewer_sql` on a Parquet dataset, a
+  Parquet folder listed once.
+- Live on the real home: 14 sources; `spx_chain` (2.24 GB, 47,992,637 rows, 4,174 files): schema and count
+  4.8 s, a GROUP BY over 2024-2026 2.6 s; screenshot checked in headless Chrome.
+- The manual and this entry were left out of the release commit by a failed doc edit; added in the next one.
+
 ## 2026-12-24 — v0.16.2: SQLite/CSV -> Parquet converter, reviewed; year pruning
 
 Storage convention: **SQLite for SOPHIE's own state** (threads, runs, sweeps), **ZSTD Parquet partitioned
