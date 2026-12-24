@@ -75,6 +75,14 @@ class Agent:
     def skills(self) -> list[Skill]:
         return discover(self.skill_sources())
 
+    @property
+    def context_window(self) -> int | None:
+        """The model's input window in tokens: num_ctx for local models (models/registry.py declares it
+        as max_input_tokens), LangChain's model profile for hosted ones, None when unknown."""
+        profile = getattr(self.llm, "profile", None) or {}
+        window = profile.get("max_input_tokens") if isinstance(profile, dict) else None
+        return int(window) if window else None
+
     def usage(self) -> dict:
         return {p.name: p.usage() for p in self.plugins if p.usage}
 

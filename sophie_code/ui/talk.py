@@ -10,7 +10,9 @@ from rich.console import Group
 from rich.markdown import Markdown as RichMarkdown
 from rich.text import Text
 from textual import work
-from textual.widgets import Input, Static
+from textual.widgets import Static
+
+from sophie_code.ui.prompt import PromptBox
 
 from sophie_code.ui.guard import guarded
 
@@ -68,9 +70,8 @@ class TalkMixin:
         self.agent.inbox.drain()
         if not self.queued:
             return
-        prompt = self.query_one("#prompt", Input)
-        # one line: the prompt is a single-line Input until multi-line input lands
-        prompt.value = " ".join([t for t, _ in self.queued] + ([prompt.value] if prompt.value else []))
+        prompt = self.query_one("#prompt", PromptBox)
+        prompt.value = "\n".join([t for t, _ in self.queued] + ([prompt.value] if prompt.value else []))
         for _, w in self.queued:
             w.remove()
         self.queued = []

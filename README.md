@@ -1,5 +1,7 @@
 # SOPHIE — a light terminal coding agent
 
+[![CI](https://github.com/haotianwudev/sophie-code/actions/workflows/ci.yml/badge.svg)](https://github.com/haotianwudev/sophie-code/actions/workflows/ci.yml)
+
 SOPHIE is a small, local-first coding agent for the terminal, built on LangChain
 [deepagents](https://github.com/langchain-ai/deepagents). It follows the look and loop of Deep Agents
 Code (`dcode`) and Claude Code, but it is small enough to read in one sitting (about 1,600 lines).

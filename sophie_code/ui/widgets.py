@@ -134,6 +134,33 @@ MENTION = re.compile(r"@([\w./\\:-]+)")
 TODO_MARK = {"completed": "[green]✔[/]", "in_progress": "[yellow]◐[/]", "pending": "[dim]○[/]"}
 
 
+def tokens_k(n: int) -> str:
+    return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
+
+
+def window_k(n: int) -> str:
+    """Context windows are powers-of-two sizes: 32768 reads as 32k, 131072 as 128k."""
+    return f"{n // 1024}k" if n >= 1024 and n % 1024 == 0 else tokens_k(n)
+
+
+SUMMARISE_AT = 0.85  # deepagents summarises older turns at this fill
+
+
+def context_meter(used: int, window: int | None) -> str:
+    """`ctx 12.3k/32k 38%` for the status bar: green, amber from 60%, red from 85% (where deepagents
+    starts summarising older turns)."""
+    if not used:
+        return "[dim]ctx —[/]"
+    if not window:
+        return f"[dim]ctx[/] {tokens_k(used)}"
+    pct = used / window
+    color = "green" if pct < 0.6 else "yellow" if pct < SUMMARISE_AT else "red"
+    bar_len = 8
+    filled = min(bar_len, round(pct * bar_len))
+    bar = f"[{color}]{'█' * filled}[/][dim]{'░' * (bar_len - filled)}[/]"
+    return f"[dim]ctx[/] {bar} [{color}]{tokens_k(used)}/{window_k(window)} {pct:.0%}[/]"
+
+
 def short_args(args: dict, limit: int = 90) -> str:
     if not args:
         return ""

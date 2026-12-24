@@ -79,7 +79,8 @@ sophie_code/
     app.py                     SophieApp: layout, input, the run, streaming, approvals flow, modes
     boot.py  talk.py           mixins: startup splash · mid-turn queue and /btw
     recovery.py  guard.py      mixin: error reports and recovery turns · @guarded
-    approvals.py  widgets.py   the approval box · ToolCall, Thinking, spinner, doodle, tips, splash
+    approvals.py  widgets.py   the approval box · ToolCall, Thinking, spinner, doodle, tips, splash, ctx meter
+    prompt.py                  PromptBox: multi-line prompt (Enter sends, Shift+Enter/Ctrl+J/\ newline)
     commands.py                slash-command registry
 ```
 
@@ -135,6 +136,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `ui/recovery.py` | `RecoveryMixin`: reports, recovery turns, Textual's last-resort hook | |
 | `ui/guard.py` | `@guarded(phase)` for every UI entry point | |
 | `ui/approvals.py` | `approval_widget(req)`: diff, preview, command, plan or arguments | a tool's rendering |
+| `ui/prompt.py` | `PromptBox(TextArea)`: Enter posts `Submitted`, Shift+Enter / Ctrl+J / `\`+Enter add a line; `.value`/`.placeholder`/`.disabled` like the old Input | `NEWLINE_KEYS` |
 | `ui/widgets.py` | `ToolCall`, `Thinking`; the spinner (`ACTIVITY_VERBS`, `doodle`, `TIPS`, `spinner_text`); `splash_text`; `MODES`/`MODE_LABEL` | a tool's verbs; a tip; a mode label |
 | `ui/commands.py` | slash commands as a registry; `run_skill` | `@command("/name", …)`, `Plugin.commands` |
 | `cli.py` | `sophie` entry point | flags |
@@ -233,6 +235,15 @@ runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI t
 - Plugins get the session model through `PluginContext.llm`, so a local server never loads a second
   model.
 
+**Context meter.** `Agent.context_window` is the model profile's `max_input_tokens`: `num_ctx` for
+local models, LangChain's profile for hosted ones, or None. The UI keeps `context_used` as the latest
+AI message's input plus output tokens (`usage_metadata`), recomputed from history on resume. The
+status bar renders `widgets.context_meter`, coloured at 60% and at `SUMMARISE_AT` = 85%, where
+deepagents summarises.
+
+**CI.** `.github/workflows/ci.yml` runs on every push and PR, on Ubuntu and Windows: `uv sync
+--all-extras --locked`, `ruff --select F`, and the offline suite.
+
 **Settings.**
 - Precedence: CLI flag > process env > `SOPHIE_HOME/.env` > default.
 - `init_home` runs before `Settings()` is built.
@@ -284,6 +295,8 @@ runs or waits for approval (`_busy`). `!cmd` runs in a worker, never on the UI t
 - `test_look.py`: activity verbs, doodle frames, spinner and splash text, startup through the
   splash, a startup failure staying on screen.
 - `test_web.py`: a blip and a 503 retried, a 404 not, `web_fetch` refusing binaries unread.
+- `test_prompt.py`: Enter sends a multi-line message intact; Shift+Enter, Ctrl+J and `\`+Enter add
+  lines.
 - `test_structure.py`: `ui/` is a leaf, imports are absolute, every subpackage documents its job.
 - `test_tui.py` drives `SophieApp` headlessly with `app.run_test()`. It covers modes, plan flow,
   Ctrl+C/Ctrl+D and resume.

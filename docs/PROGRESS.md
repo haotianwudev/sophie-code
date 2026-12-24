@@ -3,6 +3,29 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-23 — v0.8.0: multi-line prompt, context meter, CI
+
+**What changed**
+- **Multi-line prompt** (`ui/prompt.py`, a `TextArea`):
+  - Enter sends; Shift+Enter, Ctrl+J or `\`+Enter add a line; pasted text keeps its lines.
+  - The box grows to 12 lines.
+  - Messages queued mid-turn come back to the prompt with their lines after Esc.
+- **Context meter:** `ctx ██░░ 6.3k/32k 19%` in the status bar, green, then amber from 60%, red
+  from 85% (where deepagents summarises). It comes from the latest model call's usage and the
+  model's `max_input_tokens`.
+- **CI:** GitHub Actions on Ubuntu and Windows (locked uv sync, ruff F, offline tests).
+
+**Verified**
+- `uv run pytest -q`: 76 passed. New: test_prompt (multi-line send, new-line keys), the context
+  meter (colours, status bar).
+- Live, Qwen4, screenshots checked:
+  - a three-line message typed with Shift+Enter and Ctrl+J arrived intact, and both questions were
+    answered
+  - the meter read 6.3k/32k 19%, matching llama.cpp's usage
+
+**Next**
+- `preserve_thinking` pass-back for Qwen4, `/mcp reload`, MCP resources and prompts.
+
 ## 2026-12-23 — v0.7.1: second-pass review fixes
 
 **What changed**
@@ -288,7 +311,6 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 - Server autostart: with the server stopped, `sophie --check` started it and passed in 17 s.
 
 **Next**
-- Multi-line prompt input (Shift+Enter) in place of the single-line Input.
 - Pass thinking back to Qwen4 between turns (`preserve_thinking`). ChatOpenAI does not send
   `reasoning_content` back today.
 - Context meter in the status bar (tokens used / `num_ctx`).

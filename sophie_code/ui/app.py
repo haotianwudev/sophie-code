@@ -8,7 +8,8 @@ Keys:    Enter send · Esc / Ctrl+C interrupt · Shift+Tab mode · Ctrl+O last t
          Ctrl+R fold/unfold thinking · Ctrl+T subagent steps · Ctrl+C interrupt or clear input ·
          Ctrl+D quit
          While an approval is pending: y approve · n reject · a approve and switch to auto
-Input:   /command (see commands.py) · !shell command · @path attaches that file
+Input:   the prompt is multi-line (ui/prompt.py): Enter sends, Shift+Enter / Ctrl+J / "\" + Enter
+         add a line · /command (see commands.py) · !shell command · @path attaches that file
          Typing while SOPHIE works queues the message; it reaches the model before its next step
          (midturn.py). /btw asks a side question without interrupting.
 
@@ -36,16 +37,17 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
-from textual.widgets import Input, Markdown, Static
+from textual.widgets import Markdown, Static
 
 from sophie_code.ui.approvals import approval_widget
 from sophie_code.ui.boot import BootMixin
 from sophie_code.ui.guard import guarded
+from sophie_code.ui.prompt import PromptBox
 from sophie_code.ui.recovery import RecoveryMixin
 from sophie_code.ui.talk import TalkMixin
 from sophie_code.ui.widgets import (
     LOGO, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
-    activity_verbs, short_args, spinner_text, splash_text,
+    activity_verbs, context_meter, short_args, spinner_text, splash_text,
 )
 
 from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
@@ -79,7 +81,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
     Collapsible > Contents {{ padding: 0 0 0 4; }}
     #todos {{ display: none; border: round $primary; padding: 0 1; margin: 0 1; max-height: 12; }}
     #spinner {{ display: none; height: 2; padding: 0 1; }}
-    #prompt {{ margin: 0 1; border: round $warning; }}
+    #prompt {{ margin: 0 1; border: round $warning; height: auto; min-height: 3; max-height: 12; padding: 0 1; }}
     #prompt.mode-auto {{ border: round $success; }}
     #prompt.mode-plan {{ border: round $secondary; }}
     #prompt:disabled {{ border: round $panel-lighten-2; }}
@@ -108,7 +110,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         self.boot_cwd = (cwd or Path.cwd()).resolve()  # the --cwd, for reports before the agent exists
         self.steps: list[tuple[str, str]] = []
         self.boot_started = time.time()
-        self.active_tools: dict[str, str] = {}  # tool_call_id -> name, for calls still running
+        self.active_tools: dict[str, str] = {}
+        self.context_used = 0  # tokens the latest model call saw plus wrote: what the next call sends  # tool_call_id -> name, for calls still running
         self.tip = random.randrange(len(TIPS))
         self.checkpointer = checkpointer
         self.thread_id = new_thread_id()
@@ -160,11 +163,11 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
                 yield Static(id="splash", classes="splash")
         yield Static(id="todos")
         yield Static(id="spinner")
-        yield Input(placeholder="Ask SOPHIE…  (/help for commands)", id="prompt")
+        yield PromptBox(placeholder="Ask SOPHIE…  (/help · Shift+Enter or Ctrl+J for a new line)", id="prompt")
         yield Static(id="status")
 
     def on_mount(self) -> None:
-        prompt = self.query_one("#prompt", Input)
+        prompt = self.query_one("#prompt", PromptBox)
         prompt.focus()
         self.set_interval(1, self._status)
         self.set_interval(0.12, self._spin)
@@ -206,7 +209,9 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         mode = MODE_LABEL[self.mode]
         name = escape(self.conv_title) if self.conv_title else self.thread_id
         self.query_one("#status", Static).update(
-            f"{mode}  [dim]│[/]  {self.agent.settings.model}  [dim]│[/]  {name}  [dim]│[/]  {self.tokens:,} tok"
+            f"{mode}  [dim]│[/]  {self.agent.settings.model}  [dim]│[/]  "
+            f"{context_meter(self.context_used, self.agent.context_window)}  [dim]│[/]  {name}  [dim]│[/]  "
+            f"{self.tokens:,} tok"
         )
 
     def _spin(self) -> None:
@@ -248,7 +253,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
     def set_mode(self, mode: str) -> None:
         self.mode = mode
         if self.query("#prompt"):
-            prompt = self.query_one("#prompt", Input)
+            prompt = self.query_one("#prompt", PromptBox)
             for m in MODES:
                 prompt.set_class(m == mode, f"mode-{m}")
         self._status()
@@ -284,6 +289,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         self.thread_id = new_thread_id()
         self._show_title("")
         self.tokens = 0
+        self.context_used = 0
         self._todos([])
         self._reset_log(lambda: self._mount(Static(self._banner(), classes="banner")))
 
@@ -313,6 +319,11 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
                     self.info(f"  ● {tc['name']}({escape(short_args(tc['args']))})")
         state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
         self._todos(state.values.get("todos", []))
+        last = next((m for m in reversed(state.values.get("messages", []))
+                     if isinstance(m, AIMessage) and (getattr(m, "usage_metadata", None) or {}).get("input_tokens")), None)
+        if last is not None:
+            u = last.usage_metadata
+            self.context_used = u["input_tokens"] + u.get("output_tokens", 0)
         self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
         self._status()
 
@@ -383,9 +394,9 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
     # ------------------------------------------------------------------ input
 
     @guarded("input")
-    def on_input_submitted(self, event: Input.Submitted) -> None:
+    def on_prompt_box_submitted(self, event: PromptBox.Submitted) -> None:
         text = event.value.strip()
-        event.input.value = ""
+        event.prompt.value = ""
         if not text:
             return
         if self.agent is None:
@@ -472,7 +483,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
         if self.running:
             self.action_interrupt()
             return
-        prompt = self.query_one("#prompt", Input)
+        prompt = self.query_one("#prompt", PromptBox)
         if prompt.value:
             prompt.value = ""
         else:
@@ -504,7 +515,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
 
     @guarded("key")
     def action_decide(self, kind: str) -> None:
-        # Only reachable while the prompt is unfocused (see _ask); typing y/n/a goes to the Input.
+        # Only reachable while the prompt is unfocused (see _ask); typing y/n/a goes to the prompt.
         if self.pending is None:
             return
         n = len(self.pending.get("action_requests", []))
@@ -522,7 +533,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
             self.approval_widget.border_subtitle = "approved" if kind == "approve" else "rejected"
         self.pending = None
         self.approval_widget = None
-        self.query_one("#prompt", Input).focus()
+        self.query_one("#prompt", PromptBox).focus()
         if kind == "approve":
             self._run(approve(n))
         elif approving_plan:
@@ -632,6 +643,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, App):
                 self.answer = None
                 usage = getattr(m, "usage_metadata", None) or {}
                 self.tokens += usage.get("total_tokens", 0)
+                if usage.get("input_tokens"):
+                    self.context_used = usage["input_tokens"] + usage.get("output_tokens", 0)
                 for tc in m.tool_calls or []:
                     self.active_tools[tc["id"]] = tc["name"]
                 for tc in m.tool_calls or []:

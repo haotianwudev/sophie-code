@@ -105,6 +105,11 @@ The verb fits the activity: *Pondering* while thinking, *Running* a command, *Su
 named, and the tip changes every few seconds. The prompt's border shows the mode: amber for ask,
 green for auto, cyan for plan.
 
+**The status bar** shows the mode, the model, the conversation's title, the tokens used so far, and a
+**context meter**: `ctx ██░░░░░░ 6.3k/32k 19%`. That's how full the model's context window is
+after its latest step. It turns amber at 60% and red at 85%, where SOPHIE starts summarising older
+turns so the conversation fits.
+
 The full screen:
 
 ```
@@ -163,6 +168,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | Key | Action |
 |---|---|
 | Enter | send |
+| **Shift+Enter**, **Ctrl+J**, or `\` then Enter | a new line in the prompt (Ctrl+J and `\` work in every terminal); pasted text keeps its lines |
 | Enter while SOPHIE works | queue a message; it reaches SOPHIE before its next step |
 | Esc, **Ctrl+C** | interrupt the current turn; Esc on a pending approval says no; when idle, Ctrl+C clears the prompt. Ctrl+C never exits. |
 | **Ctrl+D** | quit |

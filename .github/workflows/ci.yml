@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      SOPHIE_OPEN_ERRORS: "0"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install (from uv.lock)
+        run: uv sync --all-extras --locked
+      - name: Lint (pyflakes rules)
+        run: uvx ruff check --select F sophie_code tests
+      - name: Offline tests (no model needed)
+        run: uv run pytest -q -p no:cacheprovider

@@ -87,3 +87,34 @@ def test_startup_failure_stays_on_screen(settings, workspace, monkeypatch, tmp_p
 
     alive, ready, labels = asyncio.run(go())
     assert alive and not ready and any("RuntimeError: no GPU memory" in lab for lab in labels)
+
+
+def test_context_meter_colours_by_fill():
+    from sophie_code.ui.widgets import context_meter
+
+    assert context_meter(0, 32768) == "[dim]ctx —[/]"
+    assert "[green]" in context_meter(8_000, 32768) and "8.0k/32k 24%" in context_meter(8_000, 32768)
+    assert "[yellow]" in context_meter(24_000, 32768) and "[red]" in context_meter(30_000, 32768)
+    assert context_meter(5_000, None) == "[dim]ctx[/] 5.0k"
+
+
+def test_status_bar_shows_the_context_meter(settings, workspace):
+    reply = AIMessage(content="hi", usage_metadata={"input_tokens": 6000, "output_tokens": 500, "total_tokens": 6500})
+    llm = scripted(reply)
+    llm.profile = {"max_input_tokens": 32768}
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def go():
+        async with app.run_test() as pilot:
+            app.query_one("#prompt").value = "hello"
+            await pilot.press("enter")
+            for _ in range(60):
+                await pilot.pause(0.05)
+                if app.context_used:
+                    break
+            await pilot.pause(0.1)
+            return app.context_used, agent.context_window, str(app.query_one("#status").render())
+
+    used, window, status = asyncio.run(go())
+    assert used == 6500 and window == 32768 and "6.5k/32k 20%" in status

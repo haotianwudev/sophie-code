@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from rich.markup import escape
 from textual import work
-from textual.widgets import Input, Static
+from textual.widgets import Static
+
+from sophie_code.ui.prompt import PromptBox
 
 from sophie_code.ui.guard import guarded
 
@@ -38,7 +40,7 @@ class BootMixin:
     @guarded("ui")
     def _boot_done(self, agent) -> None:
         self.agent = agent
-        prompt = self.query_one("#prompt", Input)
+        prompt = self.query_one("#prompt", PromptBox)
         prompt.disabled = False
         prompt.placeholder = "Ask SOPHIE…  (/help for commands · type while I work)"
         prompt.focus()
