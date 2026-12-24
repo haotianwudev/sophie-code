@@ -51,6 +51,9 @@ real mistake or a decision the user made; the details are in the sections named.
 11. Never send a parameter a model rejects or warns about (a warning prints over the TUI).
 
 **Interface**
+11b. **Interactive commands go to a window, not SOPHIE's shell**: sign-ins and anything that asks the user
+    something run through `open_terminal` (`tools/terminal.py`); a tool that hits "not signed in" says so and
+    names the command (like `notebooklm.py:LOGIN_HINT`).
 12. **Lists the user picks from are short and numbered**: set `app.<name>_listing` and
     `app.pick_command`, so a bare number picks from what was shown; keep the default view to a few lines
     and put the rest behind `all`.
@@ -59,8 +62,8 @@ real mistake or a decision the user made; the details are in the sections named.
     theme button and `THEME_SCRIPT` through `server.page()`.
 
 **Tests and committing**
-14. **Tests are independent of this machine**: no real home, browser, network, model or installed CLI
-    (`tests/conftest.py`: `isolated_environ`, `no_browser`, `no_local_clis`). A built-in plugin that turns on
+14. **Tests are independent of this machine**: no real home, browser, terminal window, network, model or
+    installed CLI (`tests/conftest.py`: `isolated_environ`, `no_browser`, `no_terminal_windows`, `no_local_clis`). A built-in plugin that turns on
     when something is installed gets a fixture that turns it off.
 15. **Commit only on a green suite**, in one chain: `uv run pytest -q && git add <paths> && git commit
     && git push`. Never `;` between the tests and the commit (that pushed a red build once).
@@ -230,6 +233,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `tools/plan.py` | `exit_plan_mode` | |
 | `tools/files.py` | `read_document`, `view_image`, `resolve_path` | a session tool in `make_file_tools` |
 | `tools/config.py` | `config_get`, `config_set` (edits `.env` in place), `mcp_add_server` / `mcp_remove_server`; locked, atomic writes; `/reload` applies | a setting in `config.ENV_TEMPLATE` |
+| `tools/terminal.py` | `open_window(command, cwd)` (a new console on Windows via `cmd /k` + `CREATE_NEW_CONSOLE`, Terminal on macOS, the desktop terminal on Linux) and the `open_terminal` tool (asks first) for commands the user must take part in; `/terminal` and `/nlm login` use it | a platform branch in `open_window` |
 | `tools/sql.py` | `sql_query` (read-only SQLite), `describe` (schema summary) | |
 | `tools/documents.py` | readers: PDF, docx, pptx, xlsx/xls, csv/tsv, parquet, json, ipynb, SQLite | `@reader(".ext")` |
 | `extensions/plugins.py` | `Plugin`, `PluginContext`, `SlashCommand`, `BUILTIN`, discovery and loading | entry point `sophie_code.plugins`; `BUILTIN` |
@@ -679,7 +683,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | Risk | Control |
 |---|---|
 | Agent edits files | approval in ask mode; file tools are virtual-rooted at the workspace (`..`, `~` and absolute paths are blocked) |
-| Agent runs a harmful command | approval in ask and plan modes; **not sandboxed**; auto mode is an explicit choice |
+| Agent runs a harmful command | approval in ask and plan modes; **not sandboxed**; auto mode is an explicit choice. `open_terminal` asks the same way: the window runs the command with the user at the keyboard |
 | Non-interactive runs | `-n` rejects gated calls unless `--auto-approve` |
 | Point-in-time research | `--as-of` or a plugin's `disable_shell` swaps the shell for a plain filesystem backend |
 | Web content as instructions | search and fetch results come back as tool output, never as system prompt |

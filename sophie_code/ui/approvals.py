@@ -29,6 +29,9 @@ def approval_widget(req: dict) -> Static:
             parts.append(Syntax("\n".join(body.splitlines()[:40]), "text", theme="ansi_dark", word_wrap=True))
         elif name == "execute":
             parts.append(Text(f"$ {args.get('command')}", style="bold"))
+        elif name == "open_terminal":
+            parts.append(Text(f"open a terminal window: $ {args.get('command') or '(a shell)'}", style="bold"))
+            parts.append(Text("a separate window you type in; SOPHIE does not see its output", style="dim"))
         elif name == "config_set":
             value = str(args.get("value", ""))
             parts.append(Text(f"set {args.get('key')} = {value}" if value else f"clear {args.get('key')}", style="bold"))

@@ -22,6 +22,11 @@ from langchain_core.tools import tool
 from sophie_code.extensions.plugins import Plugin, PluginContext, SlashCommand
 
 DEFAULT_TIMEOUT = 120
+# What SOPHIE does when NotebookLM is not signed in: the sign-in is interactive (a browser opens for the
+# user), so it goes in a terminal window of its own (tools/terminal.py), never in her shell.
+LOGIN_HINT = ("Not signed in to NotebookLM. Sign-in is interactive: call open_terminal(command=\"notebooklm login\") "
+              "so a window opens where the user signs in with Google in the browser that appears (then presses "
+              "Enter in that window if it asks); ask them to say when done, then check with nlm_status.")
 AUTH_STATE = Path.home() / ".notebooklm" / "storage_state.json"
 
 
@@ -54,7 +59,7 @@ def _run_cli(args: list[str], *, timeout: int = DEFAULT_TIMEOUT, cwd: Path | Non
     if r.returncode != 0:
         msg = err or out or f"exit {r.returncode}"
         if any(k in msg.lower() for k in ("auth", "login", "cookie", "storage_state", "unauthorized")):
-            msg += "\nRun `notebooklm login` in a terminal to refresh authentication."
+            msg += "\n" + LOGIN_HINT
         return False, msg
     return True, out or err or "(ok)"
 
@@ -205,12 +210,25 @@ def _command(tools: dict[str, Any]) -> SlashCommand:
             app.markdown(tools["nlm_ask"].invoke({"question": rest}))
         elif sub == "use" and rest:
             app.info(tools["nlm_use"].invoke({"notebook_id": rest}))
+        elif sub == "login":
+            from sophie_code.tools.terminal import open_window
+
+            try:
+                where = open_window("notebooklm login", app.agent.cwd)
+            except OSError as exc:
+                app.info(f"could not open a terminal ({exc}); run `notebooklm login` yourself", "error")
+                return
+            app.info(f"opened {where} running `notebooklm login`: sign in with Google in the browser that "
+                     "opens, then come back (`/nlm status` checks it)")
+            if hasattr(app, "tell_model"):
+                app.tell_model("/nlm login: the user opened `notebooklm login` in its own window to sign in to "
+                               "NotebookLM. When they say it is done, check with nlm_status.")
         else:
-            app.info("usage: /nlm [status | list | sources | artifacts | use <id> | ask <question>]")
+            app.info("usage: /nlm [status | login | list | sources | artifacts | use <id> | ask <question>]")
 
     return SlashCommand(
         name="/nlm",
-        usage="[status|list|sources|artifacts|use <id>|ask <q>]",
+        usage="[status|login|list|sources|artifacts|use <id>|ask <q>]",
         help="Google NotebookLM via notebooklm-py",
         run=run,
         group="Extensions",
@@ -230,7 +248,7 @@ def load(ctx: PluginContext) -> Plugin | None:
         "- Ask grounded questions against a notebook's sources with `nlm_ask`.\n"
         "- Never wait synchronously for audio/video generation: `nlm_generate` submits async jobs "
         "and you check progress with `nlm_artifacts`.\n"
-        "- If auth fails, ask the user to run `notebooklm login`."
+        f"- {LOGIN_HINT if not authed else 'If a call fails on auth: ' + LOGIN_HINT}"
     )
     return Plugin(
         name="notebooklm",
@@ -238,5 +256,5 @@ def load(ctx: PluginContext) -> Plugin | None:
         ask_before=ask_before,
         prompt=prompt,
         commands=[_command({t.name: t for t in tools})],
-        banner=f"notebooklm ({'ready' if authed else 'run `notebooklm login`'}; /nlm)",
+        banner=f"notebooklm ({'ready' if authed else 'not signed in: /nlm login'}; /nlm)",
     )

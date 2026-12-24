@@ -24,5 +24,12 @@ related: [projects/research-bundle-notebooklm, extensions/plugins]
 
 Always `nlm_list` first to find the notebook and its full id. Generation is asynchronous: never wait for it.
 
+## Signing in
+Sign-in is interactive (a browser opens for the user), so it never runs in SOPHIE's shell. When NotebookLM is not
+signed in, the prompt and every auth error (`notebooklm.py:LOGIN_HINT`) tell SOPHIE to call
+`open_terminal(command="notebooklm login")`: a window opens, the user signs in with Google, says they are done, and
+SOPHIE checks with `nlm_status`. The user can do the same with `/nlm login`. The banner says
+"not signed in: /nlm login" until `~/.notebooklm/storage_state.json` exists.
+
 ## Related
 - [[projects/research-bundle-notebooklm|The research bundle and NotebookLM]]

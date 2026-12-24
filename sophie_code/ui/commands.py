@@ -172,6 +172,23 @@ def _tokens_short(n: int | None) -> str:
     return f"{n / 1_000_000:.1f}".removesuffix(".0") + "M" if n >= 1_000_000 else f"{round(n / 1000)}k"
 
 
+@command("/terminal", "[command]", "open a new terminal window here, optionally running a command (e.g. a sign-in)",
+         aliases=("/term",), group="Project & knowledge")
+def _terminal(app, arg):
+    from sophie_code.tools.terminal import open_window
+
+    cwd = app.agent.cwd
+    try:
+        where = open_window(arg.strip(), cwd)
+    except OSError as exc:
+        app.info(f"could not open a terminal: {exc}", "error")
+        return
+    app.info(f"opened {where} in {cwd}" + (f" running `{arg.strip()}`" if arg.strip() else ""))
+    tell(app, f"/terminal: the user opened {where} in {cwd}"
+              + (f" running `{arg.strip()}` (interactive; they complete it there). When they say it is done, "
+                 "check the result (e.g. nlm_status after `notebooklm login`)." if arg.strip() else "."))
+
+
 @command("/model", "[n | all | name [provider]]",
          "numbered list of models: local, free and a few major paid ones; switch by number or name",
          group="Model & settings")

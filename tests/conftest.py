@@ -42,6 +42,17 @@ def no_local_clis(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_terminal_windows(monkeypatch):
+    """Nothing in the suite may open a real terminal window (open_terminal, /terminal, /nlm login);
+    launches are recorded here instead."""
+    from sophie_code.tools import terminal
+
+    opened: list[tuple[str, str]] = []
+    monkeypatch.setattr(terminal, "open_window", lambda command, cwd: opened.append((command, str(cwd))) or "a test window")
+    return opened
+
+
+@pytest.fixture(autouse=True)
 def no_browser(monkeypatch):
     """Nothing in the suite may open a real browser window (the viewer, tearsheets, projects do on
     purpose); calls are recorded here instead."""

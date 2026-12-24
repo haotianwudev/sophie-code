@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.22.0: terminal windows for interactive commands; seamless NotebookLM sign-in
+
+**What changed**
+- `tools/terminal.py`: `open_terminal` (asks first, like `execute`) and `/terminal [command]` open a new terminal
+  window in the working folder for commands the user must take part in; the tool's reply and the prompt say to
+  ask the user to say when done and then check. Both leave SOPHIE a note.
+- NotebookLM: when not signed in, the prompt and every auth error tell SOPHIE to `open_terminal("notebooklm login")`
+  (`LOGIN_HINT`); `/nlm login` does it from the prompt; the banner says "not signed in: /nlm login".
+- DESIGN §0 rule 11b; `tests/conftest.py:no_terminal_windows` (no real window in tests).
+
+**Verified**
+- `uv run pytest -q` passes; new `test_terminal.py` (the console launch, the tool's reply, approval, `/terminal`
+  and `/nlm login` notes, auth errors naming open_terminal).
+- Live: a real console window opened on this machine; Qwen, told "NotebookLM says I'm not signed in. Sign me in",
+  called `open_terminal` first (refused in a one-shot run, as gated tools are).
+
 ## 2026-12-24 — v0.21.1: the rules for changing SOPHIE, in DESIGN.md §0
 
 **What changed**

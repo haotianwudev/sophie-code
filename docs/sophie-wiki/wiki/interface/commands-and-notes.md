@@ -18,12 +18,19 @@ Commands live in a registry (`ui/commands.py`, `@command`); plugins add theirs a
 from it (`app.pick_command`); `/project 3`, `/model 2` work any time. A number means the row that was shown,
 even if the order changed since (`app.project_listing`, `model_listing`, `resume_listing`, `skills_listing`).
 
+## Terminal windows
+`/terminal [command]` (or SOPHIE's `open_terminal` tool, which asks first) opens a new terminal window in the
+working folder running the command and staying open (`tools/terminal.py:open_window`: a new console on Windows,
+Terminal on macOS, the desktop's terminal on Linux). It is for commands the user must take part in: sign-ins like
+`notebooklm login` or `gh auth login`, anything interactive. SOPHIE does not see that window's output; she asks the
+user to say when it is done and then checks the result.
+
 ## Notes to the model
 Commands run outside the conversation, so the model would not know about them. A command that changes
 something leaves a note (`app.tell_model`); it is put in front of the user's next message as a
 `<system-reminder>` (`core/prompts.py:command_notes`), stays in the conversation, and is hidden on screen.
 Notes are left by `/project bundle` (with the NotebookLM next step), `/project delete|archive`, `/model` and
-`/think` switches, `/reload` and `/viewer`.
+`/think` switches, `/reload`, `/viewer`, `/terminal` and `/nlm login`.
 
 ## Related
 - [[projects/research-bundle-notebooklm|The NotebookLM research bundle]]

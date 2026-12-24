@@ -19,3 +19,4 @@
 ## [2026-12-24] init | SOPHIE wiki: Telegram: SOPHIE from the phone
 ## [2026-12-24] update | viewer/research-panel: which API feeds each part
 ## [2026-12-24] init | SOPHIE wiki: the rules for changing SOPHIE
+## [2026-12-24] update | terminal windows (/terminal, open_terminal) and NotebookLM sign-in

@@ -30,6 +30,7 @@ VERBS = (
 ACTIVITY_VERBS: dict[str, tuple[str, ...]] = {
     "thinking": ("Pondering", "Mulling", "Ruminating", "Musing", "Daydreaming"),
     "execute": ("Running", "Crunching", "Executing", "Herding processes"),
+    "open_terminal": ("Opening a terminal",),
     "web_search": ("Surfing", "Searching", "Scouting the web"),
     "web_fetch": ("Fetching", "Browsing", "Skimming the page"),
     "read_document": ("Reading", "Leafing through", "Skimming"),
