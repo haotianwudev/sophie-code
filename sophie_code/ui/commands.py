@@ -430,7 +430,7 @@ def views_listed(store):
     return views.listed(store)[0]
 
 
-@command("/project", "[n | name | list [all] | status | off | resume | save | bundle | viewer | archive [n|name] | delete <n|name>]",
+@command("/project", "[n | name | list [all] | status | off | resume | save | bundle | viewer | archive [n|name] | delete <n|name> [yes]]",
          "projects: list them (numbered), open or create one, delete one, leave, save progress",
          group="Project & knowledge")
 def _project(app, arg):
@@ -502,18 +502,41 @@ def _project(app, arg):
             return
         app.markdown(f"**Projects in the viewer:** [{url}]({url})")
     elif key in ("archive", "unarchive", "delete"):
+        confirmed = key == "delete" and rest.lower().endswith(" yes")
+        if confirmed:
+            rest = rest[:-4].strip()
         target = _pick_project(app, store, rest) if rest else (store.get(active) if active and key != "delete" else None)
         if target is None:
             app.info((f"no project {rest!r}; " if rest else "") + f"usage: /project {key} <n|name>"
                      + ("" if key == "delete" else " (default: the open project)"))
             return
         if key == "delete":
+            from sophie_code.projects import purge
+
+            if not confirmed:  # say exactly what goes, then ask for the same command with "yes"
+                pl = purge.plan(a.settings.home, target.slug)
+                lines = [f"**Delete {target.name} for good?** This removes:",
+                         f"- the project folder: {pl['files']} files, {pl['bytes']:,} bytes (progress, skills, bundle, "
+                         "NotebookLM files)",
+                         *([f"- {len(pl['runs_deleted'])} backtest runs only this project uses"] if pl["runs_deleted"] else []),
+                         *([f"- {len(pl['runs_untagged'])} shared runs are kept, untagged"] if pl["runs_untagged"] else []),
+                         *([f"- {len(pl['threads'])} conversations"] if pl["threads"] else []),
+                         *(["- NotebookLM notebooks are **not** deleted here: "
+                            + ", ".join(n['title'] or n['id'] for n in pl['notebooks']) + " (SOPHIE asks you next)"]
+                           if pl["notebooks"] else []),
+                         "", f"Type `/project delete {rest or target.slug} yes` to delete it."]
+                app.markdown("\n".join(lines))
+                return
+
             def delete() -> None:
-                where = store.delete(target.slug)
+                report = purge.purge(a.settings.home, target.slug, notebooklm=False)
                 app.project_listing = None  # the numbers moved
-                tell(app, f"/project delete: the user deleted project {target.name} (moved to {where}).")
-                app.info(f"deleted project {target.name}; its folder moved to {where} (move it back to undo, "
-                         "delete it to free the space)")
+                nbs = report["notebooks_kept"]
+                tell(app, f"/project delete: the user {purge.summary(report)}."
+                          + (" Its NotebookLM notebooks still exist in their Google account: "
+                             + ", ".join(f"{n['title'] or '?'} (id {n['id']})" for n in nbs)
+                             + ". Ask the user whether to delete them too; if yes, nlm_delete each id." if nbs else ""))
+                app.info(purge.summary(report) + (" · SOPHIE will ask about the NotebookLM notebooks" if nbs else ""))
 
             if target.slug == active:  # leave it first, then delete (only if leaving worked)
                 app.leave_project(then=delete)

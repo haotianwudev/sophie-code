@@ -20,3 +20,4 @@
 ## [2026-12-24] update | viewer/research-panel: which API feeds each part
 ## [2026-12-24] init | SOPHIE wiki: the rules for changing SOPHIE
 ## [2026-12-24] update | terminal windows (/terminal, open_terminal) and NotebookLM sign-in
+## [2026-12-24] update | project delete, NotebookLM links and files, conversations in the viewer, commands in the conversation

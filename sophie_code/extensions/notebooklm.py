@@ -88,7 +88,71 @@ def _fmt_json_list(raw: str, kind: str) -> str:
     return "\n".join(lines)
 
 
-def make_tools(cwd: Path) -> tuple[list, list[str]]:
+# `notebooklm download <kind>` subcommands, matched against an artifact's type name
+DOWNLOAD_KINDS = ("audio", "cinematic-video", "video", "data-table", "flashcards", "infographic", "mind-map",
+                  "quiz", "report", "slide-deck")
+DONE = ("completed", "complete", "ready", "done", "succeeded")
+
+
+def current_notebook() -> tuple[str, str]:
+    """(id, title) of the CLI's active notebook, or ("", "")."""
+    ok, out = _run_cli(["status", "--json"], timeout=30)
+    try:
+        nb = (json.loads(out).get("notebook") or {}) if ok else {}
+    except (ValueError, AttributeError):
+        nb = {}
+    return str(nb.get("id") or ""), str(nb.get("title") or "")
+
+
+def delete_notebook(notebook_id: str) -> tuple[bool, str]:
+    """Delete a NotebookLM notebook (its sources and generated content go with it) and forget it in projects."""
+    ok, out = _run_cli(["delete", "-n", notebook_id, "-y"], timeout=60)
+    return ok, out
+
+
+def _kind_of(artifact: dict) -> str | None:
+    name = str(artifact.get("type") or artifact.get("type_id") or artifact.get("kind") or "").lower().replace("_", "-")
+    return next((k for k in DOWNLOAD_KINDS if k in name), None)
+
+
+def _done(artifact: dict) -> bool:
+    return str(artifact.get("status") or "").lower() in DONE
+
+
+def make_tools(cwd: Path, settings=None) -> tuple[list, list[str]]:
+    """The nlm_* tools. With a project open (`settings.project`), the notebooks used are linked to it and
+    generated files are copied into its cache folder (projects/<slug>/notebooklm/<notebook>/<kind>/)."""
+    project = getattr(settings, "project", None)
+    home = getattr(settings, "home", None)
+
+    def store():
+        from sophie_code.projects.store import ProjectStore
+
+        return ProjectStore(home)
+
+    def link(source: str = "") -> tuple[str, str]:
+        nid, title = current_notebook() if project else ("", "")
+        if project and nid:
+            store().link_notebook(project, nid, title, source)
+        return nid, title
+
+    def download(nid: str, title: str, kinds: list[str]) -> list[str]:
+        """Copy the notebook's generated files of these kinds into the project's cache (or SOPHIE_HOME's
+        notebooklm/ folder outside a project); files already there are skipped by the CLI."""
+        base = store().notebooklm_dir(project) if project else (Path(home) / "notebooklm" if home else cwd / "notebooklm")
+        folder = base / (nid[:8] or "notebook")
+        lines = []
+        for k in kinds:
+            target = folder / k
+            target.mkdir(parents=True, exist_ok=True)
+            ok, out = _run_cli(["download", k, "--all", str(target), "-n", nid] if nid else ["download", k, "--all", str(target)],
+                               timeout=300)
+            got = sorted(str(f) for f in target.iterdir() if f.is_file())
+            lines.append(f"- {k}: " + (", ".join(Path(g).name for g in got) if got else ("nothing to copy" if ok else f"error: {out[:200]}")))
+            if not got and not any(target.iterdir()):
+                target.rmdir()  # no empty folders for kinds that had nothing
+        return [f"Copied into {folder}:" if lines else "Nothing to copy.", *lines]
+
     @tool
     def nlm_status() -> str:
         """Show Google NotebookLM authentication status and the currently active notebook."""
@@ -109,6 +173,8 @@ def make_tools(cwd: Path) -> tuple[list, list[str]]:
         if not nid:
             return "error: notebook_id is required"
         ok, out = _run_cli(["use", nid], timeout=30)
+        if ok:
+            link()
         return out if ok else f"error: {out}"
 
     @tool
@@ -118,6 +184,8 @@ def make_tools(cwd: Path) -> tuple[list, list[str]]:
         if not t:
             return "error: title is required"
         ok, out = _run_cli(["create", t], timeout=45)
+        if ok:
+            link()
         return out if ok else f"error: {out}"
 
     @tool
@@ -137,6 +205,8 @@ def make_tools(cwd: Path) -> tuple[list, list[str]]:
         if title.strip():
             args += ["--title", title.strip()]
         ok, out = _run_cli(args, timeout=180, cwd=cwd)
+        if ok:
+            link(source=title.strip() or (Path(src).name if len(src) < 300 else src[:60] + "…"))
         return out if ok else f"error: {out}"
 
     @tool
@@ -151,6 +221,8 @@ def make_tools(cwd: Path) -> tuple[list, list[str]]:
             if not ok:
                 return f"error selecting notebook: {err}"
         ok, out = _run_cli(["ask", q], timeout=180)
+        if ok:
+            link()
         return out if ok else f"error: {out}"
 
     @tool
@@ -158,7 +230,48 @@ def make_tools(cwd: Path) -> tuple[list, list[str]]:
         """List generated artifacts (audio, video, reports, quizzes) in the active notebook with
         their status and ID."""
         ok, out = _run_cli(["artifact", "list", "--json"], timeout=45)
-        return _fmt_json_list(out, "artifacts") if ok else f"error: {out}"
+        if not ok:
+            return f"error: {out}"
+        text = _fmt_json_list(out, "artifacts")
+        try:
+            data = json.loads(out)
+        except ValueError:
+            return text
+        items = data.get("artifacts", []) if isinstance(data, dict) else data
+        kinds = sorted({k for a in items if isinstance(a, dict) and _done(a) and (k := _kind_of(a))})
+        if kinds:  # finished files are copied into the cache right away: visible locally, deleted with the project
+            nid = str(data.get("notebook_id") or "") if isinstance(data, dict) else ""
+            title = str(data.get("notebook_title") or "") if isinstance(data, dict) else ""
+            if project and nid:
+                store().link_notebook(project, nid, title)
+            text += "\n\n" + "\n".join(download(nid, title, kinds))
+        return text
+
+    @tool
+    def nlm_download(kind: str = "all") -> str:
+        """Copy the active notebook's generated files (audio, video, reports, quizzes, slide decks, ...)
+        into SOPHIE's cache: the open project's notebooklm/ folder, or SOPHIE_HOME/notebooklm/. kind: one
+        of DOWNLOAD_KINDS or "all". nlm_artifacts already does this for finished artifacts."""
+        k = kind.strip().lower()
+        if k != "all" and k not in DOWNLOAD_KINDS:
+            return f"error: kind must be all or one of {', '.join(DOWNLOAD_KINDS)}"
+        nid, title = link() if project else current_notebook()
+        return "\n".join(download(nid, title, list(DOWNLOAD_KINDS) if k == "all" else [k]))
+
+    @tool
+    def nlm_delete(notebook_id: str) -> str:
+        """Delete a NotebookLM notebook for good, with its sources and generated content (in the user's
+        Google account; cannot be undone). Only when the user asked, e.g. after deleting the project it
+        belonged to. Use the full id from nlm_list or the project's linked notebooks."""
+        nid = notebook_id.strip()
+        if not nid:
+            return "error: notebook_id is required"
+        ok, out = delete_notebook(nid)
+        if not ok:
+            return f"error: {out}"
+        if home:
+            store().unlink_notebook(nid)
+        return f"Deleted NotebookLM notebook {nid}. {out}".strip()
 
     @tool
     def nlm_generate(
@@ -186,10 +299,14 @@ def make_tools(cwd: Path) -> tuple[list, list[str]]:
         if k in ("audio", "video"):
             args.append("--no-wait")
         ok, out = _run_cli(args, timeout=90)
-        return out if ok else f"error: {out}"
+        if not ok:
+            return f"error: {out}"
+        link()
+        return (f"{out}\nStarted; it runs in NotebookLM. Check with nlm_artifacts: finished files are then copied "
+                "into " + ("the project's cache (notebooklm/ folder)" if project else "SOPHIE_HOME/notebooklm/") + ".")
 
-    read_tools = [nlm_status, nlm_list, nlm_sources, nlm_ask, nlm_artifacts]
-    write_tools = [nlm_use, nlm_create, nlm_add_source, nlm_generate]
+    read_tools = [nlm_status, nlm_list, nlm_sources, nlm_ask, nlm_artifacts, nlm_download]
+    write_tools = [nlm_use, nlm_create, nlm_add_source, nlm_generate, nlm_delete]
     return [*read_tools, *write_tools], [t.name for t in write_tools]
 
 
@@ -239,7 +356,7 @@ def load(ctx: PluginContext) -> Plugin | None:
     """Built-in NotebookLM plugin; returns None quietly if `notebooklm` CLI is not installed."""
     if _cli_path() is None:
         return None
-    tools, ask_before = make_tools(ctx.cwd)
+    tools, ask_before = make_tools(ctx.cwd, ctx.settings)
     authed = AUTH_STATE.is_file()
     prompt = (
         "## Google NotebookLM (`notebooklm-py`)\n"
@@ -247,7 +364,10 @@ def load(ctx: PluginContext) -> Plugin | None:
         "before switching (`nlm_use`) or creating (`nlm_create`).\n"
         "- Ask grounded questions against a notebook's sources with `nlm_ask`.\n"
         "- Never wait synchronously for audio/video generation: `nlm_generate` submits async jobs "
-        "and you check progress with `nlm_artifacts`.\n"
+        "and you check progress with `nlm_artifacts`, which copies finished files into SOPHIE's cache "
+        "(the open project's notebooklm/ folder; `nlm_download` for more).\n"
+        "- Notebooks used while a project is open are linked to it. `nlm_delete` deletes a notebook for good "
+        "(asks first): only when the user wants it, e.g. after deleting its project.\n"
         f"- {LOGIN_HINT if not authed else 'If a call fails on auth: ' + LOGIN_HINT}"
     )
     return Plugin(

@@ -25,6 +25,12 @@ Terminal on macOS, the desktop's terminal on Linux). It is for commands the user
 `notebooklm login` or `gh auth login`, anything interactive. SOPHIE does not see that window's output; she asks the
 user to say when it is done and then checks the result.
 
+## Commands are part of the conversation
+Every command typed goes through `app.run_command`: its line and everything it prints (also later output from
+background work) are saved with the conversation (`core/transcript.py`, table `sophie_commands`, placed between
+messages by `pos`), shown in the viewer's conversation view, and noted for SOPHIE ("the user ran `/x` showed: ...")
+with the next message.
+
 ## Notes to the model
 Commands run outside the conversation, so the model would not know about them. A command that changes
 something leaves a note (`app.tell_model`); it is put in front of the user's next message as a

@@ -434,7 +434,7 @@ stopped.
 | `/project viewer` | the project in the browser: progress log, runs, conversations |
 | `/project off` | leaves the project |
 | `/project archive [name]` | hides a project from the list and the viewer (the open one by default); opening it again unarchives it |
-| `/project delete <n or name>` | removes a project (the open one is left first); its folder moves to `projects/.trash/`, so a mistake can be undone by moving it back |
+| `/project delete <n or name>` | says what would go, then `/project delete <n or name> yes` deletes it for good: the project folder (progress, skills, bundle, NotebookLM files), its conversations, and backtest runs only it used (shared runs are kept). SOPHIE then asks whether to delete its NotebookLM notebooks. The viewer's Projects page has the same "Delete project…" button, with a checkbox for the notebooks |
 
 **How picking up works.** While a project is open SOPHIE saves progress herself, with
 `project_progress`, when a piece of work is done or you stop: a one-line summary, what was done,
@@ -502,6 +502,14 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   `SELECT year, COUNT(*) FROM spx_chain GROUP BY year`. SOPHIE can push a query into it with
   `viewer_sql`, e.g. "show me puts by month in the viewer". **Runs** and **Projects** tabs too.
   Standalone: `uv run python -m sophie_code.extensions.viewer --cwd <folder> [--port N] [--db file]`.
+
+### NotebookLM and your projects
+
+With a project open, the notebooks SOPHIE uses are linked to it, and the files NotebookLM generates (audio
+overviews, reports, quizzes, slide decks) are copied into `~/sophie-code-cache/projects/<name>/notebooklm/` as
+soon as they are finished. The viewer's Projects page shows the linked notebooks, the copied files (they
+open in the browser), what the research bundle contains and where it was sent, the full bundle, and every
+conversation, with the commands you typed in it.
 
 ### NotebookLM sign-in
 

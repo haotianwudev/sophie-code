@@ -53,7 +53,18 @@ def bundle_status(home: Path, slug: str) -> dict | None:
     newest += [r.get("created", "") for r in project_runs(home, slug, limit=1)]
     when = compiled.replace("T", " ")
     stale = any(s and s.replace("T", " ")[:len(s)] > when[:len(s)] for s in newest)
-    return {"path": str(f), "bytes": f.stat().st_size, "compiled": compiled, "stale": stale}
+    contents = {}
+    side = f.with_suffix(".json")
+    if side.is_file():
+        try:
+            contents = json.loads(side.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            contents = {}
+    p = store.get(slug)
+    sent = [{"notebook": n.get("title") or n.get("id"), "id": n.get("id"), "added": s.get("added", "")}
+            for n in (p.notebooks if p else []) for s in n.get("sources", []) if s.get("title") == BUNDLE]
+    return {"path": str(f), "bytes": f.stat().st_size, "compiled": compiled, "stale": stale,
+            "sections": contents.get("sections", []), "stats": contents.get("stats", {}), "sent": sent}
 
 
 def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, dict]:
@@ -125,6 +136,8 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
     dest.parent.mkdir(parents=True, exist_ok=True)
     text = "\n".join(lines).rstrip() + "\n"
     _atomic_write(dest, text)  # a viewer reading the bundle never sees half a file
+    sections = [{"heading": ln.lstrip("# ").strip(), "level": len(ln) - len(ln.lstrip("#"))}
+                for ln in text.splitlines() if ln.startswith("## ") or ln.startswith("### ")]
     stats = {
         "slug": slug,
         "path": str(dest),
@@ -133,4 +146,7 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
         "progress_entries": len(entries),
         "runs": len(runs),
     }
+    if out is None:  # what is inside, for the viewer (transparency: what NotebookLM gets)
+        _atomic_write(dest.with_suffix(".json"), json.dumps({"compiled": datetime.now().isoformat(timespec="seconds"),
+                                                             "stats": stats, "sections": sections}, indent=2))
     return dest, stats

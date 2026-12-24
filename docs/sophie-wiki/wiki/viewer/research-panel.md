@@ -38,11 +38,25 @@ Newest first, collapsible entries with Done / Next / Notes, from `PROGRESS.md` (
 
 ## Research bundle (NotebookLM)
 Path, compile time, out-of-date state, and a preview of the first 4,000 characters of `bundle.md`
-(`projects/bundle.py:bundle_status`). Empty state says to run `/project bundle`.
+(`projects/bundle.py:bundle_status`). It also says what the bundle contains (skills, progress entries, runs;
+from `bundle.json` written beside it), lists its sections, says which NotebookLM notebooks it was sent to, and
+links the full file (`/projects/bundle?slug=`). Empty state says to run `/project bundle`.
+
+## NotebookLM
+The notebooks linked to the project (title, id, when linked, sources added) and the generated files copied into
+the cache (`projects/<slug>/notebooklm/<notebook>/<kind>/`), each opening in the browser
+(`/projects/file?slug=&path=`, only files under that folder).
 
 ## Conversations
-The project's conversations with their titles (read-only from `threads.sqlite`), reopened with `/resume` or
-`/project resume`.
+The project's conversations with their titles. Clicking one shows it as the user saw it: messages, SOPHIE's
+thinking and tool calls, tool results, and the commands typed with their output (`GET /api/thread?slug=&id=`,
+`projects/views.py:thread_payload` -> `core/transcript.py:read`; only the project's own conversations).
+
+## Delete project
+"Delete project…" lists what goes (`GET /api/project/delete-plan`, `projects/purge.py:plan`), asks for the
+project's slug typed back, and offers to delete the linked NotebookLM notebooks too (ticked by default; in the
+user's Google account, cannot be undone). `POST /api/project/delete` (JSON, same origin, `confirm` = slug) runs
+`purge`. The Projects page pill says "local": this is the viewer's one write.
 
 ## Related
 - [[projects/research-bundle-notebooklm|The research bundle and NotebookLM]]

@@ -45,6 +45,9 @@ class Project:
     skills: list[str] = field(default_factory=list)       # default skills, by name, read on start
     threads: list[dict] = field(default_factory=list)     # {"id", "started", "last"}, newest last
     archived: bool = False                                 # hidden from /project list (list all shows it)
+    # NotebookLM notebooks used while the project was open: {"id", "title", "linked", "sources": [{"title",
+    # "added"}]} (extensions/notebooklm.py records them; deleting the project offers to delete them)
+    notebooks: list[dict] = field(default_factory=list)
     created: str = field(default_factory=now)
     updated: str = field(default_factory=now)
 
@@ -138,6 +141,39 @@ class ProjectStore:
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(src), str(dest))
         return dest
+
+    def notebooklm_dir(self, slug: str) -> Path:
+        """Where NotebookLM's generated files for this project are copied (audio, reports, quizzes ...)."""
+        return self.dir(slug) / "notebooklm"
+
+    def link_notebook(self, slug: str, notebook_id: str, title: str = "", source: str = "") -> None:
+        """Record that this project used NotebookLM notebook `notebook_id` (and, with `source`, what was
+        added to it). Quietly does nothing for an unknown project or an empty id."""
+        if not notebook_id:
+            return
+        with _LOCK:
+            p = self._read(slug)
+            if p is None:
+                return
+            nb = next((n for n in p.notebooks if n.get("id") == notebook_id), None)
+            if nb is None:
+                nb = {"id": notebook_id, "title": title, "linked": now(), "sources": []}
+                p.notebooks.append(nb)
+            if title:
+                nb["title"] = title
+            if source:
+                nb.setdefault("sources", []).append({"title": source, "added": now()})
+            self._update_locked(slug, notebooks=p.notebooks)
+
+    def unlink_notebook(self, notebook_id: str) -> list[str]:
+        """Forget a deleted notebook in every project; the slugs it was linked to."""
+        hit = []
+        with _LOCK:
+            for p in self.list():
+                if any(n.get("id") == notebook_id for n in p.notebooks):
+                    self._update_locked(p.slug, notebooks=[n for n in p.notebooks if n.get("id") != notebook_id])
+                    hit.append(p.slug)
+        return hit
 
     def touch_thread(self, slug: str, thread_id: str) -> None:
         """Record that a conversation of this project had a turn now."""

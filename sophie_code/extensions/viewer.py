@@ -543,6 +543,59 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             port = self.server.server_address[1]
             return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
+        def _project_extra(self, route: str, slug: str, rel: str) -> None:
+            """The full bundle (text), a NotebookLM file copied into the project, or the delete plan."""
+            from sophie_code.projects.store import ProjectError, ProjectStore
+
+            store = ProjectStore(server_obj.home)
+            try:
+                folder = store.dir(slug)          # refuses anything but a valid slug
+            except ProjectError:
+                self._json(404, {"error": "project not found"})
+                return
+            if store.get(slug) is None:
+                self._json(404, {"error": "project not found"})
+                return
+            if route == "/projects/bundle":
+                f = folder / "bundle.md"
+                if not f.is_file():
+                    self._json(404, {"error": "no bundle.md yet: /project bundle in SOPHIE"})
+                    return
+                self._send(200, f.read_bytes(), "text/plain; charset=utf-8")
+                return
+            if route == "/projects/file":
+                import mimetypes
+
+                base = store.notebooklm_dir(slug).resolve()
+                f = (base / rel).resolve()
+                if not rel or base not in f.parents or not f.is_file():   # only files copied from NotebookLM
+                    self._json(404, {"error": "file not found"})
+                    return
+                ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+                if ctype.startswith("text/") or f.suffix in (".md", ".json", ".csv"):
+                    ctype = "text/plain; charset=utf-8"
+                self._send(200, f.read_bytes(), ctype)
+                return
+            from sophie_code.projects.purge import plan
+
+            self._json(200, plan(server_obj.home, slug))
+
+        def _delete_project(self, body: dict) -> None:
+            """Delete a project for good: only with its slug typed back as `confirm` (projects/purge.py)."""
+            from sophie_code.projects.purge import purge, summary
+            from sophie_code.projects.store import ProjectError
+
+            slug = str(body.get("slug") or "")
+            if server_obj.home is None or not slug or body.get("confirm") != slug:
+                self._json(400, {"error": "type the project's name (its slug) to confirm"})
+                return
+            try:
+                report = purge(server_obj.home, slug, notebooklm=bool(body.get("notebooklm")))
+            except (ProjectError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            self._json(200, {**report, "summary": summary(report)})
+
         def do_GET(self) -> None:  # noqa: N802
             if not self._host_ok():
                 self._json(403, {"error": "forbidden host"})
@@ -590,6 +643,16 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 slug = qs.get("slug", [""])[0]
                 data = project_payload(server_obj.home, slug) if slug.replace("-", "").isalnum() else None
                 self._json(200, data) if data is not None else self._json(404, {"error": "project not found"})
+                return
+            if route in ("/projects/bundle", "/projects/file", "/api/project/delete-plan") and server_obj.home is not None:
+                self._project_extra(route, qs.get("slug", [""])[0], qs.get("path", [""])[0])
+                return
+            if route == "/api/thread" and server_obj.home is not None:
+                from sophie_code.projects.views import thread_payload
+
+                slug = qs.get("slug", [""])[0]
+                data = thread_payload(server_obj.home, slug, qs.get("id", [""])[0]) if slug.replace("-", "").isalnum() else None
+                self._json(200, data) if data is not None else self._json(404, {"error": "conversation not found"})
                 return
             if route == "/api/run" and server_obj.has_runs:
                 data = run_payload(server_obj.home, qs.get("id", [""])[0])
@@ -687,11 +750,22 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             self._json(404, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
+            # Read the body before any answer: closing a socket with unread data resets the connection on
+            # Windows, so a refused request would show as a reset instead of its 403 / 404.
+            try:
+                length = max(0, int(self.headers.get("Content-Length", "0") or 0))
+            except ValueError:
+                length = 0
+            if length > 65536:
+                self.close_connection = True
+                self._json(413, {"error": "request too large"})
+                return
+            raw = self.rfile.read(length) if length else b""
             if not self._host_ok():
                 self._json(403, {"error": "forbidden host"})
                 return
             route = urlparse(self.path).path
-            if route not in ("/api/sqlite/query", "/api/prefs"):
+            if route not in ("/api/sqlite/query", "/api/prefs", "/api/project/delete"):
                 self._json(404, {"error": "not found"})
                 return
             # JSON only (a cross-site form or text/plain POST would need no CORS preflight), and
@@ -703,8 +777,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 self._json(403, {"error": "cross-origin or non-JSON request refused"})
                 return
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                body = json.loads(self.rfile.read(min(length, 65536)).decode("utf-8"))
+                body = json.loads(raw.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 self._json(400, {"error": "invalid JSON body"})
                 return
@@ -713,6 +786,9 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                     self._json(200, save_prefs(server_obj.home, body if isinstance(body, dict) else {}))
                 except OSError as exc:
                     self._json(500, {"error": str(exc)})
+                return
+            if route == "/api/project/delete":
+                self._delete_project(body if isinstance(body, dict) else {})
                 return
             db = server_obj.get_db(str(body.get("db") or ""))
             if db is None:
@@ -1282,7 +1358,7 @@ _PROJECTS_BODY = r"""<body>
     <a id="runsTab" href="/runs">Runs</a>
     <a class="active" href="/projects">Projects</a>
   </nav>
-  <span class="pill">read-only</span>
+  <span class="pill" title="Projects can be deleted here; everything else is read-only">local</span>
   <button class="theme-btn" id="themeBtn" title="Toggle light/dark theme (t)">◐ <span id="themeLabel">Light</span></button>
 </header>
 <div class="layout">
@@ -1304,7 +1380,7 @@ function md(text) {  // the progress log's small Markdown: bold, bullets, italic
     return l.startsWith("- ") ? `<div style="padding-left:14px">• ${l.slice(2)}</div>` : (l.trim() ? `<div>${l}</div>` : `<div style="height:6px"></div>`);
   }).join("");
 }
-async function load() {
+async function load(keepDetail) {
   const res = await fetch("/api/projects").then(r => r.json());
   const el = document.getElementById("projList");
   const ps = res.projects || [];
@@ -1313,6 +1389,7 @@ async function load() {
     `<span class="m">${esc(p.updated.slice(0, 16).replace("T", " "))} · ${p.entries} progress · ${p.threads} threads · ${p.runs} runs</span>` +
     (p.latest ? `<span class="m">${esc(p.latest)}</span>` : "") + `</button>`).join("");
   el.querySelectorAll(".item").forEach(b => b.onclick = () => show(b.dataset.slug));
+  if (keepDetail) return;  // after a delete: the result stays on screen
   const want = new URLSearchParams(location.search).get("slug");
   show(want && ps.find(p => p.slug === want) ? want : ps[0].slug);
 }
@@ -1329,7 +1406,7 @@ async function show(slug) {
       `<div style="margin-top:6px;font-size:13px;line-height:1.55">${md(e.body)}</div></details>`).join("")
     : `<div class="muted">No progress saved yet.</div>`;
   const threads = p.threads.length ? `<table><thead><tr><th>conversation</th><th>id</th><th>started</th><th>last</th></tr></thead><tbody>` +
-      p.threads.map(t => `<tr><td>${esc(t.title || "untitled")}</td><td>${esc(t.id)}</td><td>${esc(t.started.slice(0,16).replace("T"," "))}</td><td>${esc(t.last.slice(0,16).replace("T"," "))}</td></tr>`).join("") + `</tbody></table>`
+      p.threads.map(t => `<tr><td><a href="#" class="conv" data-id="${esc(t.id)}" style="color:var(--accent)">${esc(t.title || "untitled")}</a></td><td>${esc(t.id)}</td><td>${esc(t.started.slice(0,16).replace("T"," "))}</td><td>${esc(t.last.slice(0,16).replace("T"," "))}</td></tr>`).join("") + `</tbody></table>`
     : `<div class="muted">No conversations yet.</div>`;
   const isTrial = r => /#\d+$/.test(r.name || "");  // sweep trials, hidden unless asked for
   const trials = p.runs.filter(isTrial).length;
@@ -1347,22 +1424,100 @@ async function show(slug) {
     ? `<div class="card"><div class="label">Research Bundle (NotebookLM)</div>` +
       `<div class="muted" style="margin-bottom:8px"><code>${esc(p.bundle.path)}</code> · compiled ${esc(p.bundle.compiled.replace("T", " "))}` +
       `${p.bundle.stale ? " · <strong>out of date</strong>: the project changed since" : ""} · refresh with <code>/project bundle</code></div>` +
+      (p.bundle.stats && p.bundle.stats.bytes ? `<div style="font-size:13px;margin-bottom:6px">Contains: ${p.bundle.stats.skills} skill(s), ` +
+        `${p.bundle.stats.progress_entries} progress entr${p.bundle.stats.progress_entries === 1 ? "y" : "ies"}, ${p.bundle.stats.runs} backtest run(s) ` +
+        `<span class="muted">(sweep trials left out)</span></div>` : "") +
+      (p.bundle.sections && p.bundle.sections.length ? `<details style="margin-bottom:6px"><summary style="cursor:pointer;font-size:13px">Sections (${p.bundle.sections.length})</summary>` +
+        `<div style="font-size:12.5px;line-height:1.6;margin-top:4px">${p.bundle.sections.map(s => `<div style="padding-left:${(s.level - 2) * 14}px">${esc(s.heading)}</div>`).join("")}</div></details>` : "") +
+      `<div style="font-size:13px;margin-bottom:6px">Sent to NotebookLM: ${p.bundle.sent && p.bundle.sent.length
+          ? p.bundle.sent.map(x => `<strong>${esc(x.notebook)}</strong> <span class="muted">${esc((x.added || "").replace("T", " ").slice(0, 16))}</span>`).join(", ")
+          : `<span class="muted">not yet</span>`} · <a style="color:var(--accent)" href="/projects/bundle?slug=${encodeURIComponent(p.slug)}" target="_blank">open the full bundle.md</a></div>` +
       `<details><summary style="cursor:pointer;font-size:13px"><strong>Preview bundle.md</strong></summary>` +
       `<pre style="margin-top:8px;max-height:360px;overflow:auto;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap">${esc(p.bundle.preview)}</pre></details></div>`
     : `<div class="card"><div class="label">Research Bundle (NotebookLM)</div><div class="muted">No <code>bundle.md</code> yet. Run <code>/project bundle</code> in SOPHIE to compile skills, progress, and backtest results for NotebookLM.</div></div>`;
+  const fileUrl = f => `/projects/file?slug=${encodeURIComponent(p.slug)}&path=${encodeURIComponent(f.path)}`;
+  const files = p.notebooklm_files || [];
+  const nlmCard = `<div class="card"><div class="label">NotebookLM (${(p.notebooks || []).length} notebook${(p.notebooks || []).length === 1 ? "" : "s"})</div>` +
+    ((p.notebooks || []).length ? p.notebooks.map(n => `<div style="margin-bottom:8px"><strong>${esc(n.title || "(untitled)")}</strong> <span class="muted"><code>${esc(n.id)}</code> · linked ${esc((n.linked || "").replace("T", " ").slice(0, 16))}</span>` +
+        ((n.sources || []).length ? `<div class="muted" style="font-size:12px;margin-top:2px">sources added: ${n.sources.map(s => esc(s.title)).join(", ")}</div>` : "") + `</div>`).join("")
+      : `<div class="muted">No notebook linked yet: notebooks SOPHIE uses while this project is open are linked here.</div>`) +
+    `<div class="label" style="margin-top:12px">Generated files copied to the cache (${files.length})</div>` +
+    (files.length ? `<table><thead><tr><th>file</th><th>kind</th><th>size</th></tr></thead><tbody>` + files.map(f =>
+        `<tr><td><a style="color:var(--accent)" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table>`
+      : `<div class="muted">None yet: when NotebookLM finishes an audio overview, report, quiz…, SOPHIE copies it here (<code>nlm_artifacts</code>).</div>`) + `</div>`;
+  const dangerBtn = `<button class="btn" id="delBtn" style="margin-left:auto;color:var(--red);border-color:var(--red)">Delete project…</button>`;
   el.innerHTML =
-    `<div class="card"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><strong style="font-size:17px">${esc(p.name)}</strong>${bundleBadge}</div>` +
+    `<div class="card"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><strong style="font-size:17px">${esc(p.name)}</strong>${bundleBadge}${dangerBtn}</div>` +
     `<div class="muted" style="margin-top:4px">${esc(p.slug)} · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0,10))}</div>` +
     (p.description ? `<div style="margin-top:8px;line-height:1.5">${esc(p.description)}</div>` : "") +
     `<div style="margin-top:10px" class="muted">Default skills: ${skills} · project skills: ${own}</div>` +
     `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">${kpi("Runs", p.runs.length - trials)}${kpi("Progress", p.progress.length)}${kpi("Threads", p.threads.length)}${kpi("Skills", p.project_skills.length)}</div></div>` +
     `<div class="card"><div class="label">Backtest runs (${p.runs.length})</div><div class="table-wrap">${runs}</div>${toggle}</div>` +
     `<div class="card"><div class="label">Progress (newest first)</div>${progress}</div>` +
-    bundleCard +
+    bundleCard + nlmCard +
     `<div class="card"><div class="label">Conversations (${p.threads.length})</div><div class="table-wrap">${threads}</div>` +
-    `<div class="muted" style="margin-top:6px">Reopen one in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div></div>`;
+    `<div class="muted" style="margin-top:6px">Click one to read it here (messages, tools and the commands you typed); reopen it in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div>` +
+    `<div id="convView"></div></div>`;
+  el.querySelectorAll("a.conv").forEach(a => a.onclick = (e) => { e.preventDefault(); showConversation(p.slug, a.dataset.id); });
   const box = document.getElementById("trialsBox");
   if (box) box.onchange = () => { el.dataset.trials = box.checked ? "1" : ""; show(slug); };
+  document.getElementById("delBtn").onclick = () => confirmDelete(p.slug);
+}
+async function showConversation(slug, id) {  // a read-only transcript (core/transcript.py)
+  const box = document.getElementById("convView");
+  box.innerHTML = `<div class="muted" style="margin-top:10px">Loading…</div>`;
+  const c = await fetch(`/api/thread?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`).then(r => r.json());
+  if (c.error) { box.innerHTML = `<div class="err">${esc(c.error)}</div>`; return; }
+  const bubble = (who, color, body) => `<div style="margin:8px 0;padding:9px 12px;border-radius:9px;border:1px solid var(--border);border-left:3px solid ${color};background:var(--panel-2)">` +
+    `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px">${who}</div>${body}</div>`;
+  const rows = (c.events || []).map(e => {
+    if (e.kind === "user") return bubble("you", "var(--accent)", `<div style="font-size:13px;line-height:1.55">${md(e.text)}</div>`);
+    if (e.kind === "command") return bubble("you ran a command", "#a78bfa", `<code>${esc(e.text)}</code>` +
+      (e.output ? `<details><summary class="muted" style="cursor:pointer;font-size:12px">output</summary><pre style="white-space:pre-wrap;font-size:12px;margin:6px 0 0">${esc(e.output)}</pre></details>` : ""));
+    if (e.kind === "tool") return `<details style="margin:2px 0 2px 18px"><summary class="muted" style="cursor:pointer;font-size:12px">↳ ${esc(e.name)} result</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(e.text)}</pre></details>`;
+    return bubble("SOPHIE", "var(--green)",
+      (e.thinking ? `<details><summary class="muted" style="cursor:pointer;font-size:12px">thinking</summary><div class="muted" style="font-size:12px;white-space:pre-wrap">${esc(e.thinking)}</div></details>` : "") +
+      (e.text ? `<div style="font-size:13px;line-height:1.55">${md(e.text)}</div>` : "") +
+      (e.tools || []).map(t => `<div class="muted" style="font-size:12px;font-family:ui-monospace,monospace">● ${esc(t.name)}(${esc(t.args)})</div>`).join(""));
+  }).join("");
+  box.innerHTML = `<div style="margin-top:12px"><div style="display:flex;align-items:center;gap:8px"><strong>${esc(c.title || c.id)}</strong>` +
+    `<span class="muted">${esc(c.id)} · ${(c.events || []).length} entries</span><button class="btn" id="convClose" style="margin-left:auto">Close</button></div>` +
+    (rows || `<div class="muted">Nothing recorded in this conversation.</div>`) + `</div>`;
+  document.getElementById("convClose").onclick = () => { box.innerHTML = ""; };
+  box.scrollIntoView({behavior: "smooth", block: "start"});
+}
+async function confirmDelete(slug) {  // what goes, typed confirmation, then the server deletes (projects/purge.py)
+  const pl = await fetch(`/api/project/delete-plan?slug=${encodeURIComponent(slug)}`).then(r => r.json());
+  const el = document.getElementById("detail");
+  if (pl.error) { el.insertAdjacentHTML("afterbegin", `<div class="card err">${esc(pl.error)}</div>`); return; }
+  const li = (n, what) => n ? `<li>${what}</li>` : "";
+  const nbs = pl.notebooks || [];
+  el.insertAdjacentHTML("afterbegin", `<div class="card" id="delCard" style="border-color:var(--red)">` +
+    `<div class="label" style="color:var(--red)">Delete ${esc(pl.name)} for good</div><ul style="font-size:13px;line-height:1.6;margin:6px 0">` +
+    li(1, `the project folder: ${pl.files} files, ${(pl.bytes / 1024).toFixed(1)} KB (progress, skills, bundle, NotebookLM files) <code>${esc(pl.folder)}</code>`) +
+    li(pl.runs_deleted.length, `${pl.runs_deleted.length} backtest run(s) only this project uses, with their equity, trades and tearsheets`) +
+    li(pl.runs_untagged.length, `${pl.runs_untagged.length} run(s) other projects also use are <strong>kept</strong>, only untagged`) +
+    li(pl.threads.length, `${pl.threads.length} conversation(s) with their titles`) +
+    li(pl.trash_copies.length, `${pl.trash_copies.length} earlier copy/copies in projects/.trash`) + `</ul>` +
+    (nbs.length ? `<label style="display:block;font-size:13px;margin:8px 0"><input type="checkbox" id="delNlm" checked> also delete the linked NotebookLM notebook(s) in your Google account, with their sources and generated content: ` +
+      nbs.map(n => `<strong>${esc(n.title || n.id)}</strong>`).join(", ") + ` <span class="muted">(cannot be undone)</span></label>` : "") +
+    `<div class="row"><input id="delConfirm" placeholder="type ${esc(slug)} to confirm" style="height:32px;border-radius:8px;border:1px solid var(--border);background:var(--code-bg);color:var(--text);padding:0 10px;min-width:260px">` +
+    `<button class="btn" id="delGo" style="background:var(--red);border-color:var(--red);color:#fff" disabled>Delete</button><button class="btn" id="delCancel">Cancel</button>` +
+    `<span id="delStatus" class="muted"></span></div></div>`);
+  const input = document.getElementById("delConfirm"), go = document.getElementById("delGo");
+  input.focus();
+  input.oninput = () => { go.disabled = input.value.trim() !== slug; };
+  document.getElementById("delCancel").onclick = () => document.getElementById("delCard").remove();
+  go.onclick = async () => {
+    go.disabled = true; document.getElementById("delStatus").textContent = "deleting…";
+    const nlm = document.getElementById("delNlm");
+    const res = await fetch("/api/project/delete", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({slug, confirm: input.value.trim(), notebooklm: !!(nlm && nlm.checked)})}).then(r => r.json());
+    if (res.error) { document.getElementById("delStatus").textContent = res.error; go.disabled = false; return; }
+    history.replaceState(null, "", "/projects");
+    el.innerHTML = `<div class="card">${esc(res.summary)}.` + ((res.errors || []).length ? `<div class="err" style="margin-top:6px">${res.errors.map(esc).join("<br>")}</div>` : "") + `</div>`;
+    await load(true);
+  };
 }
 load();
 </script>

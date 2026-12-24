@@ -24,6 +24,13 @@ related: [projects/research-bundle-notebooklm, extensions/plugins]
 
 Always `nlm_list` first to find the notebook and its full id. Generation is asynchronous: never wait for it.
 
+## Linked to projects, files copied to the cache
+With a project open, every notebook SOPHIE uses, creates, asks or adds a source to is linked to it
+(`project.json` notebooks: id, title, sources added). `nlm_artifacts` copies finished generated files (audio,
+reports, quizzes, slide decks ...) into `projects/<slug>/notebooklm/<notebook>/<kind>/` (`notebooklm download
+<kind> --all`); `nlm_download` copies more. Outside a project they go to `SOPHIE_HOME/notebooklm/`.
+`nlm_delete` deletes a notebook for good (asks first) and unlinks it.
+
 ## Signing in
 Sign-in is interactive (a browser opens for the user), so it never runs in SOPHIE's shell. When NotebookLM is not
 signed in, the prompt and every auth error (`notebooklm.py:LOGIN_HINT`) tell SOPHIE to call

@@ -24,9 +24,10 @@ real mistake or a decision the user made; the details are in the sections named.
    commit, revert or rewrite their uncommitted files unless the user asks (see "Committing" below).
 
 **What SOPHIE must know (the model's side of every feature)**
-3. **She knows what commands did.** Slash commands run outside the conversation. A command that
-   changes something calls `tell(app, note)` (`ui/commands.py`, `app.tell_model`): what happened and
-   the obvious next step. It reaches her with the next message (§4 Turn).
+3. **She knows what commands did, and commands are part of the conversation.** Every command typed runs
+   through `app.run_command`: its line and output are saved with the conversation (`core/transcript.py`)
+   and noted for her. A command that changes something also calls `tell(app, note)` (`ui/commands.py`,
+   `app.tell_model`) with what happened and the obvious next step. Notes reach her with the next message.
 4. **Every artifact says what it is for and what comes next.** A tool's docstring says when to use it;
    its reply states the next step (e.g. `projects/bundle.py:notebooklm_next`: the bundle is for
    NotebookLM; add it, then ask NotebookLM for a summary). Share that text between the command's note,
@@ -258,6 +259,8 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `projects/plugin.py` | when `Settings.project` is set: prompt section (description, default skills with their paths, latest progress in full + earlier headlines, how to save progress), tools `project_progress` (thread id from the run config), `project_update`, `project_skill_save`*; status segment, banner | `build_prompt` |
 | `projects/autosave.py` | `due` (the last turn answered and had no `project_progress` call), `autosave` (session `title_llm` -> JSON summary / done / next / notes -> `add_progress(auto=True)`), `parse` (prose fallback); called from `ui/app.py:_finish` (worker group `autosave`), `cli._final` and `telegram.TelegramBridge._run` (after the answer is sent; `--project` on the bridge); `SOPHIE_PROJECT_AUTOSAVE` | `PROMPT` |
 | `projects/bundle.py` | `build_bundle` (metadata, skills, PROGRESS, tagged runs without sweep trials: comparison, specs, flags, sample trades; atomic write), `bundle_status` (compiled time, stale when a progress entry or run is newer) | `MAX_DETAILED`, `MAX_COMPARED` |
+| `projects/purge.py` | `plan` (what deleting a project removes) and `purge` (project folder and trash copies, its conversations in threads.sqlite, runs only it used; shared runs untagged; NotebookLM notebooks only with `notebooklm=True`), `summary` | |
+| `core/transcript.py` | a conversation as the user saw it: messages rebuilt from the checkpointer's `writes` (the messages channel is stored as deltas), plus `sophie_commands` (command, output, `pos`) | |
 | `projects/views.py` | `/project` list (numbered, `listed()` gives its order) and card (Markdown), `next_steps`, `project_runs`; `projects_payload` / `project_payload` for the viewer (titles read-only from threads.sqlite) | |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands (`open_project` / `leave_project` rebuild the agent; each new turn records the thread in the open project) | |
 | `ui/boot.py` | `BootMixin`: the agent is built behind an animated splash (`builder(step)` from cli.py) | a startup step |
@@ -676,6 +679,8 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | Typing `1` after `/model` sent "1" to the model | numbers only worked as `/model 1` | `app.pick_command`: right after a numbered list, a bare number runs that command with it |
 | A UserWarning printed over the screen on every Gemini 4 call | Gemini 4 models use fixed sampling and warn when a temperature is sent | the gemini provider sends none |
 | The viewer forgot light mode every time | it kept the theme in localStorage, which is per origin, and each viewer gets a new port | `PREFS` in `SOPHIE_HOME/viewer.json` (`GET`/`POST /api/prefs`, the POST guarded like the SQL one), applied to `<html>` as the page is served; an older localStorage choice is adopted once (`data-prefs="new"`) |
+| A refused viewer POST sometimes reached the client as `ConnectionAbortedError` instead of its 403 (a flaky test) | the server answered without reading the request body; on Windows, closing a socket with unread data sends a reset | `do_POST` reads the (capped) body before any answer |
+| The checkpoint's `messages` came back empty when reading a conversation outside the agent | langgraph stores the messages channel as deltas in `writes` | `core/transcript.py` rebuilds messages from `writes` (top-level namespace, once per id) |
 | deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
 
 ## 8. Safety
@@ -690,6 +695,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 | Secrets | API keys live only in `SOPHIE_HOME/.env` (outside the repo); never commit them |
 | Quant data | datasets are read-only (SQLite opened `mode=ro`; DuckDB only SELECTs); `dataset_add` and `quant_setup` (installs packages, writes big folders) ask first; `backtest` writes only under `SOPHIE_HOME/quant/runs/` |
 | Viewer SQL on Parquet/CSV | each query gets a fresh DuckDB with one view over the source, then `enable_external_access=false` with only that folder/file allowed and the configuration locked: `read_text('.env')`, `COPY`, `ATTACH` all fail; plus the read-only statement check, row caps and timeout |
+| Viewer project delete | the only destructive route: `POST /api/project/delete` needs JSON, a same-origin Origin and `confirm` equal to the slug; the plan is shown first; NotebookLM notebooks only when ticked. File and conversation routes take a slug and only serve that project's NotebookLM files / conversations |
 | Local viewer | loopback only; `Host` must be 127.0.0.1/localhost:<port> (DNS rebinding); the only POST needs JSON and a same-origin `Origin` (no cross-site requests); databases by allowlisted id, never a path from the browser; SQLite read-only with the SQL guard and watchdog; tearsheet route takes a 12-char run id only |
 | qlib code | runs in a separate interpreter with `-I` and `PYTHONPATH` removed, with a timeout; a crash or hang there is a tool error, never a SOPHIE crash |
 | Misleading results | every result carries red flags (few trades, PSR, Sharpe > 3, survivors, near-zero IC, negative excess after cost); the prompt tells the model to report them and never compute its own numbers |

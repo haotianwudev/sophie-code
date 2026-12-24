@@ -163,5 +163,23 @@ def project_payload(home: Path, slug: str) -> dict | None:
     if bundle is not None:
         with open(bundle["path"], encoding="utf-8", errors="replace") as fh:
             bundle["preview"] = fh.read(4000)  # the preview only, not the whole file
+    nlm_dir = store.notebooklm_dir(slug)
+    nlm_files = [{"path": f.relative_to(nlm_dir).as_posix(), "bytes": f.stat().st_size,
+                  "kind": f.parent.name, "notebook": f.parent.parent.name}
+                 for f in sorted(nlm_dir.rglob("*")) if f.is_file()] if nlm_dir.is_dir() else []
     entries = [{"when": e.when, "summary": e.summary, "body": e.body} for e in reversed(store.progress(slug))]
-    return {**asdict(p), "threads": threads, "project_skills": own, "progress": entries, "runs": runs, "bundle": bundle}
+    return {**asdict(p), "threads": threads, "project_skills": own, "progress": entries, "runs": runs, "bundle": bundle,
+            "notebooklm_files": nlm_files}
+
+
+def thread_payload(home: Path, slug: str, thread_id: str) -> dict | None:
+    """One of the project's conversations as the user saw it (core/transcript.py); None when the
+    conversation does not belong to the project (the viewer never reads other threads)."""
+    store = ProjectStore(home)
+    p = store.get(slug)
+    if p is None or thread_id not in {t["id"] for t in p.threads}:
+        return None
+    from sophie_code.core import transcript
+
+    title = _titles(home, [thread_id]).get(thread_id, "")
+    return {"id": thread_id, "title": title, "events": transcript.read(Path(home) / "threads.sqlite", thread_id)}

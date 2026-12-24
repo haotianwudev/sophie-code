@@ -3,6 +3,34 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.23.0: delete projects fully; NotebookLM linked and cached; conversations and commands visible
+
+**What changed**
+- **Delete** (`projects/purge.py`): the viewer's "Delete project…" (plan, slug typed back, NotebookLM checkbox) and
+  `/project delete <n> [yes]` delete a project for good: folder and trash copies, conversations, runs only it used
+  (shared runs untagged). After `/project delete` SOPHIE is told which NotebookLM notebooks remain and asks
+  whether to delete them (`nlm_delete`, asks first). `/project delete` no longer moves to `.trash`.
+- **NotebookLM per project**: notebooks used with a project open are linked in `project.json`; finished generated
+  files are copied into `projects/<slug>/notebooklm/` by `nlm_artifacts` (and `nlm_download`).
+- **Transparent bundle**: `bundle.json` beside it (stats, sections); the panel shows contents, sections, where it
+  was sent, and the full file (`/projects/bundle`).
+- **Conversations in the viewer** (`core/transcript.py`): messages rebuilt from the checkpointer's writes, and
+  **every command** typed, with its output, saved with the conversation (`app.run_command`, `sophie_commands`) and
+  noted for SOPHIE.
+- The pilot project's notebook (created before linking existed) was linked by hand.
+- Fixed: the viewer answered refused POSTs before reading their body, which on Windows reset the connection
+  (a flaky `test_cross_site_posts_and_non_finite_values`, 2 in 6 runs; now 10 in 10).
+
+**Verified**
+- `uv run pytest -q` passes; new `test_project_delete.py` (plan and purge with owned / shared runs, conversations,
+  trash, NotebookLM files and notebooks; viewer routes and guards; commands in the conversation), NotebookLM
+  linking / copying / deleting in `test_notebooklm.py`.
+- Real data, read-only: the pilot panel in headless Chrome, a real 88-entry conversation through `/api/thread`,
+  the delete plan; inline scripts pass `node --check`.
+
+**Next**
+- Let other agents (Claude Code, Antigravity) control an open SOPHIE.
+
 ## 2026-12-24 — v0.22.0: terminal windows for interactive commands; seamless NotebookLM sign-in
 
 **What changed**

@@ -24,6 +24,14 @@ description, default skills and the latest progress with its Next steps (`projec
 - **Auto-save** (`projects/autosave.py`): after every turn in which she did not, the helper model writes the entry;
   each conversation keeps one auto entry, rewritten every turn. `SOPHIE_PROJECT_AUTOSAVE=0` turns it off.
 
+## Deleting a project
+`/project delete <n|name>` says what goes and waits for `/project delete <n|name> yes`; the viewer's "Delete
+project…" asks for the slug typed back. Both run `projects/purge.py:purge`: the project folder (progress, skills,
+bundle, NotebookLM files) and its trash copies, its conversations (checkpoints, writes, titles, commands), and the
+runs only it used are deleted for good; shared runs are untagged. NotebookLM notebooks are deleted only when the
+user ticks it in the viewer; after `/project delete` SOPHIE is told which notebooks remain and asks whether to
+delete them (`nlm_delete`, asks first).
+
 ## Tools in a project
 `project_progress`, `project_update`, `project_skill_save` (asks first), `project_bundle`. Backtests and sweeps
 are tagged with the project.

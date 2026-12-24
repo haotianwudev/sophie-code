@@ -245,11 +245,14 @@ def test_project_command_creates_lists_saves(monkeypatch, tmp_path):
     assert "Vol Study" in app.msgs[-1]
     cmd.run(app, "vol study")
     assert ProjectStore(home).get("vol-study").archived is False
-    # deleting the open project leaves it first; the folder moves to .trash (recoverable)
+    # delete says what goes and waits for "yes"; then the open project is left and deleted for good
     cmd.run(app, "delete vol study")
+    assert "for good?" in app.msgs[-1] and "delete vol study yes" in app.msgs[-1]
+    assert ProjectStore(home).get("vol-study") is not None
+    cmd.run(app, "delete vol study yes")
     assert "deleted project Vol Study" in app.msgs[-1] and ProjectStore(home).get("vol-study") is None
     assert app.agent.settings.project is None
-    assert any((home / "projects" / ".trash").iterdir())
+    assert not (home / "projects" / "vol-study").exists()
     cmd.run(app, "delete")
     assert "usage" in app.msgs[-1]
     cmd.run(app, "delete nope")
@@ -293,6 +296,8 @@ def test_project_list_is_numbered_and_numbers_open_and_delete(tmp_path):
     cmd.run(app, "2")
     assert app.opened == ["mid"]
     cmd.run(app, "delete 3")
+    assert "Delete old for good?" in app.msgs[-1]
+    cmd.run(app, "delete 3 yes")
     assert "deleted project old" in app.msgs[-1] and store.get("old") is None
     cmd.run(app, "list")
     assert "| 2 | **mid**" in app.msgs[-1] and "old" not in app.msgs[-1].split("\n\n")[0]
