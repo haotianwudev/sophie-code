@@ -398,7 +398,7 @@ the next steps and notes (decisions, run ids, files). **Progress is also saved a
 every turn** in which she did not save it herself: the session model (thinking off) summarises the
 conversation into the same shape, and a "✓ progress saved" line appears. Each conversation keeps one
 auto-saved entry, rewritten after every turn, so the log does not grow a line per turn. It costs one
-short model call per turn; `SOPHIE_PROJECT_AUTOSAVE=0` in `.env` turns it off. Project names made of
+short model call per turn (TUI, `-n` one-shots, the Telegram bridge); `SOPHIE_PROJECT_AUTOSAVE=0` in `.env` turns it off. Project names made of
 digits only are refused, since `/project 3` means the third project in the list. Next time you open the project those notes
 and its default skills are in her instructions, so “continue” is enough.
 
@@ -475,6 +475,8 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
 4. Send `/start` to your bot — it replies with your numeric Telegram user ID and stays locked.
 5. Add `SOPHIE_TELEGRAM_USER_ID=<that-id>` to `.env` and restart the bridge.
 
+- **Projects:** add `--project "spx puts"` to work in a project from the phone: its folder, skills and
+  progress, every conversation recorded in it, progress auto-saved after each turn (§12).
 - **Approvals** appear as inline tap buttons (`Approve` / `Reject` / `Auto`).
 - **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/wiki`).
 - Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.

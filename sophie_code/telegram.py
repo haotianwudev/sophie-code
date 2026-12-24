@@ -463,6 +463,7 @@ class TelegramBridge:
         from sophie_code.core.errors import MAX_RECOVERY, recovery_prompt
 
         cfg = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 300}
+        self._track_project_thread()
         tries = 0
         while True:
             self.api.typing(chat_id)
@@ -502,6 +503,35 @@ class TelegramBridge:
             titles.update(self.checkpointer, self.agent.title_llm, self.thread_id, msgs)
         except Exception:  # noqa: BLE001 - a title is never worth failing a turn
             pass
+        self._autosave_project(msgs)
+
+    def _track_project_thread(self) -> None:
+        """A turn in a project: record the conversation in project.json, as the TUI does."""
+        slug = getattr(self.agent.settings, "project", None)
+        if slug:
+            from sophie_code.projects.store import ProjectStore
+
+            try:
+                ProjectStore(self.agent.settings.home).touch_thread(slug, self.thread_id)
+            except OSError as exc:
+                print(f"could not record the thread in project {slug}: {exc}", file=sys.stderr, flush=True)
+
+    def _autosave_project(self, msgs: list) -> None:
+        """After a finished turn in a project: save its progress unless the model just did
+        (projects/autosave.py). Runs after the answer is sent, so the phone never waits on it."""
+        s = self.agent.settings
+        if not getattr(s, "project", None) or not getattr(s, "project_autosave", True):
+            return
+        from sophie_code.projects import autosave
+        from sophie_code.projects.store import ProjectStore
+
+        try:
+            entry = autosave.autosave(ProjectStore(s.home), s.project, self.agent.title_llm, msgs, self.thread_id)
+        except Exception as exc:  # noqa: BLE001 - a missed save never fails a turn
+            print(f"could not auto-save project progress: {exc}", file=sys.stderr, flush=True)
+            return
+        if entry is not None:
+            print(f"progress saved to project {s.project}: {entry.summary}", flush=True)
 
     def serve_forever(self) -> None:
         offset: int | None = None
@@ -529,6 +559,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--model", default=None, help="override SOPHIE_MODEL")
     p.add_argument("--provider", default=None, help="override SOPHIE_PROVIDER")
     p.add_argument("--plugin", action="append", default=[], metavar="MODULE:ATTR", help="load a plugin")
+    p.add_argument("--project", default=None, metavar="NAME", help="work in a project (see /project): its folder, "
+                   "skills and progress; progress is auto-saved after every turn")
     return p.parse_args(argv)
 
 
@@ -544,7 +576,17 @@ def main(argv=None) -> int:
     raw_uid = os.environ.get("SOPHIE_TELEGRAM_USER_ID", "").strip()
     allowed_uid = int(raw_uid) if raw_uid.isdigit() else None
     settings = Settings().with_(model=args.model, provider=args.provider)
-    cwd = Path(args.cwd) if args.cwd else Path.cwd()
+    project_folder = None
+    if args.project:
+        from sophie_code.projects.store import ProjectStore
+
+        proj = ProjectStore(settings.home).find(args.project)
+        if proj is None:
+            print(f"no project {args.project!r}; create it inside SOPHIE with /project {args.project}", file=sys.stderr)
+            return 2
+        settings = settings.with_(project=proj.slug)
+        project_folder = Path(proj.folder) if proj.folder and Path(proj.folder).is_dir() else None
+    cwd = Path(args.cwd) if args.cwd else (project_folder or Path.cwd())
     ensure_server(settings, say=lambda m: print(m, file=sys.stderr, flush=True))
     acquire_lock(settings.home)
     atexit.register(release_lock, settings.home)

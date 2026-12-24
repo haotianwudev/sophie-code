@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.17.1: projects and auto-save in the standalone Telegram bridge
+
+**What changed**
+- `python -m sophie_code.telegram --project NAME` works in a project (its folder unless `--cwd`, its
+  skills and progress). Each turn records the conversation in project.json and, after the answer is sent,
+  auto-saves progress like the TUI (`SOPHIE_PROJECT_AUTOSAVE`). `/remote` already got it through the TUI.
+
+**Verified**
+- `uv run pytest -q`: 165 passed; new: a bridge turn in a project is tracked and auto-saved, a bridge
+  without a project writes nothing.
+
 ## 2026-12-24 — v0.17.0: numbered /project, /resume and /skills; delete by number; project auto-save
 
 **What changed**
@@ -27,7 +38,7 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   the auto entry carried the earlier next steps forward and recorded the rename.
 
 **Next**
-- Auto-save in the Telegram bridge (`telegram.py`, after its titling).
+- ~~Auto-save in the Telegram bridge~~ done in v0.17.1.
 
 ## 2026-12-24 — v0.16.3: the viewer's Data tab handles every data source
 

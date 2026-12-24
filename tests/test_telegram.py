@@ -196,3 +196,28 @@ def test_auto_mode_runs_many_approvals_without_recursing(settings, workspace):
     finally:
         sys.setrecursionlimit(old)
     assert api.sent[-1][1] == "all done"
+
+
+def test_turn_in_a_project_is_tracked_and_autosaved(settings, workspace):
+    from sophie_code.projects.store import ProjectStore
+
+    llm = scripted(AIMessage(content="Done on the phone."),  # no title call: the in-memory checkpointer has none
+                   AIMessage(content='{"summary": "phone work done", "next_steps": ["check it"]}'))
+    agent = build_agent(settings.with_(project="alpha"), cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
+    store = ProjectStore(settings.home)
+    store.create("alpha", folder=workspace)
+    api = FakeAPI()
+    bridge = TelegramBridge(agent, agent.graph.checkpointer, api, allowed_user_id=42)
+    bridge.handle_update({"message": {"from": {"id": 42}, "chat": {"id": 1}, "text": "do it"}})
+    assert "Done on the phone." in api.sent[-1][1]
+    assert [t["id"] for t in store.get("alpha").threads] == [bridge.thread_id]
+    entries = store.progress("alpha")
+    assert len(entries) == 1 and entries[0].summary == "phone work done" and store.is_auto(entries[0], bridge.thread_id)
+
+
+def test_bridge_without_a_project_never_autosaves(settings, workspace):
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="hi")))
+    api = FakeAPI()
+    bridge = TelegramBridge(agent, agent.graph.checkpointer, api, allowed_user_id=42)
+    bridge.handle_update({"message": {"from": {"id": 42}, "chat": {"id": 1}, "text": "hello"}})
+    assert "hi" in api.sent[-1][1] and not (settings.home / "projects").exists()
