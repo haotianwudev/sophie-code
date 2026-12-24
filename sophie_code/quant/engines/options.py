@@ -15,7 +15,7 @@ from pathlib import Path
 from sophie_code.quant.engines import Engine, EngineResult, register
 
 SIM_KEYS = {"capital": 100_000.0, "quantity": 1, "max_positions": 1, "multiplier": 100, "selector": "nearest"}
-EXTRA_KEYS = {"strategy", "entry_weekdays"}
+EXTRA_KEYS = {"strategy", "entry_weekdays", "entry_filter", "features"}
 INT_KEYS = {"max_entry_dte", "exit_dte", "exit_dte_tolerance", "dte_interval", "max_hold_days", "quantity",
             "max_positions", "multiplier", "reference_volume", "front_dte_min", "front_dte_max", "back_dte_min",
             "back_dte_max"}
@@ -44,6 +44,9 @@ params:
   `commission` per contract (e.g. 0.65)
 - calendars/diagonals: `front_dte_min/max`, `back_dte_min/max`
 - `entry_weekdays`: e.g. ["mon"] to enter only on Mondays
+- `entry_filter` + `features`: enter only on dates where a pandas expression over a `series`
+  dataset holds, e.g. `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
+  Feature values on a date must be known at that date's close (no look-ahead in the series).
 - simulation: `capital` (100000), `quantity` (1), `max_positions` (1), `multiplier` (100),
   `selector` nearest | highest_premium | lowest_premium | first
 
@@ -119,7 +122,7 @@ class OptionsEngine(Engine):
     def version(self) -> str:
         from importlib.metadata import version
 
-        return f"optopsy-{version('optopsy')}/2"
+        return f"optopsy-{version('optopsy')}/3"
 
     def guide(self) -> str:
         from importlib.metadata import version
@@ -132,6 +135,8 @@ class OptionsEngine(Engine):
         strategy = str(p.pop("strategy", "")).strip()
         notes = []
         p.pop("entry_weekdays", None)
+        p.pop("entry_filter", None)
+        p.pop("features", None)
         sim = {k: p.pop(k, v) for k, v in SIM_KEYS.items()}
         for k in list(p):
             v = p[k]
@@ -171,7 +176,30 @@ class OptionsEngine(Engine):
         if days is not None and (not isinstance(days, list) or not days
                                  or any(str(d).lower()[:3] not in WEEKDAYS[:5] for d in days)):
             errors.append('entry_weekdays is a non-empty list of trading days, like ["mon", "wed"]')
+        flt, feats = spec.params.get("entry_filter"), spec.params.get("features")
+        if bool(flt) != bool(feats):
+            errors.append("entry_filter and features go together: a series dataset and an expression over it")
+        elif flt:
+            try:
+                self._filter_dates(spec)
+            except Exception as exc:  # noqa: BLE001 - shown to the model as a spec problem
+                errors.append(f"entry_filter: {exc}")
         return errors, warns
+
+    def _filter_dates(self, spec):
+        """Dates (normalised) where entry_filter holds on the features series in [start, end]."""
+        from sophie_code.quant import datasets
+
+        if self.home is None:
+            raise ValueError("needs SOPHIE's quant home")
+        src = datasets.get(self.home, str(spec.params["features"]).lower())
+        if src.role != "series":
+            raise ValueError(f"features must be a series dataset; {src.name} is {src.role}")
+        frame = datasets.load(src, start=spec.start, end=spec.end)
+        hit = frame.query(str(spec.params["entry_filter"]), local_dict={}, global_dict={})
+        if hit.empty:
+            raise ValueError(f"matched no dates in {src.name} for {spec.start} .. {spec.end}")
+        return set(hit["date"])
 
     def run(self, spec, ds, workdir: Path) -> EngineResult:
         import pandas as pd
@@ -188,7 +216,7 @@ class OptionsEngine(Engine):
         if spec.end:
             load_end = (pd.Timestamp(spec.end) + pd.Timedelta(days=max_dte + 7)).strftime("%Y-%m-%d")
         chain = datasets.load(ds, start=spec.start, end=load_end, max_dte=max_dte,
-                              option_types=option_types_for(strategy))
+                              option_types=option_types_for(strategy), home=self.home)
         if chain.empty:
             return EngineResult(equity=pd.Series(dtype=float), trades=pd.DataFrame({"pnl": []}),
                                 warnings=["the dataset has no quotes in this date range / DTE window"])
@@ -201,7 +229,12 @@ class OptionsEngine(Engine):
         if days:
             wanted = {WEEKDAYS.index(str(d).lower()[:3]) for d in days}
             entry = entry[entry["quote_date"].dt.weekday.isin(wanted)]
-        if spec.start or spec.end or days:
+        if spec.params.get("entry_filter"):
+            allowed = self._filter_dates(spec)
+            entry = entry[entry["quote_date"].isin(allowed)]
+            notes.append(f"entries limited to {len(allowed)} dates where {spec.params['entry_filter']} "
+                         f"(series {spec.params['features']})")
+        if spec.start or spec.end or days or spec.params.get("entry_filter"):
             kwargs["entry_dates"] = entry
         with _warnings.catch_warnings():
             _warnings.simplefilter("ignore")

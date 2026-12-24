@@ -110,3 +110,17 @@ def test_help_is_grouped_and_detail_works():
     assert plan.startswith("**`/plan [task]`** · Modes & planning") and "optional" in plan
     assert "also: `/exit`" in help_detail(COMMANDS, "/quit")
     assert "did you mean `/plan`" in help_detail(COMMANDS, "pla")
+
+
+def test_extra_skill_dirs_are_sources_and_routes(tmp_path):
+    from sophie_code.core.agent import skill_sources
+    from sophie_code.extensions.skills import discover
+
+    extra = tmp_path / "claude-skills"
+    (extra / "lower").mkdir(parents=True)
+    (extra / "lower" / "skill.md").write_text("---\nname: lower\ndescription: lowercase file\n---\nbody\n")
+    s = Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=(), skill_dirs=(str(extra),))
+    sources = skill_sources(s, tmp_path)
+    assert ("extra", extra, "/~skills/0/") in sources
+    found = {k.name: k for k in discover(sources)}
+    assert found["lower"].virtual_path.endswith("/~skills/0/lower/skill.md")

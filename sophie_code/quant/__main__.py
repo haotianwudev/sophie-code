@@ -3,6 +3,7 @@
     python -m sophie_code.quant status
     python -m sophie_code.quant datasets [name]
     python -m sophie_code.quant add <name> <path> <role> [--table T] [--map std=src ...] [--desc TEXT]
+                                                          [--spot <bars dataset>]
     python -m sophie_code.quant guide [engine]
     python -m sophie_code.quant run <spec.json|spec.yaml> [--force]
     python -m sophie_code.quant runs [name] | show <id> | compare <id> <id> ... | tearsheet <id>
@@ -30,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--table", default="")
     ap.add_argument("--map", nargs="*", default=[])
     ap.add_argument("--desc", default="")
+    ap.add_argument("--spot", default="")
     ap.add_argument("--name", default="")
     ap.add_argument("--start", default="")
     ap.add_argument("--end", default="")
@@ -51,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     elif c == "add" and len(args) == 3:
         mapping = dict(m.split("=", 1) for m in a.map)
         out = t["dataset_add"].invoke({"name": args[0], "path": args[1], "role": args[2], "table": a.table,
-                                       "columns": mapping, "description": a.desc})
+                                       "columns": mapping, "description": a.desc, "spot": a.spot})
     elif c == "guide":
         out = t["backtest_guide"].invoke({"engine": args[0] if args else ""})
     elif c == "run" and args:

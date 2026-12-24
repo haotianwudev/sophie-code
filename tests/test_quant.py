@@ -361,3 +361,39 @@ def test_engine_registry_and_isolated_worker_protocol(tmp_path):
         engines._REGISTRY.pop("echo_test", None)
     with pytest.raises(ValueError):
         engines.register(type("Bad", (engines.Engine,), {"name": "bad", "equity_basis": "weekly"}))
+
+
+# ---- migration features: series role, spot join, entry filters (v0.16) ---------------------------
+
+def test_series_spot_join_and_entry_filter(tmp_path):
+    pytest.importorskip("optopsy")
+    home = _home(tmp_path)
+    db = _chain_sqlite(tmp_path / "chain.sqlite")
+    conn = sqlite3.connect(db)  # a copy of the chain without its price column, like the unified archive
+    conn.execute("CREATE TABLE bare AS SELECT underlying_symbol, type, expiration, biz_date, strike, bid, ask, delta FROM chain")
+    conn.commit()
+    conn.close()
+    days = pd.bdate_range("2021-01-04", "2021-06-30")
+    feats = pd.DataFrame({"dt": days, "spx": [3700 + 2.0 * i for i in range(len(days))],
+                          "signal": [i % 3 == 0 for i in range(len(days))]})
+    feats.to_parquet(tmp_path / "f.parquet", index=False)
+    datasets.add(home, "feats", str(tmp_path / "f.parquet"), "series", columns={"date": "dt"})
+    f = datasets.load(datasets.get(home, "feats"))
+    assert list(f.columns) == ["date", "spx", "signal"] and str(f["date"].dtype) == "datetime64[ns]"
+    with pytest.raises(datasets.DatasetError, match="no column"):
+        datasets.add(home, "bad", str(db), "option_chain", table="bare",
+                     columns={"quote_date": "biz_date", "option_type": "type"}, spot={"dataset": "feats", "column": "nope"})
+    datasets.add(home, "bare", str(db), "option_chain", table="bare",
+                  columns={"quote_date": "biz_date", "option_type": "type"}, spot={"dataset": "feats", "column": "spx"})
+    chain = datasets.load(datasets.get(home, "bare"), start="2021-02-01", end="2021-02-05", home=home)
+    assert (chain["underlying_price"] == chain["quote_date"].map(dict(zip(f["date"], f["spx"])))).all()
+
+    spec = {**SPEC, "data": "bare", "params": {**SPEC["params"], "features": "feats", "entry_filter": "signal"}}
+    run = runner.run_spec(home, spec)
+    entries = set(RunStore(home).trades(run["run_id"])["entry_date"])
+    allowed = set(f.loc[f["signal"], "date"])
+    assert entries and entries <= allowed and any("entries limited" in n for n in run["notes"])
+    with pytest.raises(runner.RunError, match="go together"):
+        runner.run_spec(home, {**SPEC, "data": "bare", "params": {**SPEC["params"], "entry_filter": "signal"}})
+    with pytest.raises(runner.RunError, match="entry_filter"):
+        runner.run_spec(home, {**spec, "params": {**spec["params"], "entry_filter": "no_such_col > 1"}})

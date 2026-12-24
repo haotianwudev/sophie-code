@@ -38,6 +38,8 @@ PLAN_BLOCKED = ("write_file", "edit_file", *CONFIG_WRITES)
 PLAN_BLOCKED_MESSAGE = ("Plan mode is on: no edits yet. Finish researching, then present your plan "
                         "with exit_plan_mode.")
 HOME_ROUTE = "/~sophie/"
+# SOPHIE_SKILL_DIRS folders appear to the agent's file tools as /~skills/<n>/ (one route each).
+EXTRA_SKILLS_ROUTE = "/~skills/"
 MEMORY_FILES = ("AGENTS.md", "CLAUDE.md")
 SKILL_DIRS = (".agents/skills", ".claude/skills")
 
@@ -103,7 +105,9 @@ def skill_sources(settings: Settings, cwd: Path) -> list[tuple[str, Path, str]]:
     project = getattr(settings, "project", None)
     first = ([("project", settings.home / "projects" / project / "skills", f"{HOME_ROUTE}projects/{project}/skills/")]
              if project else [])
-    return first + [("personal", settings.home / "skills", f"{HOME_ROUTE}skills/")] + [
+    extra = [("extra", Path(d).expanduser(), f"{EXTRA_SKILLS_ROUTE}{i}/")
+             for i, d in enumerate(getattr(settings, "skill_dirs", ()) or ())]
+    return first + [("personal", settings.home / "skills", f"{HOME_ROUTE}skills/")] + extra + [
         (d, cwd / d, f"/{d}/") for d in SKILL_DIRS
     ]
 
@@ -141,7 +145,10 @@ def build_agent(
     )
     backend = CompositeBackend(
         default=workspace,
-        routes={HOME_ROUTE: FilesystemBackend(root_dir=settings.home, virtual_mode=True)},
+        routes={HOME_ROUTE: FilesystemBackend(root_dir=settings.home, virtual_mode=True),
+                **{virtual: FilesystemBackend(root_dir=folder, virtual_mode=True)
+                   for label, folder, virtual in skill_sources(settings, cwd)
+                   if label == "extra" and folder.is_dir()}},
     )
 
     extra = [p.prompt for p in plugins if p.prompt]

@@ -304,10 +304,15 @@ uv run --project F:\workspace\sophie-code python -m sophie_code.quant add us_lar
 |---|---|---|
 | `option_chain` | one row per contract per day | quote_date, expiration, strike, option_type, bid, ask, delta, underlying_price |
 | `bars` | daily prices, many symbols | date, symbol, close (+ open, high, low, volume, factor) |
+| `series` | one row per date, any columns (VIX, a feature matrix) | date (+ anything) |
 | `qlib` | a qlib data folder | built from a bars dataset (below) |
 | `table` | anything else | described, not interpreted |
 
 SQLite, Parquet (a file or a folder) and CSV all work, on any drive.
+
+An option chain without a price column (like the unified SPX archive) takes the SPX price by date from
+another dataset: `--spot spx_features:spx_close` (a series column) or `--spot spx_daily` (a bars close).
+Entry filters use a `series` dataset: `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
 
 **2. Engines**
 
@@ -487,8 +492,9 @@ when you file a bug.
   instructions…
   ```
 
-  SOPHIE reads skills from `~/sophie-code-cache/skills/` and the project's `.agents/skills/` or
-  `.claude/skills/`; the personal one wins on a name clash. The model sees every skill's name and
+  SOPHIE reads skills from the open project's `skills/`, `~/sophie-code-cache/skills/`, any folder in
+  `SOPHIE_SKILL_DIRS` (e.g. `C:\Users\you\.claude\skills`, so Claude Code's skills work as they are),
+  and the workspace's `.agents/skills/` or `.claude/skills/`; earlier ones win on a name clash. The model sees every skill's name and
   description and reads the body when a task needs it. `/<name>` runs one now.
 - **Memory.** `~/sophie-code-cache/AGENTS.md` is loaded every turn, plus the project's own
   `AGENTS.md`/`CLAUDE.md`.

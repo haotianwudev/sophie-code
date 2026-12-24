@@ -47,7 +47,9 @@ def discover(sources: list[tuple[str, Path, str]]) -> list[Skill]:
     for label, folder, virtual in sources:
         if not folder.is_dir():
             continue
-        for skill_md in sorted(folder.glob("*/SKILL.md")):
+        files = {p.parent: p for p in folder.glob("*/skill.md")}  # lowercase too (Claude Code allows it)
+        files.update({p.parent: p for p in folder.glob("*/SKILL.md")})
+        for skill_md in sorted(files.values()):
             meta = _frontmatter(skill_md.read_text(encoding="utf-8", errors="replace"))
             name = meta.get("name") or skill_md.parent.name
             if name in found:
@@ -57,7 +59,7 @@ def discover(sources: list[tuple[str, Path, str]]) -> list[Skill]:
                 description=meta.get("description", ""),
                 source=label,
                 path=skill_md,
-                virtual_path=f"{virtual}{skill_md.parent.name}/SKILL.md",
+                virtual_path=f"{virtual}{skill_md.parent.name}/{skill_md.name}",
             )
     return sorted(found.values(), key=lambda s: s.name)
 

@@ -54,7 +54,9 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
         lines.append("\nNo progress saved yet: this is the project's first session.")
     lines += ["", "### Working in a project",
               "- At the start of a conversation, use the latest progress (above) and the default skills to "
-              "pick up where the work stopped: say what is next and continue it unless the user asks otherwise.",
+              "pick up where the work stopped: say what is next and do that one step (or the step the user "
+              "names), save progress, then stop and propose the following step. Do not work through the whole "
+              "Next list unasked, even when tools are auto-approved.",
               "- Save progress with `project_progress` when a piece of work is finished, before you stop, and "
               "whenever the user says they are done or asks you to save. One line `summary`, `done` items, "
               "concrete `next_steps` (the next session starts from them), `notes` for decisions and gotchas. "

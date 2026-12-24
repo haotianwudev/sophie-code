@@ -59,15 +59,22 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
 
     @tool
     def dataset_add(name: str, path: str, role: str, table: str = "", columns: dict | None = None,
-                    description: str = "") -> str:
+                    description: str = "", spot: str = "") -> str:
         """Register a data file as a named dataset for backtests.
         role: option_chain (needs quote_date, expiration, strike, option_type, bid, ask, delta,
         underlying_price), bars (date, symbol, close [, open, high, low, volume, factor]), qlib (a qlib
         provider folder) or table. path: a .sqlite/.db file (give table if it has several), a .parquet
         file or folder, or a .csv. columns maps standard names to the source's where they differ, e.g.
-        {"quote_date": "biz_date", "option_type": "type"}."""
+        {"quote_date": "biz_date", "option_type": "type"}. role series: one row per date, any columns
+        (VIX, a feature matrix for entry filters). spot: for an option_chain without an
+        underlying_price column, where the price comes from, joined by date: a bars dataset name (its
+        close), or "series_name:column" (e.g. "spx_features:spx_close")."""
         try:
-            ds, warns = datasets.add(home, name, path, role, table or None, columns, description)
+            spot_cfg = None
+            if spot:
+                sname, _, col = spot.partition(":")
+                spot_cfg = {"dataset": sname.strip().lower(), **({"column": col.strip()} if col else {})}
+            ds, warns = datasets.add(home, name, path, role, table or None, columns, description, spot_cfg)
         except EXPECTED as exc:
             return f"Error: {exc}"
         out = f"Registered `{ds.name}`.\n\n" + _fmt_describe(datasets.describe(ds))

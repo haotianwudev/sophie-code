@@ -3,6 +3,43 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.16.0: sophie-desk retired into SOPHIE projects
+
+**What changed in SOPHIE**
+- `SOPHIE_SKILL_DIRS`: extra skill folders read in place (here `~/.claude/skills`, so Claude Code's skills
+  are SOPHIE's too), each mounted for the file tools at `/~skills/<n>/`; `skill.md` lowercase accepted.
+- Quant datasets: a `series` role (one row per date, any columns) and `Dataset.spot` (an option chain
+  without a price column takes `underlying_price` by date from a bars close or a series column).
+- Options engine: `entry_filter` + `features` (a pandas expression over a series dataset), replacing the
+  research repo's `entry_filter`. Engine version `/3`.
+- Projects: the prompt now says do one step, save progress, stop and propose the next (a live session
+  with auto-approve worked through its whole Next list).
+
+**The migration (outside this repo)**
+- Projects in `~/sophie-code-cache/projects/`: `spx-option-research` (sophie-option-research; skill
+  research-discipline: rules, data, config -> spec mapping, verified facts), `spx-data-platform`
+  (sophie-pipeline), `paper-library` (quant-wiki; skill paper-summary; the ~1,200-row candidates backlog).
+  Each seeded with sophie-desk's history and its open work as Next.
+- Datasets: `spx_chain` (the unified archive, 48M rows 2010-2026, spot from `spx_features:spx_close`),
+  `spx_features` (D:/sophie-data/features, from the research repo's lab.features); the live session added
+  `cboe_put` and `bxm` benchmarks.
+- Papers: 40 notes became quant-wiki source pages (`wiki/options-vol/<slug>.md`, PDFs already in
+  `raw/papers/option-writing/`), the review index a synthesis page, all cross-linked; wiki backup on D:.
+- sophie-pipeline `8c15a24`: gdocs scripts and their private data -> `gdocs-library/`; `paper-index` retired.
+- The supervisor's scheduled task was stopped; sophie-desk was backed up to
+  `D:/sophie-data/backups/sophie-desk-*.tgz`.
+
+**Verified**
+- `uv run pytest -q`: 151 passed (new: series + spot join + entry filter end to end, extra skill dirs);
+  ruff clean.
+- Parity on the real archive, 2023 short put (mid, no early exits): identical to the research repo's runner
+  trade for trade until mid-December, where the lab's data cut ends its last trade early and adds three
+  artifact trades (run f71b6a6eed40); a year loads and runs in ~7 s.
+- Live on Qwen4 in `spx-option-research`: ran both baselines 2016-2026 with oos_start 2023, registered the
+  PUT/BXM benchmarks, swept managed exits, and re-ran the optuna04 top three on optopsy 2.4.2 (the 2.3
+  results were flattered: CAGR 14-42% lower). Its "edge established" wording broke the research rule, so the
+  skill now names the wording and the one-step rule.
+
 ## 2026-12-24 — v0.15.2: project review fixes; archive and delete
 
 **Fixed (from a review)**

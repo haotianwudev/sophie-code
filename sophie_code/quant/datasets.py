@@ -4,7 +4,8 @@ A dataset is a path plus a *role* that says what shape the engines can expect, a
 from the role's standard names to the source's own names (only for the ones that differ):
 
     option_chain  one row per contract per quote date (the options engine)
-    bars          one row per symbol per date, OHLCV (qlib_data.build, future signal engine)
+    bars          one row per symbol per date, OHLCV (qlib_data.build, the SPX price for chains)
+    series        one row per date, any columns (VIX, a feature matrix for entry filters)
     qlib          a qlib provider folder (calendars/, instruments/, features/), built or downloaded
     table         anything else; described, not interpreted
 
@@ -36,6 +37,8 @@ ROLES: dict[str, dict] = {
         "required": ["date", "symbol", "close"],
         "optional": ["open", "high", "low", "volume", "factor", "vwap"],
     },
+    # one row per date, any columns: VIX, rates, a research feature matrix (entry filters)
+    "series": {"date": "date", "required": ["date"], "optional": []},
     "qlib": {"date": None, "required": [], "optional": []},
     "table": {"date": None, "required": [], "optional": []},
 }
@@ -56,6 +59,10 @@ class Dataset:
     table: str | None = None
     columns: dict = field(default_factory=dict)  # standard name -> source column, only where they differ
     description: str = ""
+    # option_chain without an underlying_price column: where the price comes from, joined by date when
+    # the chain is loaded: {"dataset": <bars>, "symbol": "SPX"} (its close) or {"dataset": <series>,
+    # "column": "spx_close"}
+    spot: dict | None = None
 
     @property
     def p(self) -> Path:
@@ -137,7 +144,7 @@ def get(home: QuantHome, name: str) -> Dataset:
 
 
 def add(home: QuantHome, name: str, path: str, role: str, table: str | None = None,
-        columns: dict | None = None, description: str = "") -> tuple[Dataset, list[str]]:
+        columns: dict | None = None, description: str = "", spot: dict | str | None = None) -> tuple[Dataset, list[str]]:
     """Validate and register (or replace) a dataset. Returns it and any warnings; raises on errors."""
     name = name.strip().lower()
     if not NAME_RE.match(name):
@@ -147,8 +154,10 @@ def add(home: QuantHome, name: str, path: str, role: str, table: str | None = No
     p = Path(path).expanduser()
     if not p.exists():
         raise DatasetError(f"{p} does not exist")
+    if isinstance(spot, str):
+        spot = {"dataset": spot} if spot.strip() else None
     ds = Dataset(name=name, path=str(p.resolve()), role=role, table=table, columns=dict(columns or {}),
-                 description=description)
+                 description=description, spot=spot or None)
     warnings: list[str] = []
     if role == "qlib":
         for sub in ("calendars", "instruments", "features"):
@@ -167,7 +176,15 @@ def add(home: QuantHome, name: str, path: str, role: str, table: str | None = No
         missing = [c for c in ROLES[role]["required"] if ds.src(c) not in cols]
         if role == "option_chain" and "underlying_price" in missing:
             missing.remove("underlying_price")
-            warnings.append("no underlying_price column: strategies that need spot will fail")
+            if ds.spot:
+                src = get(home, ds.spot.get("dataset", ""))
+                if src.role not in ("bars", "series"):
+                    raise DatasetError(f"spot comes from a bars or series dataset; {src.name} is {src.role}")
+                if src.role == "series" and ds.spot.get("column", "close") not in source_columns(src):
+                    raise DatasetError(f"{src.name} has no column {ds.spot.get('column', 'close')!r} for the spot")
+            else:
+                warnings.append("no underlying_price column: give spot={'dataset': <bars dataset>} so it is "
+                                "joined in, or strategies that need the price will fail")
         if missing:
             raise DatasetError(
                 f"a {role} dataset needs columns {missing}; map them with columns={{standard: source}} "
@@ -237,6 +254,8 @@ def describe(ds: Dataset) -> dict:
     cols = source_columns(ds)
     out["columns"] = cols
     out["mapping"] = ds.columns
+    if ds.spot:
+        out["spot"] = ds.spot
     dc = ds.src(ds.date_col) if ds.date_col else None
     if ds.kind == "sqlite":
         with _connect(ds.p) as conn:
@@ -264,7 +283,7 @@ _CACHE_LOCK = threading.Lock()
 
 
 def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None, end: str | None = None,
-         max_dte: int | None = None, option_types: tuple[str, ...] | None = None):
+         max_dte: int | None = None, option_types: tuple[str, ...] | None = None, home: QuantHome | None = None):
     """A DataFrame with standard column names, rows with the role's date in [start, end].
 
     For option chains, `max_dte` and `option_types` are pushed into the query (days to expiry only
@@ -284,9 +303,12 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
             # A shallow copy: with pandas' copy-on-write (default in pandas 3) a caller that changes
             # a column changes only its own frame, never the cached one, and nothing is duplicated.
             return _CACHE[key].copy(deep=False)
-    if cols is None:
-        cols = role["required"] + [c for c in role["optional"] if c in set(source_columns(ds)) | set(ds.columns)]
     available = set(source_columns(ds))
+    if cols is None and ds.role == "series":  # every column, the date under its standard name
+        inverse = {v: k for k, v in ds.columns.items()}
+        cols = [inverse.get(c, c) for c in source_columns(ds)]
+    elif cols is None:
+        cols = role["required"] + [c for c in role["optional"] if c in available | set(ds.columns)]
     cols = [c for c in cols if ds.src(c) in available]
     dc = ds.src(role["date"]) if role["date"] else None
     where, params = [], []
@@ -318,7 +340,12 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
 
         df = duckdb.execute(f"SELECT {select} FROM {_duck_from(ds)}{clause}", params).df()
     if ds.role == "option_chain":
+        if "underlying_price" not in df.columns and ds.spot:
+            df = _join_spot(df, ds, home, start, end)
         df = _normalise_chain(df, ds)
+    elif ds.role == "series":
+        df["date"] = pd.to_datetime(df["date"]).dt.normalize().astype("datetime64[ns]")
+        df = df.sort_values("date").reset_index(drop=True)
     elif ds.role == "bars":
         df["date"] = pd.to_datetime(df["date"]).astype("datetime64[ns]")
         df["symbol"] = df["symbol"].astype(str).astype(object)
@@ -327,6 +354,31 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
         while len(_CACHE) > _CACHE_SIZE:
             _CACHE.popitem(last=False)
     return df.copy(deep=False)
+
+
+def _join_spot(df, ds: Dataset, home: QuantHome | None, start, end):
+    """The chain's underlying_price from another dataset on the same date: a bars dataset's close
+    (optionally one symbol) or a series dataset's column. Rows on dates it does not cover are dropped
+    (an engine cannot price them)."""
+    import pandas as pd
+
+    if home is None:
+        raise DatasetError(f"{ds.name} takes its spot from another dataset; load it with home=")
+    src = get(home, ds.spot["dataset"])
+    if src.role == "series":
+        col = ds.spot.get("column", "close")
+        frame = load(src, start=start, end=end)
+        spot = frame.set_index("date")[col].rename("underlying_price")
+    else:
+        bars = load(src, columns=["date", "symbol", "close"], start=start, end=end)
+        sym = ds.spot.get("symbol")
+        if sym:
+            bars = bars[bars["symbol"].str.upper() == str(sym).upper()]
+        spot = bars.groupby("date")["close"].last().rename("underlying_price")
+    spot = spot[~spot.index.duplicated(keep="last")]
+    qd = pd.to_datetime(df["quote_date"]).dt.normalize().astype("datetime64[ns]")
+    df = df.assign(underlying_price=qd.map(spot))
+    return df[df["underlying_price"].notna()]
 
 
 def _normalise_chain(df, ds: Dataset):

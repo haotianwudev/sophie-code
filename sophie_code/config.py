@@ -58,6 +58,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
         ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
         ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
+        ("SOPHIE_SKILL_DIRS", "", "more skill folders, separated by ; (e.g. C:\\Users\\you\\.claude\\skills); read in place, never copied"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
     ]),
     ("Quant research", [
@@ -159,6 +160,9 @@ class Settings:
     # The open project (sophie_code/projects), set by /project or --project; never from the .env,
     # so a new window starts outside any project.
     project: str | None = None
+    # Extra skill folders (SOPHIE_SKILL_DIRS, ";"-separated), e.g. Claude Code's ~/.claude/skills.
+    skill_dirs: tuple[str, ...] = field(default_factory=lambda: tuple(
+        d.strip() for d in (_env("SOPHIE_SKILL_DIRS", "") or "").split(";") if d.strip()))
     # Opening a project also opens its page in the viewer (extensions/viewer.py).
     project_viewer: bool = field(default_factory=lambda: _env("SOPHIE_PROJECT_VIEWER", "1") != "0")
 
