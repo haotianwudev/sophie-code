@@ -76,6 +76,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_SKILL_DIRS", DEFAULT_SKILL_DIRS, "other agents' skill folders, read in place: label=folder, separated by ; (empty = none)"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
+        ("SOPHIE_NLM_MAX_NOTEBOOKS", "80", "cap on NotebookLM notebooks; nlm_create refuses at it, nlm_purge lists what can go"),
     ]),
     ("Quant research", [
         ("SOPHIE_QUANT_DATA", "", "where big built data (qlib bins) go, e.g. D:\\sophie-data; empty = SOPHIE_HOME/quant/data"),

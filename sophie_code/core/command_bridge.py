@@ -59,7 +59,7 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
     if name == "/nlm":
         if first == "login":
             return "run", ""
-        return ("read", "") if first in ("", "status", "list", "sources", "artifacts") else ("run", "")
+        return ("read", "") if first in ("", "status", "list", "purge", "sources", "artifacts") else ("run", "")
     if name == "/project":
         if first == "delete":
             return "never", "deleting a project is the user's to do"

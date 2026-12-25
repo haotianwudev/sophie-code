@@ -4,16 +4,26 @@ Quietly stays off when `notebooklm` is not on PATH. Always runs with `PYTHONUTF8
 safety), uses `--json` for full non-truncated IDs, and never passes `--wait` on slow audio/video
 generation jobs.
 
-Mutating tools (`nlm_create`, `nlm_add_source`, `nlm_generate`, `nlm_use`) ask for approval in
+Mutating tools (`nlm_create`, `nlm_add_source`, `nlm_generate`, `nlm_use`, `nlm_delete`) ask for approval in
 ask/plan modes via `Plugin.ask_before`.
+
+Keeping the account tidy: `nlm_purge` (read-only) lists notebooks worth deleting and how many must go to stay under
+the cap (SOPHIE_NLM_MAX_NOTEBOOKS, default 80). First the notebooks SOPHIE created: every one she creates is recorded
+in `SOPHIE_HOME/notebooklm/created.json`, and those from before the record are the ones linked to a project and a
+plugin's working notebooks (`SOPHIE_HOME/<plugin>/notebooklm.json`, e.g. the paper library). Then no sources,
+near-duplicate titles, and the least recently modified. `create()` and `nlm_create` refuse a new notebook at the cap.
+Deleting one (`forget`) also drops it from projects, plugin records and the created list, so a plugin makes a new one.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +117,8 @@ def current_notebook() -> tuple[str, str]:
 def delete_notebook(notebook_id: str) -> tuple[bool, str]:
     """Delete a NotebookLM notebook (its sources and generated content go with it) and forget it in projects."""
     ok, out = _run_cli(["delete", "-n", notebook_id, "-y"], timeout=60)
+    if ok:
+        forget(_home(), notebook_id)
     return ok, out
 
 
@@ -136,13 +148,232 @@ def _failed(ok: bool, out: str, data: dict) -> str | None:
     return None
 
 
+MAX_NOTEBOOKS = 80  # the user's cap (NotebookLM's free plan allows 100)
+STALE_DAYS = 180    # a notebook not modified for this long is a candidate when the account is near the cap
+_STOP = {"the", "a", "an", "of", "and", "for", "in", "to", "on", "with", "its", "your", "guide", "mastering",
+         "understanding", "introduction"}
+
+
+def max_notebooks() -> int:
+    """The cap on notebooks in the account (SOPHIE_NLM_MAX_NOTEBOOKS, default MAX_NOTEBOOKS)."""
+    try:
+        return max(1, int(os.environ.get("SOPHIE_NLM_MAX_NOTEBOOKS") or MAX_NOTEBOOKS))
+    except ValueError:
+        return MAX_NOTEBOOKS
+
+
+def notebooks() -> tuple[bool, list[dict] | str]:
+    """(True, every notebook as the CLI lists it: id, title, created_at, modified_at, …) or (False, the error)."""
+    ok, out = _run_cli(["list", "--json"], timeout=60)
+    if not ok:
+        return False, out
+    data = _json(out)
+    items = data.get("notebooks")
+    return (True, items) if isinstance(items, list) else (False, f"no notebooks in: {out[:300]}")
+
+
+def _room() -> str | None:
+    """Why a new notebook would pass the cap, or None when there is room (or the count is unknown)."""
+    ok, items = notebooks()
+    if ok and len(items) >= max_notebooks():
+        return (f"NotebookLM has {len(items)} notebooks, at the cap of {max_notebooks()} (SOPHIE_NLM_MAX_NOTEBOOKS). "
+                "Reuse an existing notebook, or clean up first: nlm_purge lists what can go, the user picks, "
+                "nlm_delete removes them.")
+    return None
+
+
+def source_count(notebook_id: str) -> int | None:
+    ok, out = _run_cli(["source", "list", "-n", notebook_id, "--json"], timeout=60)
+    items = _json(out).get("sources") if ok else None
+    return len(items) if isinstance(items, list) else None
+
+
+def _home() -> Path:
+    from sophie_code.config import resolve_home
+
+    return Path(resolve_home())
+
+
+def _created_file(home: Path | None = None) -> Path:
+    return Path(home or _home()) / "notebooklm" / "created.json"
+
+
+def record_created(notebook_id: str, title: str, home: Path | None = None) -> None:
+    """Note that SOPHIE created this notebook (nlm_purge lists SOPHIE's notebooks first)."""
+    f = _created_file(home)
+    try:
+        data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    except (OSError, ValueError):
+        data = {}
+    data[notebook_id] = {"title": title, "created": datetime.now().isoformat(timespec="seconds")}
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def sophie_created(home: Path | None) -> dict[str, str]:
+    """{notebook id: what SOPHIE made it for}: the created record, project links, plugins' working notebooks."""
+    out: dict[str, str] = {}
+    try:
+        for nid in json.loads(_created_file(home).read_text(encoding="utf-8")) if home and _created_file(home).is_file() else {}:
+            out[nid] = "created by SOPHIE"
+    except (OSError, ValueError):
+        pass
+    for nid, slug in research_notebooks(home).items():
+        out[nid] = f"SOPHIE research, project {slug}; its summary belongs in the wiki"
+    for nid, why in in_use(home).items():
+        out[nid] = f"SOPHIE's {why} notebook; deleting it means that plugin uploads its sources again when needed"
+    return out
+
+
+def forget(home: Path | None, notebook_id: str) -> None:
+    """After a delete: drop the notebook from plugin records (their own `notebooklm.json`: the notebook and its
+    sources) and from the created record. Projects are unlinked by the caller (ProjectStore.unlink_notebook)."""
+    if not home:
+        return
+    for f in [*Path(home).glob("*/notebooklm.json"), _created_file(home)]:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        changed = False
+        if f.name == "created.json":
+            changed = data.pop(notebook_id, None) is not None
+        else:
+            nbs = data.get("notebooks") or {}
+            for k in [k for k, v in nbs.items() if v == notebook_id]:
+                nbs.pop(k); changed = True
+            srcs = data.get("sources") or {}
+            for k in [k for k, v in srcs.items() if str(v).startswith(notebook_id + "/")]:
+                srcs.pop(k); changed = True
+        if changed:
+            f.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def research_notebooks(home: Path | None) -> dict[str, str]:
+    """{notebook id: project slug}: SOPHIE's research notebooks, the ones linked to a project."""
+    out: dict[str, str] = {}
+    for f in sorted(Path(home).glob("projects/*/project.json")) if home else []:
+        try:
+            for nb in json.loads(f.read_text(encoding="utf-8")).get("notebooks") or []:
+                out.setdefault(str(nb.get("id")), f.parent.name)
+        except (OSError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def in_use(home: Path | None) -> dict[str, str]:
+    """{notebook id: why it is kept}: a plugin's working notebooks, recorded in its
+    `SOPHIE_HOME/<plugin>/notebooklm.json` ({"notebooks": {name: id}}), e.g. the paper library's."""
+    keep: dict[str, str] = {}
+    if not home:
+        return keep
+    home = Path(home)
+    for f in sorted(home.glob("*/notebooklm.json")):
+        try:
+            for name, nid in (json.loads(f.read_text(encoding="utf-8")).get("notebooks") or {}).items():
+                keep.setdefault(str(nid), f"{f.parent.name}: {name}")
+        except (OSError, ValueError, AttributeError):
+            continue
+    return keep
+
+
+def _words(title: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", title.lower()) if w not in _STOP and len(w) > 1}
+
+
+def similar(a: str, b: str) -> bool:
+    """Titles about the same thing: most of their words shared (stars, case, filler words ignored)."""
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb:
+        return False
+    shared = len(wa & wb)
+    return shared / len(wa | wb) >= 0.6 or (shared >= 3 and shared / min(len(wa), len(wb)) >= 0.8)
+
+
+def _days_since(stamp: str) -> int:
+    try:
+        when = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return 0
+    return (datetime.now(timezone.utc) - (when if when.tzinfo else when.replace(tzinfo=timezone.utc))).days
+
+
+def purge_candidates(home: Path | None, cap: int | None = None, stale_days: int = STALE_DAYS,
+              check_sources: bool = True) -> dict:
+    """What can go: {"total", "cap", "must_delete", "candidates": [{id, title, modified, sources, reasons}],
+    "kept": {id: why}}. Candidates in order: SOPHIE's research notebooks (linked to a project), no sources, an
+    older near-duplicate of another notebook, then (only as many as the cap needs, or untouched for stale_days)
+    the least recently modified. Deletes nothing."""
+    ok, items = notebooks()
+    if not ok:
+        return {"error": items}
+    cap = cap or max_notebooks()
+    mine = sophie_created(home)
+    counts = {}
+    if check_sources:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            counts = dict(zip([n["id"] for n in items], pool.map(lambda n: source_count(n["id"]), items)))
+    reasons: dict[str, list[str]] = {n["id"]: [] for n in items}
+    by_new = sorted(items, key=lambda n: str(n.get("modified_at") or ""), reverse=True)
+    for i, n in enumerate(by_new):
+        if n["id"] in mine:
+            reasons[n["id"]].append(f"made by SOPHIE ({mine[n['id']]})")
+        if counts.get(n["id"]) == 0:
+            reasons[n["id"]].append("no sources")
+        if not (n.get("title") or "").strip() or (n.get("title") or "").strip().lower() == "untitled notebook":
+            reasons[n["id"]].append("untitled")
+        newer = next((m for m in by_new[:i] if similar(n.get("title") or "", m.get("title") or "")), None)
+        if newer:
+            reasons[n["id"]].append(f"near-duplicate of the newer “{newer.get('title')}”")
+    must = max(0, len(items) - cap)
+    flagged = [n for n in by_new if reasons[n["id"]]]
+    for n in reversed(by_new):  # oldest first
+        if reasons[n["id"]]:
+            continue
+        days = _days_since(n.get("modified_at") or "")
+        if len(flagged) < must or days >= stale_days:
+            reasons[n["id"]].append(f"not modified for {days} days")
+            flagged.append(n)
+    order = {"made by SOPHIE": 0, "no sources": 1, "untitled": 1, "near-duplicate": 2, "not modified": 3}
+    rank = lambda n: (min(order[next(k for k in order if r.startswith(k))] for r in reasons[n["id"]]),  # noqa: E731
+                      str(n.get("modified_at") or ""))
+    cands = [{"id": n["id"], "title": n.get("title") or "(untitled)", "modified": str(n.get("modified_at") or "")[:10],
+              "sources": counts.get(n["id"]), "reasons": reasons[n["id"]]} for n in sorted(flagged, key=rank)]
+    return {"total": len(items), "cap": cap, "must_delete": must, "candidates": cands}
+
+
+def purge_text(report: dict) -> str:
+    """The report for the model and /nlm purge: totals, then one numbered line per candidate (full ids)."""
+    if report.get("error"):
+        return f"error: {report['error']}"
+    head = (f"NotebookLM: {report['total']} notebooks, cap {report['cap']} (SOPHIE_NLM_MAX_NOTEBOOKS). "
+            + (f"**{report['must_delete']} must go** to get under the cap. " if report["must_delete"] else
+               f"{report['cap'] - report['total']} left before the cap. ")
+            + "Notebooks SOPHIE made come first.")
+    if not report["candidates"]:
+        return head + "\nNothing redundant found."
+    rows = [f"{i:>3}. {c['title']} — {'; '.join(c['reasons'])} · {c['sources'] if c['sources'] is not None else '?'} "
+            f"sources · modified {c['modified']} · `{c['id']}`" for i, c in enumerate(report["candidates"], 1)]
+    return "\n".join([head, "Candidates (most redundant first):", *rows,
+                      "Show these to the user and delete only the ones they pick (nlm_delete takes several ids; "
+                      "deleting is permanent, with the notebook's sources and generated content)."])
+
+
 def create(title: str) -> tuple[bool, str]:
-    """Create a notebook: (True, its full id) or (False, the error)."""
+    """Create a notebook: (True, its full id) or (False, the error). Refused at the cap (max_notebooks)."""
+    if full := _room():
+        return False, full
     ok, out = _run_cli(["create", title, "--json"], timeout=60)
     data = _json(out)
     err = _failed(ok, out, data)
     nid = str((data.get("notebook") or {}).get("id") or "")
-    return (False, err or f"no notebook id in: {out[:300]}") if err or not nid else (True, nid)
+    if err or not nid:
+        return False, err or f"no notebook id in: {out[:300]}"
+    record_created(nid, title)
+    return True, nid
 
 
 def add_file(notebook_id: str, path: Path | str, title: str = "", wait: int = 600) -> tuple[bool, str]:
@@ -249,10 +480,12 @@ def make_tools(cwd: Path, settings=None) -> tuple[list, list[str]]:
         t = title.strip()
         if not t:
             return "error: title is required"
-        ok, out = _run_cli(["create", t], timeout=45)
-        if ok:
-            link()
-        return out if ok else f"error: {out}"
+        ok, nid = create(t)  # refused at the cap; recorded as made by SOPHIE
+        if not ok:
+            return f"error: {nid}"
+        _run_cli(["use", nid], timeout=30)
+        link()
+        return f"Created notebook “{t}” — `{nid}` (now the active notebook)."
 
     @tool
     def nlm_sources() -> str:
@@ -327,19 +560,30 @@ def make_tools(cwd: Path, settings=None) -> tuple[list, list[str]]:
         return "\n".join(download(nid, title, list(DOWNLOAD_KINDS) if k == "all" else [k]))
 
     @tool
+    def nlm_purge(stale_days: int = STALE_DAYS) -> str:
+        """Find NotebookLM notebooks worth deleting, without deleting any: the ones SOPHIE made first (created
+        by her, linked to a project, a plugin's working notebook), then no sources, untitled, an older
+        near-duplicate of another notebook's title, and (as many as needed to stay under the cap, or untouched
+        for stale_days) the least recently modified. Use it when the user wants to clean up NotebookLM, or when nlm_create says the account is
+        at the cap; then show the list and delete only what the user picks, with nlm_delete."""
+        return purge_text(purge_candidates(home, stale_days=max(1, int(stale_days))))
+
+    @tool
     def nlm_delete(notebook_id: str) -> str:
-        """Delete a NotebookLM notebook for good, with its sources and generated content (in the user's
-        Google account; cannot be undone). Only when the user asked, e.g. after deleting the project it
-        belonged to. Use the full id from nlm_list or the project's linked notebooks."""
-        nid = notebook_id.strip()
-        if not nid:
+        """Delete NotebookLM notebooks for good, with their sources and generated content (in the user's
+        Google account; cannot be undone). Only the ones the user asked for, e.g. picked from nlm_purge or
+        after deleting the project they belonged to. notebook_id: a full id from nlm_list / nlm_purge, or
+        several separated by commas or spaces."""
+        ids = [x for x in re.split(r"[\s,]+", notebook_id.strip()) if x]
+        if not ids:
             return "error: notebook_id is required"
-        ok, out = delete_notebook(nid)
-        if not ok:
-            return f"error: {out}"
-        if home:
-            store().unlink_notebook(nid)
-        return f"Deleted NotebookLM notebook {nid}. {out}".strip()
+        lines = []
+        for nid in ids:
+            ok, out = delete_notebook(nid)
+            if ok and home:
+                store().unlink_notebook(nid)
+            lines.append(f"Deleted {nid}." if ok else f"error deleting {nid}: {out}")
+        return "\n".join(lines)
 
     @tool
     def nlm_generate(
@@ -373,7 +617,7 @@ def make_tools(cwd: Path, settings=None) -> tuple[list, list[str]]:
         return (f"{out}\nStarted; it runs in NotebookLM. Check with nlm_artifacts: finished files are then copied "
                 "into " + ("the project's cache (notebooklm/ folder)" if project else "SOPHIE_HOME/notebooklm/") + ".")
 
-    read_tools = [nlm_status, nlm_list, nlm_sources, nlm_ask, nlm_artifacts, nlm_download]
+    read_tools = [nlm_status, nlm_list, nlm_sources, nlm_ask, nlm_artifacts, nlm_download, nlm_purge]
     write_tools = [nlm_use, nlm_create, nlm_add_source, nlm_generate, nlm_delete]
     return [*read_tools, *write_tools], [t.name for t in write_tools]
 
@@ -393,6 +637,12 @@ def _command(tools: dict[str, Any]) -> SlashCommand:
             app.markdown(tools["nlm_artifacts"].invoke({}))
         elif sub == "ask" and rest:
             app.markdown(tools["nlm_ask"].invoke({"question": rest}))
+        elif sub == "purge":
+            app.info("checking every notebook (sources, titles, dates)…")
+            app.markdown(tools["nlm_purge"].invoke({}))
+            if hasattr(app, "tell_model"):
+                app.tell_model("/nlm purge listed redundant NotebookLM notebooks. Delete only the ones the user "
+                               "picks, with nlm_delete (several ids at once).")
         elif sub == "use" and rest:
             app.info(tools["nlm_use"].invoke({"notebook_id": rest}))
         elif sub == "login":
@@ -409,11 +659,11 @@ def _command(tools: dict[str, Any]) -> SlashCommand:
                 app.tell_model("/nlm login: the user opened `notebooklm login` in its own window to sign in to "
                                "NotebookLM. When they say it is done, check with nlm_status.")
         else:
-            app.info("usage: /nlm [status | login | list | sources | artifacts | use <id> | ask <question>]")
+            app.info("usage: /nlm [status | login | list | purge | sources | artifacts | use <id> | ask <question>]")
 
     return SlashCommand(
         name="/nlm",
-        usage="[status|login|list|sources|artifacts|use <id>|ask <q>]",
+        usage="[status|login|list|purge|sources|artifacts|use <id>|ask <q>]",
         help="Google NotebookLM via notebooklm-py",
         run=run,
         group="Extensions",
@@ -434,8 +684,10 @@ def load(ctx: PluginContext) -> Plugin | None:
         "- Never wait synchronously for audio/video generation: `nlm_generate` submits async jobs "
         "and you check progress with `nlm_artifacts`, which copies finished files into SOPHIE's cache "
         "(the open project's notebooklm/ folder; `nlm_download` for more).\n"
-        "- Notebooks used while a project is open are linked to it. `nlm_delete` deletes a notebook for good "
+        "- Notebooks used while a project is open are linked to it. `nlm_delete` deletes notebooks for good "
         "(asks first): only when the user wants it, e.g. after deleting its project.\n"
+        f"- The account is kept under {max_notebooks()} notebooks: `nlm_create` refuses at the cap. To clean up, "
+        "`nlm_purge` lists candidates (deletes nothing); the user picks, `nlm_delete` removes them.\n"
         f"- {LOGIN_HINT if not authed else 'If a call fails on auth: ' + LOGIN_HINT}"
     )
     return Plugin(

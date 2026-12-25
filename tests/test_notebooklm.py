@@ -121,3 +121,65 @@ def test_nlm_ask_from_chosen_sources(settings, workspace, monkeypatch):
     tools = {t.name: t for t in notebooklm.make_tools(workspace, settings)[0]}
     assert tools["nlm_ask"].invoke({"question": "Q?", "sources": ["s1", " ", "s2"]}) == "answer"
     assert calls[-1] == ["ask", "-s", "s1", "-s", "s2", "Q?"]
+
+
+def test_purge_lists_sophies_notebooks_first_and_the_cap_holds(settings, workspace, monkeypatch, tmp_path):
+    home = settings.home
+    (home / "papers").mkdir(parents=True)
+    (home / "papers" / "notebooklm.json").write_text(json.dumps(
+        {"notebooks": {"options-vol": "nb-paper"}, "sources": {"raw/a.pdf": "nb-paper/src-1"}}), encoding="utf-8")
+    proj = home / "projects" / "spx"
+    proj.mkdir(parents=True)
+    (proj / "project.json").write_text(json.dumps({"slug": "spx", "name": "spx", "notebooks": [{"id": "nb-proj"}]}),
+                                       encoding="utf-8")
+    books = [
+        {"id": "nb-proj", "title": "spx research", "modified_at": "2026-12-25T00:00:00+00:00"},
+        {"id": "nb-paper", "title": "Paper library: options-vol", "modified_at": "2026-12-25T00:00:00+00:00"},
+        {"id": "nb-empty", "title": "Scratch", "modified_at": "2026-12-20T00:00:00+00:00"},
+        {"id": "nb-new", "title": "Machine Learning Assumptions for Quantitative Trading", "modified_at": "2026-12-01T00:00:00+00:00"},
+        {"id": "nb-dup", "title": "*Machine Learning Assumptions in Quantitative Trading", "modified_at": "2025-10-01T00:00:00+00:00"},
+        {"id": "nb-keep", "title": "The Black Swan", "modified_at": "2026-12-06T00:00:00+00:00"},
+    ]
+    deleted = []
+
+    def fake_run(args, *, timeout=120, cwd=None):
+        if args == ["list", "--json"]:
+            return True, json.dumps({"notebooks": [b for b in books if b["id"] not in deleted], "count": len(books)})
+        if args[:2] == ["source", "list"]:
+            return True, json.dumps({"sources": [] if args[3] == "nb-empty" else [{"id": "s"}]})
+        if args[0] == "delete":
+            deleted.append(args[2])
+            return True, "deleted"
+        if args[0] == "create":
+            return True, json.dumps({"notebook": {"id": "nb-created"}})
+        return True, "ok"
+
+    monkeypatch.setattr(notebooklm, "_cli_path", lambda: "notebooklm")
+    monkeypatch.setattr(notebooklm, "_run_cli", fake_run)
+    monkeypatch.setattr(notebooklm, "_home", lambda: home)
+
+    r = notebooklm.purge_candidates(home, cap=80)
+    ids = [c["id"] for c in r["candidates"]]
+    assert ids[:2] == ["nb-proj", "nb-paper"] or ids[:2] == ["nb-paper", "nb-proj"]  # SOPHIE's notebooks first
+    assert ids[2:] == ["nb-empty", "nb-dup"] and "nb-keep" not in ids and "nb-new" not in ids  # then empty, dup
+    assert r["must_delete"] == 0 and "74 left before the cap" in notebooklm.purge_text(r)
+    # over the cap: only as many of the oldest untouched as the gap needs (cap 1: 5 must go, 4 flagged + the oldest)
+    over = [c["id"] for c in notebooklm.purge_candidates(home, cap=1)["candidates"]]
+    assert over[-1] == "nb-new" and "nb-keep" not in over
+
+    # the cap holds: no new notebook at it, from the kit or the tool
+    monkeypatch.setenv("SOPHIE_NLM_MAX_NOTEBOOKS", "6")
+    ok, why = notebooklm.create("one more")
+    assert not ok and "at the cap of 6" in why and "nlm_purge" in why
+    tools = {t.name: t for t in notebooklm.load(PluginContext(settings, llm=None, cwd=workspace)).tools}
+    assert "at the cap" in tools["nlm_create"].invoke({"title": "one more"})
+    assert "nlm_purge" in {t for t in tools} and "Candidates" in tools["nlm_purge"].invoke({})
+
+    # delete several at once; the plugin's record and the created list forget them
+    monkeypatch.setenv("SOPHIE_NLM_MAX_NOTEBOOKS", "80")
+    assert notebooklm.create("fresh") == (True, "nb-created")
+    assert "nb-created" in notebooklm.sophie_created(home)
+    out = tools["nlm_delete"].invoke({"notebook_id": "nb-paper, nb-created"})
+    assert out.count("Deleted") == 2
+    assert json.loads((home / "papers" / "notebooklm.json").read_text(encoding="utf-8")) == {"notebooks": {}, "sources": {}}
+    assert "nb-created" not in notebooklm.sophie_created(home)

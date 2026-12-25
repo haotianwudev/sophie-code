@@ -22,6 +22,14 @@ def scripted(*replies: AIMessage) -> ScriptedModel:
 
 
 @pytest.fixture(autouse=True)
+def no_real_notebooklm_home(tmp_path, monkeypatch):
+    """The NotebookLM kit records the notebooks SOPHIE creates in SOPHIE_HOME: never the real one in tests."""
+    from sophie_code.extensions import notebooklm
+
+    monkeypatch.setattr(notebooklm, "_home", lambda: tmp_path / "nlm-home")
+
+
+@pytest.fixture(autouse=True)
 def isolated_environ():
     """config_set writes os.environ directly (so /reload sees it); never let that leak between tests."""
     import os
