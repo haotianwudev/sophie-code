@@ -52,6 +52,8 @@ params:
 - `entry_filter` + `features`: enter only on dates where a pandas expression over a `series`
   dataset holds, e.g. `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
   Feature values on a date must be known at that date's close (no look-ahead in the series).
+  `features` alone is allowed and unused (a study's base can set it once for every variant, its
+  unfiltered `{}` variant included); it must still name a series dataset.
 - simulation: `capital` (100000), `quantity` (1), `max_positions` (1), `multiplier` (100),
   `selector` nearest | highest_premium | lowest_premium | first
 
@@ -137,11 +139,21 @@ def filter_dates(home, features: str, expr: str, start=None, end=None) -> set:
 
 
 def check_filter(home, params: dict, start=None, end=None) -> list[str]:
-    """Spec errors for `entry_filter` + `features`: both or neither, a series dataset, an expression that runs and
-    matches some date. An engine's check() adds these to its own."""
+    """Spec errors for `entry_filter` + `features`: an entry_filter needs features (a series dataset), and the
+    expression must run and match some date. `features` alone is allowed and unused (a study sets it once in its base
+    spec, so its unfiltered variants carry it too), but it must still name a series dataset, so a typo is caught.
+    An engine's check() adds these to its own."""
     flt, feats = params.get("entry_filter"), params.get("features")
-    if bool(flt) != bool(feats):
-        return ["entry_filter and features go together: a series dataset and an expression over it"]
+    if flt and not feats:
+        return ["entry_filter needs features: the series dataset the expression reads (e.g. \"features\": \"spx_features\")"]
+    if feats and not flt:
+        from sophie_code.quant import datasets
+
+        try:
+            ds = datasets.get(home, str(feats))
+        except Exception as exc:  # noqa: BLE001 - shown to the model as a spec problem
+            return [f"features: {exc}"]
+        return [] if ds.role == "series" else [f"features names a series dataset; {ds.name} is {ds.role}"]
     if not flt:
         return []
     try:

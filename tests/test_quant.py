@@ -393,7 +393,7 @@ def test_series_spot_join_and_entry_filter(tmp_path):
     entries = set(RunStore(home).trades(run["run_id"])["entry_date"])
     allowed = set(f.loc[f["signal"], "date"])
     assert entries and entries <= allowed and any("entries limited" in n for n in run["notes"])
-    with pytest.raises(runner.RunError, match="go together"):
+    with pytest.raises(runner.RunError, match="needs features"):
         runner.run_spec(home, {**SPEC, "data": "bare", "params": {**SPEC["params"], "entry_filter": "signal"}})
     with pytest.raises(runner.RunError, match="entry_filter"):
         runner.run_spec(home, {**spec, "params": {**spec["params"], "entry_filter": "no_such_col > 1"}})

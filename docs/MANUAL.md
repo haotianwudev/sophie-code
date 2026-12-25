@@ -380,6 +380,8 @@ by whatever keeps the dataset current, with `ok`, `summary` and a time such as `
 it, and a backtest warns when it says `ok: false` or when the data ends before the spec's `end`. The SPX chain
 uses sophie-pipeline's `data/spx_chain_sync/sync_status.json`.
 Entry filters use a `series` dataset: `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
+`features` without `entry_filter` is allowed (unused), so a study can set it once in its base spec. A study checks
+every variant's spec when it is created and again before in_sample runs any, so a bad variant leaves nothing behind.
 
 **Big data goes to Parquet.** SOPHIE keeps her own state in SQLite, but multi-year market data is
 smaller and faster as Parquet: `python -m sophie_code.quant to-parquet spx_2021` (or ask SOPHIE) copies a

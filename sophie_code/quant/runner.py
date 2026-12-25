@@ -15,10 +15,19 @@ class RunError(ValueError):
     pass
 
 
-def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None = None) -> dict:
-    """Validate, run (or fetch from the store) and save one spec. Returns the stored run record plus
-    `cached` and `seconds`. Raises RunError / SpecError / DatasetError with a message for the model.
-    `project`: the open project; the run (new or from the store) is tagged with it."""
+def check_spec(home: QuantHome, raw_spec) -> list[str]:
+    """Everything run_spec checks before it runs, as a list of problems (empty: the spec would run). Nothing is
+    run or stored; a study checks all its variants with it before it saves or runs any."""
+    try:
+        _validated(home, raw_spec)
+    except (RunError, SpecError, datasets.DatasetError) as exc:
+        text = str(exc)
+        return text.split("spec problems:\n- ", 1)[1].split("\n- ") if text.startswith("spec problems:") else [text]
+    return []
+
+
+def _validated(home: QuantHome, raw_spec):
+    """(spec, engine, dataset, warnings) or a RunError / SpecError / DatasetError."""
     spec = Spec.parse(raw_spec)
     try:
         engine = engines.get(spec.engine, home)
@@ -35,6 +44,14 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None
     errors, warns = engine.check(spec, ds)
     if errors:
         raise RunError("spec problems:\n- " + "\n- ".join(errors))
+    return spec, engine, ds, warns
+
+
+def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None = None) -> dict:
+    """Validate, run (or fetch from the store) and save one spec. Returns the stored run record plus
+    `cached` and `seconds`. Raises RunError / SpecError / DatasetError with a message for the model.
+    `project`: the open project; the run (new or from the store) is tagged with it."""
+    spec, engine, ds, warns = _validated(home, raw_spec)
     run_id = spec.run_id(engine.version(), ds.fingerprint())
     store = RunStore(home)
     if not force:

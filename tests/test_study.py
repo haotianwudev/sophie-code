@@ -82,3 +82,33 @@ def test_root_is_the_open_project_else_the_plugins_folder(tmp_path):
 
     assert study.root(SimpleNamespace(home=tmp_path, project=None), "factor/strategies") == tmp_path / "factor" / "strategies"
     assert study.root(SimpleNamespace(home=tmp_path, project="p1"), "x").parts[-2:] == ("p1", "strategies")
+
+
+def test_variants_are_checked_before_anything_is_saved_or_run(tmp_path):
+    """A bad variant spec fails create without writing the study, and in_sample checks every variant before running
+    the first (a later bad one once left an orphan run and a study stuck in `proposed`)."""
+    def check(spec):
+        return ["x must be below 2"] if spec["params"]["x"] >= 2 else []
+
+    with pytest.raises(study.StudyError, match=r"(?s)nothing was run.*- b: x must be below 2"):
+        _make(tmp_path, check=check)
+    assert not (tmp_path / "strategies" / "mom-test").exists()
+    st = _make(tmp_path)  # no check at create: saved
+    ran = []
+    with pytest.raises(study.StudyError, match="- b: x must be below 2"):
+        st.run_in_sample(lambda s: ran.append(s) or {"run_id": "r"}, check=check)
+    assert ran == [] and st.data["status"] == "proposed"
+    out = st.run_in_sample(lambda s: {"run_id": s["name"]}, check=lambda s: [])
+    assert set(out) == {"a", "b"} and st.data["status"] == "in_sample"
+
+
+def test_check_spec_lists_problems_without_running(tmp_path):
+    from sophie_code.config import Settings
+    from sophie_code.quant import runner
+    from sophie_code.quant.home import QuantHome
+
+    home = QuantHome.from_settings(Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=(),
+                                            quant_data_dir=str(tmp_path / "big")))
+    probs = runner.check_spec(home, {"engine": "options", "data": "nope", "start": "2020-01-01", "end": "2020-12-31",
+                                     "params": {"strategy": "short_puts"}})
+    assert probs and "nope" in probs[0]

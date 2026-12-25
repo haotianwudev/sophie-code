@@ -100,7 +100,9 @@ class Study:
     # ---- create ----
     @classmethod
     def create(cls, base: Path, name: str, hypothesis: str, base_spec: dict, variants: dict, kill: list,
-               holdout_start: str, grid: dict | None = None) -> "Study":
+               holdout_start: str, grid: dict | None = None, check=None) -> "Study":
+        """check: spec -> list of problems (runner.check_spec bound to a home); every variant's in-sample spec is
+        checked before anything is written, so a bad spec never leaves a study that cannot run."""
         name = name.strip().lower()
         if not NAME_RE.match(name):
             raise StudyError("name: lowercase letters, digits, - and _ (e.g. vrp-filter-short-put)")
@@ -126,6 +128,8 @@ class Study:
                 "runs": {"in_sample": {}, "walk_forward": None, "holdout": None}, "verdict": None,
                 "created": datetime.now().isoformat(timespec="seconds")}
         st = cls(base / name, data)
+        if check is not None:
+            st.check_variants(check)
         st.log("proposed")
         st.save()
         return st
@@ -150,10 +154,20 @@ class Study:
         if STAGES.index(stage) > STAGES.index(self.data["status"]):
             self.data["status"] = stage
 
+    def check_variants(self, check) -> None:
+        """StudyError naming every variant whose in-sample spec has problems (check: spec -> list of problems)."""
+        bad = [f"- {v}: {e}" for v in self.data["variants"] for e in check(self.spec(v, end=self.in_sample_end))]
+        if bad:
+            raise StudyError("spec problems (nothing was run or saved):\n" + "\n".join(bad))
+
     # ---- stages ----
-    def run_in_sample(self, run_spec) -> dict:
+    def run_in_sample(self, run_spec, check=None) -> dict:
+        """Run every variant to the day before holdout_start. check (as in create): all variants are checked
+        first, so a bad one stops the stage before any variant runs."""
         if self.data["status"] in ("holdout", "accepted", "rejected"):
             raise StudyError("the holdout has run; in-sample runs would now be chosen with the answer in view")
+        if check is not None:
+            self.check_variants(check)
         out = {}
         for v in self.data["variants"]:
             r = run_spec(self.spec(v, end=self.in_sample_end))

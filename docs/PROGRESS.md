@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.17: `features` without `entry_filter`; studies check every variant first
+
+From SOPHIE's own proposal (improvements/20261225-153313-allow-features-param-without-entry-filter…, seen twice in
+project spx-write-rules: 4 of 5 v3 studies blocked).
+- **`check_filter`** (`quant/engines/options.py`): `features` alone is allowed (a study's base sets it once, so its
+  unfiltered `{}` variants carry it) and unused, but must name a series dataset (typos still caught);
+  `entry_filter` without `features` is still an error ("entry_filter needs features").
+- **`runner.check_spec(home, spec)`**: everything run_spec checks, as a list of problems, nothing run or stored
+  (run_spec now shares `_validated`).
+- **`Study.create(..., check=)` and `Study.run_in_sample(run_spec, check=)`** (`check_variants`): every variant's
+  in-sample spec is checked before the study is written and before the first variant runs, so a bad variant no
+  longer leaves an unrunnable `proposed` study or an orphan run (vrp-weekly-daily's 5123f57c9115). Both research
+  plugins pass `check`.
+- **Verified:** this suite green (new: features alone, a typo, a bad variant stops create and in_sample before any run).
+
 ## 2026-12-25 — v0.28.16: SOPHIE proposes her own improvements (sophie_propose)
 
 - **The user's call:** whatever SOPHIE needs improved is surfaced like an error: a text file that pops up, and

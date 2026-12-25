@@ -84,7 +84,11 @@ def test_filter_dates_and_check_filter(tmp_path):
     got = filter_dates(home, "FEATS", "x < 3", "2021-01-01", "2021-12-31")
     assert sorted(got) == list(days[:3])
     assert check_filter(home, {}) == []
-    assert "go together" in check_filter(home, {"entry_filter": "x < 3"})[0]
+    assert "needs features" in check_filter(home, {"entry_filter": "x < 3"})[0]
+    # features alone: allowed (a study's base sets it for every variant), but it must name a series dataset
+    assert check_filter(home, {"features": "feats"}) == []
+    assert check_filter(home, {"features": "featz"})  # a typo is still caught
+    assert "series dataset" in check_filter(home, {"features": "bars"})[0]
     assert "series dataset" in check_filter(home, {"entry_filter": "x < 3", "features": "bars"})[0]
     assert "entry_filter" in check_filter(home, {"entry_filter": "nope > 1", "features": "feats"})[0]
     assert "matched no dates" in check_filter(home, {"entry_filter": "x > 1e9", "features": "feats"})[0]
