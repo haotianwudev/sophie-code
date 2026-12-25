@@ -1,6 +1,6 @@
 ---
 name: sophie-code-dev
-description: Develop SOPHIE, the terminal coding agent in this repo. Use before changing any code, test, script or doc here: how it is built, how to extend it, how to test it offline and live, the gotchas already hit, and the definition of done.
+description: "Develop SOPHIE, the terminal coding agent in this repo. Use before changing any code, test, script or doc here: how it is built, how to extend it, how to test it offline and live, the gotchas already hit, and the definition of done."
 ---
 
 # Developing SOPHIE
