@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.13: SOPHIE locks sophie-paper-research 0.4.1; paper_facts checked live
+
+- **Plugin 0.4.1:** `paper_facts` lists SOPHIE's datasets with what each covers (shared with `paper_ideas`), so the
+  model judges `replicable` without searching: in the first live run it made about 45 calls (shell, web search,
+  grep) after the facts to find what data exists; with the list, 6 calls.
+- **Live, on Gemini 3.5 Flash, headless (`sophie -n`), the real library:** "re-score <paper> the proper way" →
+  `paper_facts` first (reused the options-vol notebook, uploaded the PDF, saved the cited facts) → `paper_score`.
+  Coval & Shumway 2001: 90 from its page → 70; Carr & Wu 2009: 86 → 66 (in sample only, before costs, no drawdowns;
+  1996-2003 vs `spx_chain` 2010 on). With Bondarenko 2014 (94 → 70), page-only scores ran about 20 points high.
+- **State:** NotebookLM notebook "Paper library: options-vol" (`f764a6cb…`) holds 3 papers; facts in
+  `SOPHIE_HOME/papers/facts/`.
+- **Next:** re-score Wysocki 2025 and Augustin et al. 2021 (scored from their pages today), then the rest of the
+  library through `paper_facts`; the factor and unsorted fields need their own notebooks (ask the user first).
+
 ## 2026-12-25 — v0.28.12: a NotebookLM kit for plugins; paper facts from NotebookLM (papers 0.4.0)
 
 - **Why:** scoring papers from their wiki pages was too kind. On Gemini 3.5 Flash, five option-writing papers
