@@ -34,3 +34,4 @@
 ## [2026-12-24] update | quant/quant-research: links the option research plugin
 ## [2026-12-24] update | extensions/plugins: links the option research plugin
 ## [2026-12-24] update | Updated extensions/factor-research (Factor research (sophie-factor-research))
+## [2026-12-24] update | Updated quant/quant-research (Quant research: datasets, engines, runs)

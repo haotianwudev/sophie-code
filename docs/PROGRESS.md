@@ -692,6 +692,20 @@ by year, read through DuckDB, for market data**.
   out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
   checked in headless Chrome.
 
+## 2026-12-24 — v0.27.5: one study record for the research plugins (`quant/study.py`)
+
+**What changed**
+- `quant/study.py`: the study record sophie-option-research built (hypothesis and kill criteria written first,
+  in-sample variants, optional walk-forward, one holdout scored once, a verdict) moves into the core, unchanged, so
+  the factor plugin's strategies use the same lifecycle instead of a second copy. New: `Study.KIND` (each plugin's
+  subclass stamps `kind` on its records; a record without one is an options study), `root(settings, fallback)`,
+  `study_dirs(home, fallback, kind)` for each plugin's viewer tab, `ann_vol` as a kill metric.
+- sophie-option-research switches to it (its `study.py` is a subclass with `KIND = "options"`).
+
+**Verified**
+- `tests/test_study.py` (refusals, the order of stages, the holdout once, kinds and listing by kind, the root);
+  sophie-option-research's 18 tests pass on the core record.
+
 ## 2026-12-24 — v0.27.4: the factor research plugin installs with SOPHIE (the `factor` extra)
 
 **What changed**

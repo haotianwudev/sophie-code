@@ -6,7 +6,7 @@ type: overview
 date: 2026-12-24
 summary: "How SOPHIE runs backtests from specs on tested engines (optopsy, qlib), with shared metrics, red flags, sweeps and one results store."
 labels: ["SOPHIE"]
-topics: ["backtest", "dataset status", "datasets", "fundamentals", "membership", "optopsy", "point in time", "qlib", "red flags", "root", "spec", "spot", "sweep"]
+topics: ["backtest", "dataset status", "datasets", "fundamentals", "holdout", "kill criteria", "membership", "optopsy", "point in time", "qlib", "red flags", "root", "spec", "spot", "study", "sweep"]
 related: [extensions/factor-research, projects/projects-and-progress, quant/option-research, viewer/runs-and-data]
 ---
 
@@ -36,6 +36,11 @@ metrics and red flags to every result and stores it (`quant/runner.py:run_spec`)
   [[quant/option-research|option research plugin]], `qlib_ls` from the factor research plugin.
 - **Runs** (`quant/store.py`): content-addressed run ids; `runs.sqlite` plus equity and trades Parquet; tagged
   with projects.
+- **Studies** (`quant/study.py`): the research plugins' shared record of one question, in
+  `<project>/strategies/<name>/`: hypothesis and kill criteria first, variants run in-sample (to the day before
+  the holdout), optional walk-forward, ONE holdout scored once, then accepted or rejected by the kill criteria on
+  the holdout's out-of-sample numbers. Option studies (`option_study`) and factor strategies (`factor_strategy`)
+  are both Studies, told apart by `kind`.
 - **Out of sample:** `oos_start` in the spec splits in-sample and out-of-sample metrics.
 - **Sweeps** (`quant/sweep.py`): Optuna, scored in-sample only, Deflated Sharpe, the winner rerun with `oos_start`.
 - **Red flags** travel with every result: few trades, PSR < 0.95, Sharpe > 3, near-zero IC, survivors only.
