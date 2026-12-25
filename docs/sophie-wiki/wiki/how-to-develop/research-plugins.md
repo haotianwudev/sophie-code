@@ -21,7 +21,7 @@ own domain.
 |---|---|---|---|---|
 | sophie-paper-research | `sophie_paper_research` | `papers` extra (git source in sophie-code's lock) | plugin `papers`, viewer tab Papers; script `sophie-papers` | [[how-it-works/paper-research|Paper research]] |
 | sophie-factor-research | `sophie_factor_research` | `factor` extra (git source) | plugin `factor`, engine `qlib_ls` | [[how-it-works/factor-research|Factor research]] |
-| sophie-option-research | `sophie_option_research` | **by hand**: `uv pip install -e <repo> --python .venv`; a full `uv sync` removes it | plugin `options`, engine `options_roll`, viewer tab Options | [[how-it-works/option-research|Option research]] |
+| sophie-option-research | `sophie_option_research` | `options` extra (git source) | plugin `options`, engine `options_roll`, viewer tab Options | [[how-it-works/option-research|Option research]] |
 
 The entry point groups are `sophie_code.plugins` (`load(ctx) -> Plugin | None`: tools, prompt section,
 commands), `sophie_code.quant_engines` (an `Engine` class) and `sophie_code.viewer_tabs` (a function returning a
@@ -34,7 +34,7 @@ commands), `sophie_code.quant_engines` (an `Engine` class) and `sophie_code.view
 | tools, prompt, commands, approvals | `extensions.plugins`: `Plugin`, `PluginContext` (settings, the session's `llm`, cwd), `SlashCommand`; `ask_before` for tools that change things |
 | to load only where it works | `require_api(1, "<plugin>")` (refuses an older SOPHIE with a clear message; `PLUGIN_API` is the kit's version) and `needs("duckdb", …)` (return None when an optional module is missing) |
 | a numbered list command | `extensions.plugins.list_command(name, usage, help, rows=, card=, hint=, actions=)`: the list, a card per number, bare numbers after the list, `all`, words like `status` |
-| a viewer tab | `extensions.viewer`: `ViewerTab(..., shared_header=True)` (send only the content; the viewer writes the shared header with the tab marked), `COMMON_JS` (`__COMMON_JS__`): `esc`, `mdRender(text, {wikilink})` (headings, bullets, tables, bold, code, links; a 12-hex run id links to the Runs tab), `stageStrip(stages, current)`; the shared stylesheet classes (`.btn`, `.card`, `.kpi`, `.pill`) |
+| a viewer tab | `extensions.viewer`: `ViewerTab(..., shared_header=True)` (a tab that fails to load is listed in `TAB_ERRORS`, shown by `/viewer` and on the viewer's console) (send only the content; the viewer writes the shared header with the tab marked), `COMMON_JS` (`__COMMON_JS__`): `esc`, `mdRender(text, {wikilink})` (headings, bullets, tables, bold, code, links; a 12-hex run id links to the Runs tab), `stageStrip(stages, current)`; the shared stylesheet classes (`.btn`, `.card`, `.kpi`, `.pill`) |
 | files no reader sees half of | `core/files.py:atomic_write(path, text or bytes)` |
 | data | `quant.datasets` (register, `get`, `load` with pushdown); a sync job's status file read through `Dataset.status` (`ok`, `summary`, `synced_at`) |
 | backtests | `quant.runner.run_spec` (the one way to run), `quant.store.RunStore`, `quant.sweep.run_sweep`, `quant.walkforward.walk_forward` (rolling windows on sweeps; stitched out-of-sample trades and daily returns, so engines without trades get one too); an engine is an `Engine` or, for another Python environment, an `IsolatedEngine` with a worker that imports nothing from `sophie_code` |
@@ -60,11 +60,13 @@ commands), `sophie_code.quant_engines` (an `Engine` class) and `sophie_code.view
 1. Change the plugin in its repo. Test with SOPHIE's environment
    (`F:\workspace\sophie-code\.venv\Scripts\python.exe -m pytest -q` from the repo) or its own (`uv run pytest`,
    which installs SOPHIE from GitHub, so a core change must be pushed first).
-2. Commit and push the plugin. For an extra, run `uv lock --upgrade-package <name>` in sophie-code and commit
-   `uv.lock`. A hand-installed plugin needs no lock change.
-3. A piece another plugin could use goes into the core as a generic extension point, with its own version
+2. Commit and push the plugin, then run `uv lock --upgrade-package <name>` in sophie-code and commit `uv.lock`.
+   While you develop it editable (`uv pip install -e <repo> --python .venv`), `uv run` and `uv sync` put the
+   locked release back: run tests with `.venv`'s python and reinstall after a sync.
+3. sophie-code's CI (`plugins` job) runs every plugin's suite, from its main branch, against each core commit.
+4. A piece another plugin could use goes into the core as a generic extension point, with its own version
    bump and tests, before the plugin uses it.
-4. Update the plugin's `how-it-works/` page when the change makes it wrong.
+5. Update the plugin's `how-it-works/` page when the change makes it wrong.
 
 ## The kit and what is left
 The review of 2026-12-24 (`docs/plans/plugin-kit.md`) found the plugins copying the same pieces; v0.28.0 put

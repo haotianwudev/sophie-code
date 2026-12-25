@@ -3,6 +3,28 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.28.1: all three research plugins install with SOPHIE; their suites run in CI; a viewer fix
+
+**What changed**
+- The `options` extra: sophie-option-research is a git source in `uv.lock` like `papers` and `factor` (and in
+  `all`), so a `uv sync` no longer removes it. The lock moves to papers 0.3.0, options 0.2.0 and factor 0.4.0, all three
+  on the kit.
+- CI: a `plugins` job runs each plugin repo's own suite (its main, installed editable over the locked release)
+  against every core commit.
+- Viewer: `python -m sophie_code.extensions.viewer` served no plugin tab. Under `-m` the file is loaded twice, and
+  `viewer_tabs` checked the tabs against `__main__.ViewerTab`; found by the session building the Factors tab.
+  `viewer_tabs` now uses the module's class, `__main__` runs the imported module's `main`, and a tab that fails
+  to load lands in `TAB_ERRORS`, shown by `/viewer` (and noted for SOPHIE) and on the viewer's console.
+
+**Verified**
+- Full suite green, ruff F clean; `tests/test_kit.py` reproduces the double load. Each plugin's suite on this core
+  (papers 9, options 18, factor 16).
+- `python -m sophie_code.extensions.viewer` on the real home: `/`, `/projects`, `/options`, `/papers`, `/factors`
+  all 200. The Options and Projects tabs screenshotted on the shared header and renderer.
+
+**Next**
+- sophie-pipeline: Poetry -> uv.
+
 ## 2026-12-24 — v0.28.0: the plugin kit (`PLUGIN_API` 1)
 
 **What changed** (step 1 of `docs/plans/plugin-kit.md`: what the research plugins copied now lives once here)

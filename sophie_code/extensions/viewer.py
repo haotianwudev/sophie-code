@@ -458,17 +458,29 @@ class ViewerTab:
     shared_header: bool = False
 
 
+# Plugin tabs that failed to load, "<entry point>: <why>" (shown by /viewer and on the viewer's console), like
+# quant.engines.LOAD_ERRORS: a broken tab must not take the viewer down, and must not vanish without a word.
+TAB_ERRORS: list[str] = []
+
+
 def viewer_tabs() -> list[ViewerTab]:
     from importlib.metadata import entry_points
 
-    tabs = []
+    # The class plugins build: this module's own copy. Run as `python -m`, this file is also __main__, whose
+    # ViewerTab is a different class, so an isinstance check against it would drop every plugin tab.
+    from sophie_code.extensions.viewer import ViewerTab as tab_class
+
+    tabs, TAB_ERRORS[:] = [], []
     for ep in entry_points(group=VIEWER_TAB_GROUP):
         try:
             tab = ep.load()()
-        except Exception:  # noqa: BLE001 - one broken tab must not take the viewer down
+        except Exception as exc:  # noqa: BLE001 - one broken tab must not take the viewer down
+            TAB_ERRORS.append(f"{ep.name}: {type(exc).__name__}: {exc}")
             continue
-        if isinstance(tab, ViewerTab):
+        if isinstance(tab, tab_class):
             tabs.append(tab)
+        else:
+            TAB_ERRORS.append(f"{ep.name}: returned {type(tab).__name__}, not a ViewerTab")
     return tabs
 
 
@@ -1094,6 +1106,8 @@ def main(argv: list[str] | None = None) -> None:
     server, _, url = start_viewer(home=settings.home, cwd=cwd, store=store, port=args.port,
                                   open_browser=not args.no_open, db_path=db_path)
     print(f"SOPHIE Viewer running at {url} (Ctrl+C to stop)")
+    for err in TAB_ERRORS:
+        print(f"  tab not loaded: {err}")
     try:
         threading.Event().wait()
     except KeyboardInterrupt:
@@ -1816,4 +1830,7 @@ def load(ctx):
 
 
 if __name__ == "__main__":
-    main()
+    # run the imported module, not this __main__ copy, so plugin tabs and the server share one set of classes
+    from sophie_code.extensions.viewer import main as _main
+
+    _main()

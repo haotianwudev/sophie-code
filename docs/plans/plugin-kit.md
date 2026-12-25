@@ -2,7 +2,7 @@
 
 Status: proposed 2026-12-24 (review across sophie-code 0.27.5, sophie-paper-research 0.2.2,
 sophie-factor-research 0.2.1, sophie-option-research 0.1.1, sophie-pipeline's data plugin). Step 0 (the study
-record) is done: `quant/study.py`, v0.27.5. Step 1 (the core kit) is done: v0.28.0, `PLUGIN_API` 1. Read DESIGN.md §0 first.
+record) is done: `quant/study.py`, v0.27.5. Step 1 (the core kit) is done: v0.28.0, `PLUGIN_API` 1. Step 2: papers 0.3.0, options 0.2.0 and factor 0.4.0 are on it. Step 3 (the options extra, plugin suites in CI) is v0.28.1. Read DESIGN.md §0 first.
 
 ## Verdict: a kit in the core, not a template repo
 

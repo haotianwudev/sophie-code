@@ -437,8 +437,11 @@ def _viewer(app, arg):
         app.info(f"could not start viewer: {exc}")
         return
     label = "reusing" if reused else "started"
-    tell(app, f"/viewer: the user opened SOPHIE's local viewer at {url} (Wiki, Data, Runs, Projects tabs); "
-              "viewer_sql shows a query there.")
+    tabs = ", ".join(["Wiki", "Data", "Runs", "Projects"] + [t.name for t in server.tabs])
+    tell(app, f"/viewer: the user opened SOPHIE's local viewer at {url} ({tabs} tabs); viewer_sql shows a query there."
+              + (f" Plugin tabs that failed to load: {'; '.join(viewer.TAB_ERRORS)}." if viewer.TAB_ERRORS else ""))
+    if viewer.TAB_ERRORS:
+        app.info("viewer tabs that failed to load: " + "; ".join(viewer.TAB_ERRORS))
     app.markdown(
         f"**SOPHIE Viewer {label}:** [{url}]({url})\n"
         f"- Wiki: [{server.url}/]({server.url}/) · SQLite: [{server.url}/sqlite]({server.url}/sqlite)"

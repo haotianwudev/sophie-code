@@ -88,3 +88,4 @@ Read before changing the UI, the quant layer or the viewer. Add a row when a new
 - [[how-to-develop/core-internals|Core internals]]
 - [[how-to-develop/quant-internals|Quant internals]]
 | A plugin under development lost its editable install mid-check | `uv run` (not only `uv sync`) brings `.venv` back to `uv.lock`, which pins the plugin's last locked release | while someone develops a plugin editable, run tests with `.venv/Scripts/python.exe -m pytest`; after any `uv run`/`uv sync`, `uv pip install -e <repo> --python .venv` |
+| `python -m sophie_code.extensions.viewer` served no plugin tab (404), with no error | run as `-m`, the file is loaded twice (`__main__` and the module); plugins build the module's `ViewerTab`, and `isinstance` against `__main__.ViewerTab` dropped them silently | `viewer_tabs` checks the module's class, `__main__` runs the imported module's `main`, and failures go to `TAB_ERRORS` (`test_plugin_tabs_load_when_the_viewer_runs_as_a_script…`) |

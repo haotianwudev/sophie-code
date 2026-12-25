@@ -25,3 +25,31 @@ jobs:
         run: uvx ruff check --select F sophie_code tests
       - name: Offline tests (no model needed)
         run: uv run pytest -q -p no:cacheprovider
+
+  # Each research plugin's own suite against this commit of the core (the kit they build on): a core change
+  # that breaks a plugin fails here, not later in the plugin's repo. The plugins are public repos at main.
+  plugins:
+    runs-on: ubuntu-latest
+    env:
+      SOPHIE_OPEN_ERRORS: "0"
+      PYTHONIOENCODING: utf-8
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [sophie-paper-research, sophie-factor-research, sophie-option-research]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: haotianwudev/${{ matrix.plugin }}
+          path: _plugin
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install SOPHIE (from uv.lock), then the plugin's main editable over its locked release
+        run: |
+          uv sync --all-extras --locked
+          uv pip install --python .venv -e ./_plugin
+      - name: The plugin's offline tests (the venv's python, so uv does not re-sync the lock over the checkout)
+        working-directory: _plugin
+        run: ../.venv/bin/python -m pytest -q -p no:cacheprovider

@@ -169,3 +169,36 @@ def test_bundle_includes_study_records(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert stats["study_records"] == 1 and "## Study Records (1)" in text and "### Study: vrp-test" in text
     assert "#### Verdict" in text  # the record's headings sit under the bundle's
+
+
+def test_plugin_tabs_load_when_the_viewer_runs_as_a_script_and_failures_are_kept(monkeypatch):
+    """`python -m sophie_code.extensions.viewer` loads the file twice (as __main__ and as the module); plugins build
+    the module's ViewerTab, so the check must use that class, or every plugin tab silently vanishes."""
+    import importlib.metadata
+    import importlib.util
+
+    from sophie_code.extensions import viewer
+
+    class EP:
+        def __init__(self, name, fn):
+            self.name, self.fn = name, fn
+
+        def load(self):
+            return self.fn
+
+    def good():
+        return viewer.ViewerTab("Good", "/good", lambda: "", "/api/good", None, shared_header=True)
+
+    def broken():
+        raise RuntimeError("no data")
+
+    monkeypatch.setattr(importlib.metadata, "entry_points",
+                        lambda group=None: [EP("good", good), EP("broken", broken), EP("odd", lambda: 42)])
+    spec = importlib.util.spec_from_file_location("viewer_as_main", viewer.__file__)
+    as_main = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(__import__("sys").modules, "viewer_as_main", as_main)
+    spec.loader.exec_module(as_main)   # a second copy of the module, like __main__ under -m
+    assert as_main.ViewerTab is not viewer.ViewerTab
+    tabs = as_main.viewer_tabs()
+    assert [t.path for t in tabs] == ["/good"]
+    assert as_main.TAB_ERRORS == ["broken: RuntimeError: no data", "odd: returned int, not a ViewerTab"]

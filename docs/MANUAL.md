@@ -556,9 +556,8 @@ research (`factor_report`) and the `qlib_ls` long/short backtest engine; more la
 
 ### Option research
 
-A separate repo, [sophie-option-research](https://github.com/haotianwudev/sophie-option-research): install it into
-SOPHIE once with `uv pip install -e F:\workspace\sophie-option-research --python F:\workspace\sophie-code\.venv`
-(again after a full `uv sync`). Ask in plain words: "is the option data current?", "compare no-roll vs defensive
+A separate repo, [sophie-option-research](https://github.com/haotianwudev/sophie-option-research), installed with
+SOPHIE as her `options` extra (`uv sync --all-extras`). Ask in plain words: "is the option data current?", "compare no-roll vs defensive
 rolls on SPXW short puts 2024-2026", "set up a study: selling puts only when the VRP is rich beats selling every
 month". It adds:
 - **studies**, run in a fixed order: the hypothesis and kill criteria first, then in-sample variants, an optional
