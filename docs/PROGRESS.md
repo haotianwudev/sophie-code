@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.25: engine loading is thread-safe (parallel backtest_guide calls)
+
+- **From SOPHIE's proposal** (`improvements/20261225-165814-thread-safe-lazy-engine-loading…`): three
+  `backtest_guide` calls in one turn run in parallel threads; the second saw `_tried` already set and returned with a
+  half-filled registry ("No engine 'options' … none loaded"). `quant/engines._load` now runs under a re-entrant lock:
+  a caller waits for a load in progress. Test: four threads during a slow import all see the engine (fails without
+  the lock).
+- **Process note:** v0.28.24's commit chain piped pytest into `tail`, so a flaky failure (1 of 240, not reproduced in
+  two reruns, likely this race) did not stop the push. Commits now gate on pytest's own exit code.
+
 ## 2026-12-25 — v0.28.24: SOPHIE locks sophie-paper-research 0.6.0 (PDFs checked before raw/ and NotebookLM)
 
 - **From SOPHIE's proposal** (`improvements/20261225-165508-verify-pdf-readability…`): the file filed as Coval & Shumway

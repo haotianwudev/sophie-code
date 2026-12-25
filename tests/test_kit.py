@@ -240,3 +240,38 @@ def test_engine_loading_retries_after_a_failure_and_the_guide_says_why(tmp_path,
     monkeypatch.setattr(engines.importlib, "import_module", real)
     text = guide.invoke({"engine": ""})
     assert "`options`" in text and engines._loaded and not engines.LOAD_ERRORS
+
+
+def test_engine_load_waits_for_a_load_in_progress(monkeypatch):
+    """Parallel tool calls: while one thread is loading, another waits for it instead of seeing a half-filled
+    registry (SOPHIE's proposal: backtest_guide said "no engine 'options'" when called three at a time)."""
+    import importlib
+    import threading
+    import time
+
+    from sophie_code.quant import engines
+
+    monkeypatch.setattr(engines, "_REGISTRY", {})
+    monkeypatch.setattr(engines, "_loaded", False)
+    monkeypatch.setattr(engines, "_tried", float("-inf"))
+    real = importlib.import_module
+
+    class Slow(engines.Engine):
+        name, role, equity_basis = "slow_engine", "series", "daily"
+
+    def slow_import(name, *a, **k):
+        if name in engines.BUILTIN:
+            time.sleep(0.2)                       # a slow import: the other threads arrive meanwhile
+            engines.register(Slow)
+            return None
+        return real(name, *a, **k)
+
+    monkeypatch.setattr(engines.importlib, "import_module", slow_import)
+    monkeypatch.setattr("importlib.metadata.entry_points", lambda group=None: [])
+    seen = []
+    threads = [threading.Thread(target=lambda: seen.append(set(engines.engine_classes()))) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(seen) == 4 and all("slow_engine" in s for s in seen) and engines._loaded

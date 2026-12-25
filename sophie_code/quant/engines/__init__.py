@@ -22,6 +22,7 @@ and runs a worker script in its own environment (see qlib.py).
 from __future__ import annotations
 
 import importlib
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -74,6 +75,9 @@ LOAD_ERRORS: list[str] = []
 _loaded = False
 _tried = float("-inf")
 RETRY_SECONDS = 10.0
+# Tool calls run in parallel threads: a second caller waits for a load in progress instead of seeing a half-filled
+# registry ("no engine 'options'"; SOPHIE's proposal of 2026-12-25). Re-entrant: an engine module may call back.
+_LOCK = threading.RLock()
 
 
 def register(cls: type[Engine]) -> type[Engine]:
@@ -87,6 +91,13 @@ def _load() -> None:
     """Import the built-in engines and the plugins' entry points, once. A failure is recorded in LOAD_ERRORS and
     tried again on the next call (only a clean pass is final): a load that failed once (a package being replaced
     under a running SOPHIE by `uv sync`) used to leave the registry empty for the rest of the process."""
+    if _loaded:
+        return
+    with _LOCK:
+        _load_locked()
+
+
+def _load_locked() -> None:
     global _loaded, _tried
     import time
 
