@@ -15,7 +15,7 @@ from pathlib import Path
 from sophie_code.quant.engines import Engine, EngineResult, register
 
 SIM_KEYS = {"capital": 100_000.0, "quantity": 1, "max_positions": 1, "multiplier": 100, "selector": "nearest"}
-EXTRA_KEYS = {"strategy", "entry_weekdays", "entry_filter", "features"}
+EXTRA_KEYS = {"strategy", "entry_weekdays", "entry_filter", "features", "root"}
 INT_KEYS = {"max_entry_dte", "exit_dte", "exit_dte_tolerance", "dte_interval", "max_hold_days", "quantity",
             "max_positions", "multiplier", "reference_volume", "front_dte_min", "front_dte_max", "back_dte_min",
             "back_dte_max"}
@@ -44,6 +44,11 @@ params:
   `commission` per contract (e.g. 0.65)
 - calendars/diagonals: `front_dte_min/max`, `back_dte_min/max`
 - `entry_weekdays`: e.g. ["mon"] to enter only on Mondays
+- `root`: trade only these option classes (exact names from the chain's `root` column), e.g. "SPXW"
+  (PM-settled, every weekday) or "SPX" (AM-settled monthlies). The two trade side by side with the same
+  strikes and dates but settle differently, so a chain holding both should name one. A source that cannot
+  tell them apart may use its own label (the SPX archive's 2010-2023 rows are "SPX_UNSPLIT"): name it too,
+  e.g. ["SPXW", "SPX_UNSPLIT"], to keep those years.
 - `entry_filter` + `features`: enter only on dates where a pandas expression over a `series`
   dataset holds, e.g. `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
   Feature values on a date must be known at that date's close (no look-ahead in the series).
@@ -60,6 +65,58 @@ Caveat: equity moves only when a trade closes (positions are not marked daily), 
 drawdown are understated and Sharpe overstated. Compare runs with each other, not with daily-marked
 strategies.
 """
+
+
+def roots_of(params: dict) -> tuple[str, ...] | None:
+    root = params.get("root")
+    if not root:
+        return None
+    return tuple(str(r).strip() for r in ([root] if isinstance(root, str) else root))
+
+
+def datasets_columns(ds) -> set:
+    """Standard names this dataset can supply (its mapping applied)."""
+    from sophie_code.quant import datasets
+
+    available = set(datasets.source_columns(ds))
+    inverse = {v: k for k, v in ds.columns.items()}
+    return {inverse.get(c, c) for c in available}
+
+
+DROP_REASONS = {
+    "no_spot": "had no underlying price (neither in the chain nor in its spot dataset)",
+    "no_quotes": "had no live quotes (every bid and ask 0: captured after the close, or a dead feed)",
+    "root": "had no contracts of the chosen root",
+}
+
+
+def dropped_warnings(dropped: dict, start, end) -> list[str]:
+    """One warning per reason whole quote dates were lost inside the entry window [start, end]."""
+    out = []
+    for reason, days in dropped.items():
+        days = [d for d in days if (not start or d >= str(start)[:10]) and (not end or d <= str(end)[:10])]
+        if days:
+            shown = ", ".join(days[:5]) + (f" and {len(days) - 5} more" if len(days) > 5 else "")
+            out.append(f"{len(days)} quote date(s) left out: {DROP_REASONS.get(reason, reason)}: {shown}")
+    return out
+
+
+def freshness_warnings(ds, chain, end) -> list[str]:
+    """The dataset's own status when it is not ok, and a chain that stops before `end`."""
+    import pandas as pd
+
+    from sophie_code.quant import datasets
+
+    out = []
+    st = datasets.read_status(ds)
+    if st and not st["ok"]:
+        out.append(f"{ds.name} status ({st.get('as_of') or 'no time'}) is not ok: {st['summary'] or 'see its status file'}")
+    if end and not chain.empty:
+        last = pd.Timestamp(chain["quote_date"].max())
+        if last < pd.Timestamp(end) - pd.Timedelta(days=4):  # a long weekend is not a gap
+            out.append(f"{ds.name} ends {last:%Y-%m-%d}, before end {str(end)[:10]}: no entries or exits after "
+                       "that, and trades still open there end with the data")
+    return out
 
 
 def _op():
@@ -122,7 +179,8 @@ class OptionsEngine(Engine):
     def version(self) -> str:
         from importlib.metadata import version
 
-        return f"optopsy-{version('optopsy')}/3"
+        # /4: root filter; the chain's own underlying_price wins over the joined spot; no-spot rows dropped
+        return f"optopsy-{version('optopsy')}/4"
 
     def guide(self) -> str:
         from importlib.metadata import version
@@ -137,6 +195,7 @@ class OptionsEngine(Engine):
         p.pop("entry_weekdays", None)
         p.pop("entry_filter", None)
         p.pop("features", None)
+        p.pop("root", None)
         sim = {k: p.pop(k, v) for k, v in SIM_KEYS.items()}
         for k in list(p):
             v = p[k]
@@ -172,6 +231,13 @@ class OptionsEngine(Engine):
                 width = float(v.get("max", 0)) - float(v.get("min", 0))
                 if width < 0.04:
                     warns.append(f"{k} band is only {width:.2f} wide: likely few or zero trades")
+        root = spec.params.get("root")
+        if root is not None:
+            names = [root] if isinstance(root, str) else root
+            if not isinstance(names, list) or not names or not all(isinstance(r, str) and r.strip() for r in names):
+                errors.append('root is an option class or a non-empty list of them, like "SPXW" or ["SPXW", "SPX_UNSPLIT"]')
+            elif "root" not in {k for k in datasets_columns(ds)}:
+                errors.append(f"root given, but {ds.name} has no root column")
         days = spec.params.get("entry_weekdays")
         if days is not None and (not isinstance(days, list) or not days
                                  or any(str(d).lower()[:3] not in WEEKDAYS[:5] for d in days)):
@@ -216,10 +282,12 @@ class OptionsEngine(Engine):
         if spec.end:
             load_end = (pd.Timestamp(spec.end) + pd.Timedelta(days=max_dte + 7)).strftime("%Y-%m-%d")
         chain = datasets.load(ds, start=spec.start, end=load_end, max_dte=max_dte,
-                              option_types=option_types_for(strategy), home=self.home)
+                              option_types=option_types_for(strategy), home=self.home, roots=roots_of(spec.params))
+        lost = dropped_warnings(chain.attrs.get("dropped_days", {}), spec.start, spec.end)
+        lost += freshness_warnings(ds, chain, spec.end)
         if chain.empty:
             return EngineResult(equity=pd.Series(dtype=float), trades=pd.DataFrame({"pnl": []}),
-                                warnings=["the dataset has no quotes in this date range / DTE window"])
+                                warnings=["the dataset has no quotes in this date range / DTE window", *lost])
         entry = chain[["underlying_symbol", "quote_date"]].drop_duplicates()
         if spec.start:
             entry = entry[entry["quote_date"] >= pd.Timestamp(spec.start)]
@@ -253,7 +321,9 @@ class OptionsEngine(Engine):
         equity = capital + closed.reindex(calendar.union(closed.index), fill_value=0.0).cumsum()
         equity = equity.reindex(calendar).ffill().fillna(capital)
 
-        warns = []
+        warns = list(lost)
+        if roots_of(spec.params):
+            notes.append(f"roots {list(roots_of(spec.params))} only")
         if not len(log):
             warns.append(f"zero trades: check the delta bands and max_entry_dte={kwargs.get('max_entry_dte', 90)} "
                          "against what the chain has (datasets describe), and the date range")

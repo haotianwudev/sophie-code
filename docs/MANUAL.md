@@ -355,8 +355,22 @@ uv run --project F:\workspace\sophie-code python -m sophie_code.quant add us_lar
 
 SQLite, Parquet (a file or a folder) and CSV all work, on any drive.
 
-An option chain without a price column (like the unified SPX archive) takes the SPX price by date from
-another dataset: `--spot spx_features:spx_close` (a series column) or `--spot spx_daily` (a bars close).
+An option chain without a price column takes the SPX price by date from another dataset:
+`--spot spx_features:spx_close` (a series column) or `--spot spx_daily` (a bars close). A chain that has its
+own `underlying_price` (the unified SPX archive does, since 2026-12-24: the price its greeks were computed
+with) keeps it; the spot only fills days it lacks.
+
+**Option classes.** A chain with a `root` column can be limited to classes with the `root` param:
+`"root": "SPXW"` (PM-settled, every weekday) or `"SPX"` (AM-settled monthlies). The SPX archive cannot tell the
+two apart before 2024 and labels those rows `SPX_UNSPLIT`, so `"root": ["SPXW", "SPX_UNSPLIT"]` keeps those years.
+
+**Lost days are reported.** When whole quote dates drop out of a backtest (no price, no live quotes, or no
+contracts of the chosen root), the result says how many and which, instead of the days silently vanishing.
+
+**Dataset status.** `--status <file.json>` (or `status=` when SOPHIE registers it) names a status file written
+by whatever keeps the dataset current, with `ok`, `summary` and a time such as `synced_at`. `datasets` shows
+it, and a backtest warns when it says `ok: false` or when the data ends before the spec's `end`. The SPX chain
+uses sophie-pipeline's `data/spx_chain_sync/sync_status.json`.
 Entry filters use a `series` dataset: `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
 
 **Big data goes to Parquet.** SOPHIE keeps her own state in SQLite, but multi-year market data is

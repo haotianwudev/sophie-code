@@ -35,6 +35,10 @@ def _fmt_describe(d: dict) -> str:
         lines.append(f"- columns: {', '.join(d['columns'])}")
     if d.get("mapping"):
         lines.append(f"- mapping (standard: source): {d['mapping']}")
+    st = d.get("status")
+    if st:
+        head = "OK" if st["ok"] else "NEEDS ATTENTION"
+        lines.append(f"- status ({st.get('as_of') or 'no time'}): {head}" + (f" - {st['summary']}" if st["summary"] else ""))
     return "\n".join(lines)
 
 
@@ -87,7 +91,7 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
 
     @tool
     def dataset_add(name: str, path: str, role: str, table: str = "", columns: dict | None = None,
-                    description: str = "", spot: str = "") -> str:
+                    description: str = "", spot: str = "", status: str = "") -> str:
         """Register a data file as a named dataset for backtests.
         role: option_chain (needs quote_date, expiration, strike, option_type, bid, ask, delta,
         underlying_price), bars (date, symbol, close [, open, high, low, volume, factor, sector]),
@@ -98,13 +102,16 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
         {"quote_date": "biz_date", "option_type": "type"}. role series: one row per date, any columns
         (VIX, a feature matrix for entry filters). spot: for an option_chain without an
         underlying_price column, where the price comes from, joined by date: a bars dataset name (its
-        close), or "series_name:column" (e.g. "spx_features:spx_close")."""
+        close), or "series_name:column" (e.g. "spx_features:spx_close"); a chain that has its own
+        underlying_price keeps it and the spot only fills gaps. status: a JSON file a sync job writes
+        ({"ok", "summary", "synced_at"}); describe shows it and backtests warn when it is not ok."""
         try:
             spot_cfg = None
             if spot:
                 sname, _, col = spot.partition(":")
                 spot_cfg = {"dataset": sname.strip().lower(), **({"column": col.strip()} if col else {})}
-            ds, warns = datasets.add(home, name, path, role, table or None, columns, description, spot_cfg)
+            ds, warns = datasets.add(home, name, path, role, table or None, columns, description, spot_cfg,
+                                     status or None)
         except EXPECTED as exc:
             return f"Error: {exc}"
         out = f"Registered `{ds.name}`.\n\n" + _fmt_describe(datasets.describe(ds))

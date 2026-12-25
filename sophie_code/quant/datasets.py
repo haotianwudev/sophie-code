@@ -34,7 +34,9 @@ ROLES: dict[str, dict] = {
     "option_chain": {
         "date": "quote_date",
         "required": ["quote_date", "expiration", "strike", "option_type", "bid", "ask", "delta", "underlying_price"],
-        "optional": ["underlying_symbol", "volume", "open_interest", "implied_volatility", "gamma", "theta", "vega"],
+        # root: the option class (SPX AM-settled monthlies vs SPXW PM-settled weeklies trade side by side)
+        "optional": ["underlying_symbol", "root", "volume", "open_interest", "implied_volatility", "gamma", "theta",
+                     "vega"],
     },
     "bars": {
         "date": "date",
@@ -75,6 +77,9 @@ class Dataset:
     # the chain is loaded: {"dataset": <bars>, "symbol": "SPX"} (its close) or {"dataset": <series>,
     # "column": "spx_close"}
     spot: dict | None = None
+    # A JSON file written by whatever keeps this dataset current (a sync job): {"ok": bool, "summary": str,
+    # plus a time such as "synced_at"}. Shown by describe; a run warns when it says ok is false.
+    status: str | None = None
 
     @property
     def p(self) -> Path:
@@ -156,7 +161,8 @@ def get(home: QuantHome, name: str) -> Dataset:
 
 
 def add(home: QuantHome, name: str, path: str, role: str, table: str | None = None,
-        columns: dict | None = None, description: str = "", spot: dict | str | None = None) -> tuple[Dataset, list[str]]:
+        columns: dict | None = None, description: str = "", spot: dict | str | None = None,
+        status: str | None = None) -> tuple[Dataset, list[str]]:
     """Validate and register (or replace) a dataset. Returns it and any warnings; raises on errors."""
     name = name.strip().lower()
     if not NAME_RE.match(name):
@@ -169,8 +175,11 @@ def add(home: QuantHome, name: str, path: str, role: str, table: str | None = No
     if isinstance(spot, str):
         spot = {"dataset": spot} if spot.strip() else None
     ds = Dataset(name=name, path=str(p.resolve()), role=role, table=table, columns=dict(columns or {}),
-                 description=description, spot=spot or None)
+                 description=description, spot=spot or None,
+                 status=str(Path(status).expanduser().resolve()) if status else None)
     warnings: list[str] = []
+    if ds.status and not Path(ds.status).is_file():
+        warnings.append(f"status file {ds.status} does not exist yet")
     if role == "qlib":
         for sub in ("calendars", "instruments", "features"):
             if not (p / sub).is_dir():
@@ -260,9 +269,27 @@ def source_columns(ds: Dataset) -> list[str]:
         return [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {_duck_from(ds)}").fetchall()]
 
 
+STATUS_TIMES = ("synced_at", "checked_at", "updated_at", "as_of")
+
+
+def read_status(ds: Dataset) -> dict | None:
+    """The dataset's status file, reduced to {"ok", "summary", "as_of"}; None when it has none. A file that
+    cannot be read is itself a status (ok false), never an exception."""
+    if not ds.status:
+        return None
+    try:
+        raw = json.loads(Path(ds.status).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "summary": f"status file unreadable: {exc}", "as_of": None}
+    as_of = next((raw[k] for k in STATUS_TIMES if raw.get(k)), None)
+    return {"ok": bool(raw.get("ok", True)), "summary": str(raw.get("summary") or "")[:600], "as_of": as_of}
+
+
 def describe(ds: Dataset) -> dict:
     """Rows, date range and columns, cheaply (SQLite: MAX(rowid) and the date column's index)."""
     out: dict = {"name": ds.name, "role": ds.role, "path": ds.path, "description": ds.description}
+    if ds.status:
+        out["status"] = read_status(ds)
     if ds.kind == "qlib":
         cal = ds.p / "calendars" / "day.txt"
         days = cal.read_text().split() if cal.is_file() else []
@@ -303,12 +330,15 @@ _CACHE_LOCK = threading.Lock()
 
 
 def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None, end: str | None = None,
-         max_dte: int | None = None, option_types: tuple[str, ...] | None = None, home: QuantHome | None = None):
+         max_dte: int | None = None, option_types: tuple[str, ...] | None = None, home: QuantHome | None = None,
+         roots: tuple[str, ...] | None = None):
     """A DataFrame with standard column names, rows with the role's date in [start, end].
 
-    For option chains, `max_dte` and `option_types` are pushed into the query (days to expiry only
-    fall, so a contract outside max_dte now can never come back into range) and the frame is
-    normalised for the engines: datetime64[ns] dates, option_type 'c'/'p', unquotable rows dropped.
+    For option chains, `max_dte`, `option_types` and `roots` (exact option classes, e.g. ("SPXW",)) are
+    pushed into the query (days to expiry only fall, so a contract outside max_dte now can never come back
+    into range) and the frame is normalised for the engines: datetime64[ns] dates, option_type 'c'/'p',
+    unquotable rows and rows without a spot dropped. Whole quote dates lost that way are listed in
+    `df.attrs["dropped_days"]` ({reason: [dates]}), so an engine can say so instead of a day vanishing.
     """
     import pandas as pd
 
@@ -316,7 +346,8 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
     if ds.kind == "qlib":
         raise DatasetError(f"{ds.name} is a qlib folder; only the qlib engine reads it")
     cols = list(columns) if columns else None
-    key = (ds.name, ds.fingerprint(), tuple(cols or ()), start, end, max_dte, option_types)
+    roots = tuple(str(r) for r in roots) if roots else None
+    key = (ds.name, ds.fingerprint(), tuple(cols or ()), start, end, max_dte, option_types, roots)
     with _CACHE_LOCK:
         if key in _CACHE:
             _CACHE.move_to_end(key)
@@ -324,6 +355,8 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
             # a column changes only its own frame, never the cached one, and nothing is duplicated.
             return _CACHE[key].copy(deep=False)
     available = set(source_columns(ds))
+    if roots and ds.src("root") not in available:
+        raise DatasetError(f"{ds.name} has no root column, so it cannot be limited to roots {list(roots)}")
     if cols is None and ds.role == "series":  # every column, the date under its standard name
         inverse = {v: k for k, v in ds.columns.items()}
         cols = [inverse.get(c, c) for c in source_columns(ds)]
@@ -357,6 +390,14 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
         ot = _q(ds.src("option_type"))
         where.append(f"lower(substr({ot}, 1, 1)) IN ({', '.join('?' * len(option_types))})")
         params.extend(option_types)
+    dates_before_roots = None
+    if ds.role == "option_chain" and roots:
+        # the dates that had quotes of any class, so days the root filter empties can be reported
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        dates_before_roots = _distinct_dates(ds, clause, params)
+        rt = _q(ds.src("root"))
+        where.append(f"{rt} IN ({', '.join('?' * len(roots))})")
+        params.extend(roots)
     select = ", ".join(f"{_q(ds.src(c))} AS {_q(c)}" for c in cols)
     clause = (" WHERE " + " AND ".join(where)) if where else ""
     if ds.kind == "sqlite":
@@ -368,9 +409,19 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
         with _duck() as con:
             df = con.execute(f"SELECT {select} FROM {_duck_from(ds)}{clause}", params).df()
     if ds.role == "option_chain":
-        if "underlying_price" not in df.columns and ds.spot:
-            df = _join_spot(df, ds, home, start, end)
+        dropped: dict[str, list] = {}
+        if dates_before_roots is not None:
+            dropped["root"] = sorted(dates_before_roots - _dates(df))
+        before = _dates(df)
+        if ds.spot and ("underlying_price" not in df.columns or df["underlying_price"].isna().any()):
+            df = _join_spot(df, ds, home, start, end)   # fills only what the chain lacks
+        if "underlying_price" in df.columns:
+            df = df[df["underlying_price"].notna()]
+        dropped["no_spot"] = sorted(before - _dates(df))
+        before = _dates(df)
         df = _normalise_chain(df, ds)
+        dropped["no_quotes"] = sorted(before - _dates(df))
+        df.attrs["dropped_days"] = {k: v for k, v in dropped.items() if v}
     elif ds.role == "series":
         df["date"] = pd.to_datetime(df["date"]).dt.normalize().astype("datetime64[ns]")
         df = df.sort_values("date").reset_index(drop=True)
@@ -391,10 +442,31 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
     return df.copy(deep=False)
 
 
+def _dates(df) -> set:
+    import pandas as pd
+
+    if df.empty:
+        return set()
+    return set(pd.to_datetime(df["quote_date"]).dt.normalize().dt.strftime("%Y-%m-%d").unique())
+
+
+def _distinct_dates(ds: Dataset, clause: str, params: list) -> set:
+    import pandas as pd
+
+    qd = _q(ds.src("quote_date"))
+    if ds.kind == "sqlite":
+        with _connect(ds.p) as conn:
+            rows = conn.execute(f"SELECT DISTINCT {qd} FROM {_q(ds.table)}{clause}", params).fetchall()
+    else:
+        with _duck() as con:
+            rows = con.execute(f"SELECT DISTINCT {qd} FROM {_duck_from(ds)}{clause}", params).fetchall()
+    return {pd.Timestamp(r[0]).strftime("%Y-%m-%d") for r in rows}
+
+
 def _join_spot(df, ds: Dataset, home: QuantHome | None, start, end):
     """The chain's underlying_price from another dataset on the same date: a bars dataset's close
-    (optionally one symbol) or a series dataset's column. Rows on dates it does not cover are dropped
-    (an engine cannot price them)."""
+    (optionally one symbol) or a series dataset's column. Fills only rows without one: a chain that
+    stores its own spot (the one its greeks were computed with) keeps it."""
     import pandas as pd
 
     if home is None:
@@ -412,8 +484,10 @@ def _join_spot(df, ds: Dataset, home: QuantHome | None, start, end):
         spot = bars.groupby("date")["close"].last().rename("underlying_price")
     spot = spot[~spot.index.duplicated(keep="last")]
     qd = pd.to_datetime(df["quote_date"]).dt.normalize().astype("datetime64[ns]")
-    df = df.assign(underlying_price=qd.map(spot))
-    return df[df["underlying_price"].notna()]
+    joined = qd.map(spot)
+    if "underlying_price" in df.columns:
+        joined = pd.to_numeric(df["underlying_price"], errors="coerce").fillna(joined)
+    return df.assign(underlying_price=joined)
 
 
 def _normalise_chain(df, ds: Dataset):

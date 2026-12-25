@@ -6,7 +6,7 @@ type: overview
 date: 2026-12-24
 summary: "How SOPHIE runs backtests from specs on tested engines (optopsy, qlib), with shared metrics, red flags, sweeps and one results store."
 labels: ["SOPHIE"]
-topics: ["backtest", "datasets", "fundamentals", "membership", "optopsy", "point in time", "qlib", "red flags", "spec", "sweep"]
+topics: ["backtest", "dataset status", "datasets", "fundamentals", "membership", "optopsy", "point in time", "qlib", "red flags", "root", "spec", "spot", "sweep"]
 related: [viewer/runs-and-data, projects/projects-and-progress]
 ---
 
@@ -17,6 +17,14 @@ metrics and red flags to every result and stores it (`quant/runner.py:run_spec`)
 ## Parts
 - **Datasets** (`quant/datasets.py`): named once, with a role (option_chain, bars, series, fundamentals,
   membership, qlib, table) and a column mapping; SQLite, Parquet (by year), CSV.
+- **Option chains**: a chain's own `underlying_price` (the price its greeks used) wins; a `spot` dataset only
+  fills days without one. A `root` column (option class: SPX vs SPXW) can be filtered with the `root` engine
+  param; the SPX archive labels 2010-2023 `SPX_UNSPLIT` because its source cannot tell them apart. Whole quote
+  dates lost to no price, no live quotes or the root filter are listed (`df.attrs["dropped_days"]`) and become
+  result warnings.
+- **Dataset status**: a dataset may name a status file (`ok`, `summary`, `synced_at`) written by whatever
+  keeps it current; `datasets` shows it and a backtest warns when it is not ok or the data ends before `end`.
+  `spx_chain` uses sophie-pipeline's spx_chain_sync status.
 - **Point-in-time stock data for qlib** (`quant_setup("build_qlib_data", fundamentals=, membership=)`,
   `quant/qlib_data.py`): a `fundamentals` dataset (symbol, field, value, available) becomes daily `$<field>`
   values usable only from the date each became known, carried forward at most 378 trading days; a

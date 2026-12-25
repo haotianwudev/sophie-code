@@ -3,6 +3,33 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.26.0: option chains with root and their own spot; lost days and dataset status reported
+
+**What changed**
+- `quant/datasets.py`: `root` is an optional option_chain column; `load(roots=)` pushes an exact class filter
+  into the query. A chain's own `underlying_price` wins and a `spot` dataset only fills gaps; rows still
+  without a price are dropped. Whole quote dates lost to no spot, no live quotes or the root filter are listed
+  in `df.attrs["dropped_days"]`. `Dataset.status`: a JSON file a sync job writes (`ok`, `summary`, a time),
+  read by `read_status`, shown by `describe` / the `datasets` tool; `dataset_add(status=)`, CLI `--status`.
+- `quant/engines/options.py` (`/4`): `root` param (str or list, checked; refused on a chain without a root
+  column); warnings for dropped quote dates (`dropped_warnings`), a dataset status that is not ok and a chain
+  that ends before `end` (`freshness_warnings`).
+- Registry: `spx_chain` maps `implied_volatility` to `iv` and names sophie-pipeline's
+  `data/spx_chain_sync/sync_status.json` as its status. The archive itself (sophie-pipeline) now has `root`
+  kept per source, `underlying_price` on every day, no non-session days, and a daily sync.
+
+**Verified**
+- Offline suite green, with the staged files alone (another session's uncommitted plugin work left out);
+  new `tests/test_quant_chains.py` (a year=/month=/day= archive with two roots, an `SPX_UNSPLIT` month, a day
+  with no spot, one filled from the spot dataset, one with no quotes; root filter, refusals, warnings, status).
+- Real data: SPXW-only vs both roots, 30-delta short put 2024-01-02..2026-11-20: 118 vs 117 trades, return
+  68.3% vs 68.2%, so the pre-2024 SPX_UNSPLIT years are usable for this kind of strategy.
+- Live on Qwen: "backtest ... SPXW contracts only" -> `backtest_guide`, then a spec with `root: SPXW`; the answer
+  listed the dataset-status warning with the others.
+
+**Next**
+- The options-research gaps (daily mark-to-market, P&L by Greek, stress scenarios): `docs/plans/options-research.md`.
+
 ## 2026-12-24 — v0.25.0: point-in-time fundamentals, sectors and index membership for qlib (factor long/short step 1)
 
 **What changed**
