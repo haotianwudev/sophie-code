@@ -151,6 +151,14 @@ def test_slash_viewer_replaces_wiki_viewer(tmp_path, monkeypatch):
         cmd.run(app, f"sql {db_path}")
         assert opened and "/sqlite?db=" in opened[-1]
         assert app.msgs and "SOPHIE Viewer started" in app.msgs[-1][1]
+        # a plugin tab by name: /viewer <tab> opens its page (any query after it is passed on)
+        tab = viewer.ViewerTab(name="Gadgets", path="/gadgets", body=lambda: "<main>g</main>", api_prefix="/api/gadgets",
+                               api=lambda *a: (200, {}), shared_header=True)
+        monkeypatch.setattr(viewer, "viewer_tabs", lambda: [tab])
+        cmd.run(app, "gadgets id=x/y")
+        assert opened[-1].endswith("/gadgets?id=x/y")
+        cmd.run(app, "nonsense")
+        assert "gadgets" in app.msgs[-1][1]  # the usage lists the installed plugin tabs
         cmd.run(app, "off")
         assert app.msgs[-1] == ("info", "viewer stopped")
         cmd.run(app, "stop")  # stop and close still work, and say so when nothing is running

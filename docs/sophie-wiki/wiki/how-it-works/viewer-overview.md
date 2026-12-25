@@ -11,7 +11,7 @@ related: [how-it-works/research-panel, how-it-works/runs-and-data, how-it-works/
 ---
 
 ## Overview
-`/viewer` opens one loopback web app per workspace (`extensions/viewer.py:UnifiedViewerServer`).
+`/viewer` opens one loopback web app per workspace (`extensions/viewer.py:UnifiedViewerServer`). `/viewer <tab>` opens a plugin's tab directly by its name or path (`/viewer factors`, `/viewer options`; anything after the name goes on as its query, e.g. `/viewer factors id=<project>/<name>`); the usage message lists the installed plugin tabs.
 
 ## Tabs
 | Tab | Route | Shows |

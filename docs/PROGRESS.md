@@ -857,6 +857,16 @@ by year, read through DuckDB, for market data**.
   out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
   checked in headless Chrome.
 
+## 2026-12-25 — v0.28.6: `/viewer <tab>` opens a plugin's tab
+
+**What changed**
+- `/viewer factors` (or `options`, `papers`, a plugin tab's name or path) opens that tab; anything after the name is
+  its query (`/viewer factors id=us-factor-ls/value-ep`). The usage message lists the installed plugin tabs. Found
+  live: SOPHIE told the user to run `/viewer factors`, which printed the usage message.
+
+**Verified**
+- `tests/test_viewer.py` (a fake plugin tab opened by name with a query; the usage lists it); suite green.
+
 ## 2026-12-24 — docs: fundamentals and the first accepted factor strategy (sophie-factor-research 0.5.1)
 
 **What changed** (docs only; the 0.5.1 lock went in with v0.28.5)

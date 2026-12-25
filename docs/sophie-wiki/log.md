@@ -49,3 +49,4 @@
 ## [2026-12-24] update | spx_features: rsi6 and rsi12 (options 0.2.2)
 ## [2026-12-24] update | options_roll early closes + max_open; rolling features (options 0.2.3)
 ## [2026-12-24] update | Updated how-it-works/factor-research (Factor research (sophie-factor-research))
+## [2026-12-24] update | Updated how-it-works/viewer-overview (The viewer: tabs, settings and safety)
