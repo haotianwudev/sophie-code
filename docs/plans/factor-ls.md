@@ -6,4 +6,4 @@ The plan now lives with the code it describes, in the standalone plugin repo **s
 What stays in sophie-code is generic: step 1 (v0.25.0), the `fundamentals` and `membership` dataset roles,
 bars' `sector`, and point-in-time fields / lenient markets in `build_qlib_data`. Anything else the plugin needs
 from the core is added here as an extension point, never as a factor-specific branch. SOPHIE's own wiki page
-about it: `docs/sophie-wiki/wiki/extensions/factor-research.md`.
+about it: `how-it-works/factor-research` in SOPHIE's own wiki (`F:\workspace\sophie-wiki`).

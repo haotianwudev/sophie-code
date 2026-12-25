@@ -72,6 +72,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
         ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
         ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
+        ("SOPHIE_SELF_WIKI_DIR", "", "SOPHIE's own wiki (about herself), its own folder and repo; empty = sophie-wiki next to the sophie-code repo"),
         ("SOPHIE_SKILL_DIRS", DEFAULT_SKILL_DIRS, "other agents' skill folders, read in place: label=folder, separated by ; (empty = none)"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
@@ -178,6 +179,8 @@ class Settings:
     entry_point_plugins: bool = True
     # Optional LLM Wiki root; when unset, auto-detected if cwd has wiki/ plus index.md, raw/, or log.md.
     wiki_dir: str | None = field(default_factory=lambda: _env("SOPHIE_WIKI_DIR"))
+    # SOPHIE's own wiki (extensions/selfwiki.py); unset = sophie-wiki/ next to the repo.
+    self_wiki_dir: str | None = field(default_factory=lambda: _env("SOPHIE_SELF_WIKI_DIR"))
     # Quant research (sophie_code/quant): where built data goes, and the separate qlib environment.
     quant_data_dir: str | None = field(default_factory=lambda: _env("SOPHIE_QUANT_DATA"))
     qlib_python: str | None = field(default_factory=lambda: _env("SOPHIE_QLIB_PYTHON"))

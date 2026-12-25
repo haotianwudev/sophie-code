@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import pytest
 
 from sophie_code.extensions import wiki, wiki_viewer
 
@@ -184,10 +185,30 @@ def test_dns_rebinding_hosts_are_refused_and_page_is_local_first(tmp_path):
     assert "(https?:|mailto:)" in html  # only web and mail links become clickable
 
 
+def test_sophies_own_wiki_is_found_in_its_own_folder(settings, workspace, tmp_path, monkeypatch):
+    from sophie_code.extensions import selfwiki
+    from sophie_code.extensions.plugins import PluginContext
+
+    own = tmp_path / "my-sophie-wiki"
+    (own / "wiki" / "how-it-works").mkdir(parents=True)
+    (own / "wiki" / "how-it-works" / "overview.md").write_text("---\ntitle: Overview\n---\n## Overview\nhi\n", encoding="utf-8")
+    assert selfwiki.find_root(str(own)) == own.resolve()                      # the setting wins
+    assert selfwiki.find_root(str(tmp_path / "missing")) is None               # a wrong setting finds nothing
+    monkeypatch.setenv("SOPHIE_SELF_WIKI_DIR", str(own))
+    assert selfwiki.find_root() == own.resolve()                               # read from the environment too
+    assert selfwiki.DEFAULT_DIR == selfwiki.REPO.parent / "sophie-wiki"        # unset = beside the repo, like quant-wiki
+    assert selfwiki.DOCS == selfwiki.REPO / "docs"                             # DESIGN/MANUAL stay in the code repo
+    assert selfwiki.load(PluginContext(settings.with_(self_wiki_dir=str(own)), None, workspace, None)).name == "selfwiki"
+    assert selfwiki.load(PluginContext(settings.with_(self_wiki_dir=str(tmp_path / "missing")), None, workspace, None)) is None
+
+
 def test_sophies_own_wiki_is_separate_read_only_and_answers_design_questions(settings, workspace):
     from sophie_code.extensions import selfwiki
     from sophie_code.extensions.plugins import PluginContext
 
+    root = selfwiki.find_root()
+    if root is None:
+        pytest.skip("SOPHIE's own wiki (its own repo) is not on this machine")
     plugin = selfwiki.load(PluginContext(settings, None, workspace, None))
     assert plugin is not None and plugin.name == "selfwiki" and plugin.ask_before == []
     names = {t.name for t in plugin.tools}
@@ -201,12 +222,12 @@ def test_sophies_own_wiki_is_separate_read_only_and_answers_design_questions(set
     assert "how-it-works/research-panel" in hits
     page = tools["sophie_wiki_read"].invoke({"path": "how-it-works/research-bundle-notebooklm", "heading": "What happens next"})
     assert "nlm_add_source" in page and "nlm_ask" in page
-    # the repo's SOPHIE wiki stays consistent: no broken links, orphans or index drift
+    # SOPHIE's wiki stays consistent: no broken links, orphans or index drift
     from sophie_code.extensions.wiki import WikiStore
 
-    lint = WikiStore(selfwiki.ROOT).lint()
+    lint = WikiStore(root).lint()
     assert lint["broken_links"] == [] and lint["orphans"] == [] and lint["index_stale"] == [] and lint["pages"] >= 30
-    parts = {p.split("/", 1)[0] for p in WikiStore(selfwiki.ROOT).load_pages()}
+    parts = {p.split("/", 1)[0] for p in WikiStore(root).load_pages()}
     assert parts == {"how-it-works", "how-to-develop"}  # the two parts, nothing else
 
 

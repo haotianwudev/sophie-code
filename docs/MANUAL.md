@@ -618,7 +618,9 @@ backlog.
 
 ### Asking SOPHIE about herself
 
-SOPHIE has her own wiki (`docs/sophie-wiki/` in the repo, separate from yours), in two parts: **how it
+SOPHIE has her own wiki, separate from yours and kept, like yours, as its own folder and local git repo
+(`sophie-wiki/` next to the sophie-code repo, or set `SOPHIE_SELF_WIKI_DIR` in `~/sophie-code-cache/.env`),
+in two parts: **how it
 works** (`how-it-works/`: each part, from commands and models to the viewer's research panel and the
 NotebookLM workflow) and **how to develop** (`how-to-develop/`: how each part is built). Ask her anything
 about SOPHIE ("what are the parts of the research panel?", "how does the helper model save tokens?",

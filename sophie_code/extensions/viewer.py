@@ -379,10 +379,11 @@ def _json_row(row: tuple) -> list[Any]:
 
 
 def _self_wiki() -> WikiStore | None:
-    """SOPHIE's own wiki (docs/sophie-wiki), when this install has the repo's docs."""
-    from sophie_code.extensions.selfwiki import ROOT
+    """SOPHIE's own wiki (its own folder: SOPHIE_SELF_WIKI_DIR or sophie-wiki/ next to the repo), when it is there."""
+    from sophie_code.extensions.selfwiki import find_root
 
-    return WikiStore(ROOT) if (ROOT / "wiki").is_dir() else None
+    root = find_root()
+    return WikiStore(root) if root is not None else None
 
 
 SELF_WIKI_ABOUT = ("SOPHIE's own wiki, read-only: how-it-works pages say what each part of SOPHIE does and how to use it, "
@@ -986,7 +987,7 @@ class UnifiedViewerServer:
         self.home = home
         self.cwd = cwd.resolve()
         self.store = store  # the user's wiki (SOPHIE_WIKI_DIR or found in cwd)
-        # SOPHIE's own wiki (docs/sophie-wiki, read-only), at /?wiki=sophie; True = the repo's, when it is there
+        # SOPHIE's own wiki (read-only), at /?wiki=sophie; True = find it (selfwiki.find_root), when it is there
         self.self_wiki = _self_wiki() if self_wiki is True else (self_wiki or None)
         self.has_runs = home is not None and quant_available()
         self.tabs = viewer_tabs()

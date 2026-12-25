@@ -3,13 +3,13 @@
 Read this first, before working on SOPHIE or one of her plugins. It holds the rules every change follows
 (§0), where things are (§2), the high-level design (§3) and the decisions behind it (§5). The detail (each
 module, recipes, testing, gotchas, safety) is in the **how-to-develop** part of SOPHIE's own wiki
-(`docs/sophie-wiki/wiki/how-to-develop/`); §4 maps it. The skill `.agents/skills/sophie-code-dev/SKILL.md`
+(`wiki/how-to-develop/` in its own repo, `F:\workspace\sophie-wiki`); §4 maps it. The skill `.agents/skills/sophie-code-dev/SKILL.md`
 points here, so Claude Code, agy and SOPHIE herself find it.
 
 > **Keep it current.** A change to the high-level design, a rule or a decision updates this file in the same
 > commit. A change to a module's detail updates its how-to-develop page. A change users would notice updates
 > `docs/MANUAL.md` and the how-it-works page. Every change gets an entry in `docs/PROGRESS.md` (newest first).
-> Wiki pages are written through `WikiStore.write_page` (`docs/sophie-wiki/SCHEMA.md` says how).
+> Wiki pages are written through `WikiStore.write_page` (the wiki repo's `SCHEMA.md` says how).
 
 ---
 
@@ -40,7 +40,8 @@ real mistake or a decision the user made; the details are in the sections named.
    NotebookLM; add it, then ask NotebookLM for a summary). Share that text between the command's note,
    the tool and the prompt instead of writing it three times.
 5. **She can answer questions about herself.** A change that makes a page of SOPHIE's own wiki
-   (`docs/sophie-wiki/`) wrong updates that page, through `WikiStore.write_page`; a new part gets a page in
+   (its own repo: SOPHIE_SELF_WIKI_DIR, default `sophie-wiki/` beside this repo) wrong updates that page,
+   through `WikiStore.write_page`, committed in the wiki repo; a new part gets a page in
    each of its two parts: `how-it-works/` (what it does, how to use it) and `how-to-develop/` (how it is built).
    The user's own wiki (SOPHIE_WIKI_DIR) is never used for SOPHIE's docs.
 6. **She can set herself up.** A new setting goes in `Settings`, `ENV_TEMPLATE`, and, when it goes with
@@ -274,7 +275,8 @@ wiki `how-to-develop/plugins` and wiki `how-to-develop/research-plugins`.
 | risks and their controls | `how-to-develop/safety` |
 | the rules below, in short | `how-to-develop/changing-sophie` |
 
-Wiki pages are at `docs/sophie-wiki/wiki/<path>.md`; SOPHIE reads them with `sophie_wiki_read`.
+Wiki pages are at `<SOPHIE_SELF_WIKI_DIR>/wiki/<path>.md` (here `F:\workspace\sophie-wiki`); SOPHIE reads them
+with `sophie_wiki_read`.
 
 ## 5. Decisions
 
@@ -293,6 +295,10 @@ Wiki pages are at `docs/sophie-wiki/wiki/<path>.md`; SOPHIE reads them with `sop
   skips whole row groups before the offset. CSV counts lines and reads only the requested rows. A
   5M-row file reads a window in 0.3 s at about +76 MB.
 - **Sampling in the client, per model family**, so existing server scripts work unchanged.
+- **SOPHIE's own wiki is its own local repo**, like the user's quant wiki (2026-12-25): docs grow faster than
+  code and are written by several agents, so they get their own history and commits; the public code repo
+  keeps DESIGN, MANUAL and PROGRESS only. `selfwiki.find_root` finds it (SOPHIE_SELF_WIKI_DIR, else
+  `sophie-wiki/` next to the repo); without it the plugin and the viewer's switch stay off and its tests skip.
 - **One home folder** (`~/sophie-code-cache`) for everything the user owns: settings, data, plans.
 - **uv for Python packages**: a lock file, a standalone `.venv`, `uv run` at launch.
 - **Projects as files plus a prompt section**, not a separate memory system: PROGRESS.md and

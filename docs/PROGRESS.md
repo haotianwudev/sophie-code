@@ -3,6 +3,31 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.9: SOPHIE's own wiki is its own local repo, like the quant wiki
+
+- **Moved:** `docs/sophie-wiki/` left this repo for `F:\workspace\sophie-wiki`, a local git repo with no
+  remote (history split out with `git subtree split`, 29 commits). It gets an `AGENTS.md` quick map like
+  quant-wiki's and an updated `SCHEMA.md`; its pages that named the old path were rewritten through
+  `WikiStore.write_page`. DESIGN.md, MANUAL.md and PROGRESS.md stay here.
+- **Found by a setting:** new `SOPHIE_SELF_WIKI_DIR` (`Settings.self_wiki_dir`, ENV_TEMPLATE); empty =
+  `sophie-wiki/` next to this repo. `selfwiki.find_root` replaces the old `selfwiki.ROOT` constant, used by the
+  plugin and the viewer's wiki switch; with no folder both stay off. `~/sophie-code-cache/.env` sets it here.
+- **Tests:** a new test covers the setting, the environment, a missing folder and the default; the wiki's own
+  lint test and `test_bad_plugin_is_reported_not_raised` skip or adapt when the wiki isn't on the machine
+  (GitHub CI).
+- **Docs:** AGENTS.md, README, DESIGN (§0 rule 5, §4, a §5 decision), MANUAL, the sophie-code-dev skill and
+  `plans/factor-ls.md` point to the new home.
+- **Trial-and-error record** (committed in the wiki repo): hub `how-to-develop/experiments-and-ideas` and one
+  page per area, `trials-data-sources`, `trials-factor-research`, `trials-risk-models`, `trials-option-research`,
+  `trials-running-sophie` (tried and runs locally with the command, failed in one line, experience, detailed
+  ideas; rerun scripts in the wiki's `raw/trials/`), seeded with the 2026-12-25 OpenBB 5.0.0 test (free CFTC
+  positioning, Fed stress and SEC text work; CBOE chain, Nasdaq and ECB fail; stress and positioning don't
+  separate SPX selloff bounces, rank correlation ≤ 0.14 over 34 selloffs), the free factor data, the overnight
+  Gemini fallback, and ideas from the factor review.
+
+**Verified:** offline suite green with the wiki present, and the wiki tests skip cleanly with
+`SOPHIE_SELF_WIKI_DIR` pointing nowhere; the wiki lints clean (40 pages).
+
 ## 2026-12-25 — docs: factor plugin review page in SOPHIE's wiki
 
 - New page `how-to-develop/factor-plugin-review` (written through `WikiStore.write_page`, so index.md and log.md

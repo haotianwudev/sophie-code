@@ -58,7 +58,9 @@ cd your-project && sophie        # go; `sophie -c` continues the last conversati
 
 - [docs/MANUAL.md](docs/MANUAL.md): the user manual (commands, keys, configuration, models, plugins)
 - [docs/DESIGN.md](docs/DESIGN.md): the entry point for developers: rules, high-level design, decisions
-- [docs/sophie-wiki/](docs/sophie-wiki/index.md): SOPHIE's own wiki: how each part works, and how to develop it
+- SOPHIE's own wiki (how each part works, and how to develop it) is a separate local wiki and repo, like the
+  user's wiki: `sophie-wiki/` next to this repo, or set `SOPHIE_SELF_WIKI_DIR`. Without it SOPHIE runs, but
+  can't answer questions about herself from it
 - [docs/PROGRESS.md](docs/PROGRESS.md): progress log: what is done, what is next
 
 ## License

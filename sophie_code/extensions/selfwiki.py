@@ -1,5 +1,6 @@
 """SOPHIE's own wiki, as a built-in plugin: what SOPHIE is, how each part works and how it is built,
-as an LLM Wiki in the repo (docs/sophie-wiki/), separate from the user's own wiki. It has two parts:
+as an LLM Wiki in its own local folder and git repo (like the user's quant wiki): SOPHIE_SELF_WIKI_DIR, or
+`sophie-wiki/` next to this repo. It is separate from the user's own wiki. It has two parts:
 `how-it-works/` (what each part does and how to use it) and `how-to-develop/` (how each part is built).
 
 Questions about SOPHIE herself (a command, a setting, the viewer and its panels, projects and the
@@ -11,20 +12,31 @@ point and high-level design, MANUAL.md every command and setting.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from sophie_code.extensions.plugins import Plugin, PluginContext
 
-ROOT = Path(__file__).resolve().parents[2] / "docs" / "sophie-wiki"
-DOCS = ROOT.parent
+REPO = Path(__file__).resolve().parents[2]
+DOCS = REPO / "docs"  # DESIGN.md and MANUAL.md stay in the code repo
+DEFAULT_DIR = REPO.parent / "sophie-wiki"  # e.g. F:\workspace\sophie-wiki beside F:\workspace\sophie-code
+
+
+def find_root(configured: str | None = None) -> Path | None:
+    """The wiki's root folder (with wiki/ inside), or None when this machine doesn't have it.
+    `configured` (Settings.self_wiki_dir) or SOPHIE_SELF_WIKI_DIR wins; empty = `sophie-wiki/` next to the repo."""
+    raw = (configured if configured is not None else os.environ.get("SOPHIE_SELF_WIKI_DIR", "")) or ""
+    root = Path(raw.strip()).expanduser() if raw.strip() else DEFAULT_DIR
+    return root.resolve() if (root / "wiki").is_dir() else None
 
 
 def load(ctx: PluginContext) -> Plugin | None:
     from sophie_code.extensions.wiki import WikiStore, make_wiki_tools
 
-    if not (ROOT / "wiki").is_dir():  # an install without the repo's docs
+    root = find_root(ctx.settings.self_wiki_dir)
+    if root is None:  # no copy of SOPHIE's wiki on this machine
         return None
-    store = WikiStore(ROOT)
+    store = WikiStore(root)
     tools, _ = make_wiki_tools(store, prefix="sophie_wiki", read_only=True,
                                about="SOPHIE's own wiki (about SOPHIE herself, not the user's wiki):")
     prompt = (

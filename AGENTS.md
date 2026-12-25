@@ -2,7 +2,7 @@
 
 Before any change, read **`docs/DESIGN.md`**, the entry point and high-level design (also available as
 the `sophie-code-dev` skill in `.agents/skills/`), and follow its **§0 Rules for changing SOPHIE** every
-time. The detail of each part is in SOPHIE's own wiki, `docs/sophie-wiki/`, in two parts:
+time. The detail of each part is in SOPHIE's own wiki, kept as a separate wiki in its own local repo, `F:\workspace\sophie-wiki` (SOPHIE_SELF_WIKI_DIR; default `sophie-wiki/` next to this repo), in two parts:
 `how-it-works/` (what each part does; SOPHIE answers users from it) and `how-to-develop/` (how it is
 built: modules, recipes, testing, lessons learned). User-facing behaviour is in `docs/MANUAL.md`; where
 work stopped is in `docs/PROGRESS.md`.
@@ -15,8 +15,8 @@ work stopped is in `docs/PROGRESS.md`.
    `how-to-develop/` wiki page if a module's job, an extension point, a recipe, a test or a lesson
    changed.
 3. **`docs/MANUAL.md`** if a user would notice: a flag, command, key, setting, or behaviour.
-4. **`docs/sophie-wiki/`** if a page there became wrong, or a new part needs one (a `how-it-works/`
-   page and a `how-to-develop/` page).
+4. **SOPHIE's own wiki** (`F:\workspace\sophie-wiki`, its own repo) if a page there became wrong, or a
+   new part needs one (a `how-it-works/` page and a `how-to-develop/` page). Commit it in that repo.
 
 All of them go in the same commit as the code, committed only when `uv run pytest -q` passes
 (`&&`, never `;`), with your own files named rather than `git add -A`.

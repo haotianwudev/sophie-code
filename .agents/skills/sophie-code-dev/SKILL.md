@@ -14,7 +14,7 @@ lists, tests independent of the machine, committing only on a green suite).
 - §4 where the detail lives
 - §5 decisions
 
-The detail is in SOPHIE's own wiki, part 2, `docs/sophie-wiki/wiki/how-to-develop/`:
+The detail is in SOPHIE's own wiki (its own repo, `F:\workspace\sophie-wiki`), part 2, `wiki/how-to-develop/`:
 - `architecture` (every module's job and extension point)
 - `core-internals`, `projects-internals`, `quant-internals`
 - `plugins`, `research-plugins` (the plugin repos and the kit), `sophie-data-plugin`
