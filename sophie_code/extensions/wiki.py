@@ -27,6 +27,7 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
+from sophie_code.core.text import clip
 from sophie_code.extensions.plugins import Plugin, PluginContext, SlashCommand
 
 WIKI_DIRNAME = "wiki"
@@ -192,7 +193,7 @@ def _first_summary(body: str, limit: int = 180) -> str:
     text = re.sub(r"\s+", " ", " ".join(para)).strip()
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = text.replace("**", "").replace("*", "").replace("`", "")
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+    return clip(text, limit, squash=False)
 
 
 def _humanize(stem: str) -> str:

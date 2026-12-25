@@ -53,26 +53,28 @@ def listed(store: ProjectStore, archived: bool = False) -> tuple[list[Project], 
     return projects, len(everything) - len(projects)
 
 
-def list_markdown(store: ProjectStore, active: str | None = None, archived: bool = False,
-                  projects: list[Project] | None = None, hidden: int | None = None) -> str:
+def list_text(store: ProjectStore, active: str | None = None, archived: bool = False,
+              projects: list[Project] | None = None, hidden: int | None = None) -> str:
+    """The /project list: one plain line per project (ui/commands.py numbered); markdown only when empty."""
+    from sophie_code.core.text import clip, numbered
+
     if projects is None:
         projects, hidden = listed(store, archived)
     hidden = hidden or 0
     if not projects:
         return ("No projects yet. `/project <name>` creates one in the current folder."
                 + (f" ({hidden} archived: `/project list all`)" if hidden else ""))
-    lines = ["| # | project | updated | latest progress | threads | runs |", "|---|---|---|---|---|---|"]
-    for i, p in enumerate(projects, 1):
+    rows = []
+    for p in projects:
         entries = store.progress(p.slug)
-        latest = entries[-1].summary if entries else "_none yet_"
-        mark = (" ◀ open" if p.slug == active else "") + (" _(archived)_" if p.archived else "")
-        lines.append(f"| {i} | **{p.name}**{mark} (`{p.slug}`) | {p.updated[:16].replace('T', ' ')} | {latest} | "
-                     f"{len(p.threads)} | {len(project_runs(store.root.parent, p.slug))} |")
+        mark = ("  ◀ open" if p.slug == active else "") + (" (archived)" if p.archived else "")
+        latest = f" — {clip(entries[-1].summary, 60)}" if entries else ""
+        rows.append(f"{p.name}{mark} · {p.updated[5:16].replace('T', ' ')} · {len(p.threads)} threads · "
+                    f"{len(project_runs(store.root.parent, p.slug))} runs{latest}")
+    foot = "type a number to open · /project delete <n> · /project status · /project off · /project viewer"
     if hidden:
-        lines.append(f"\n{hidden} archived project{'s' if hidden > 1 else ''} hidden: `/project list all`")
-    lines.append("\nType a number (or `/project <n|name>`) to open one (a new name creates it) · `/project delete <n|name>` deletes · "
-                 "`/project status` the open project's card · `/project off` leaves · `/project viewer` in the browser")
-    return "\n".join(lines)
+        foot = f"{hidden} archived hidden (/project list all) · " + foot
+    return numbered(rows, foot)
 
 
 def card_markdown(store: ProjectStore, p: Project, checkpointer=None, created: bool = False) -> str:

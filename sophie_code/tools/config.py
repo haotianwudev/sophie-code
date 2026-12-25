@@ -78,6 +78,9 @@ RECIPES = """How to set things up (then the user runs /reload):
   server when the main model is hosted), main, or provider:model, e.g. opencode:flint-v1.1-free to keep
   them free without a local server.
 - A hosted model's context window when it is not known: SOPHIE_CONTEXT_WINDOW=<tokens>.
+- Skill folders of other agents: SOPHIE_SKILL_DIRS=label=folder;label=folder (default
+  claude=~/.claude/skills;antigravity=~/.gemini/config/skills). To add one, keep the existing entries and
+  append ;<label>=<folder>; empty = none. /reload (or a new window) picks it up; /skills shows the folders.
 - A key the user pasted: save it with config_set and never repeat it back in full."""
 
 

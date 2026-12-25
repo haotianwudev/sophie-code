@@ -209,7 +209,7 @@ commands included):
 | `/rename [title]` | name this conversation; with no title, SOPHIE summarises it now |
 | `/plan [task]` | plan mode (§6) |
 | `/mode` | cycle modes (same as Shift+Tab) |
-| `/skills`, `/skills <n or name>` | numbered table of skills, or show one |
+| `/skills`, `/skills <n or name>` | the skill folders (with how many skills each holds), then every skill numbered, folder by folder; or show one |
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
@@ -498,7 +498,8 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   search, lint health and log history. The same app has a **Data** tab: every registered dataset
   whatever its format (SQLite, a Parquet file or year-partitioned folder, CSV), the workspace's SQLite
   files and Parquet folders (a folder of chunks is one table), and SOPHIE's own databases, each with its
-  schema, paged rows and read-only SQL. A Parquet or CSV source is one table named after the dataset:
+  schema, paged rows and read-only SQL; **Copy rows** puts the rows on screen on the clipboard (pastes into a
+  spreadsheet) and **CSV** downloads them. A Parquet or CSV source is one table named after the dataset:
   `SELECT year, COUNT(*) FROM spx_chain GROUP BY year`. SOPHIE can push a query into it with
   `viewer_sql`, e.g. "show me puts by month in the viewer". **Runs** and **Projects** tabs too.
   Standalone: `uv run python -m sophie_code.extensions.viewer --cwd <folder> [--port N] [--db file]`.
@@ -575,9 +576,12 @@ when you file a bug.
   instructions…
   ```
 
-  SOPHIE reads skills from the open project's `skills/`, `~/sophie-code-cache/skills/`, any folder in
-  `SOPHIE_SKILL_DIRS` (e.g. `C:\Users\you\.claude\skills`, so Claude Code's skills work as they are),
-  and the workspace's `.agents/skills/` or `.claude/skills/`; earlier ones win on a name clash. The model sees every skill's name and
+  SOPHIE reads skills from the open project's `skills/`, `~/sophie-code-cache/skills/`, the folders in
+  `SOPHIE_SKILL_DIRS` in the `.env`, and the workspace's `.agents/skills/`, `.claude/skills/` or
+  `.agent/skills/` (Antigravity); earlier ones win on a name clash. `SOPHIE_SKILL_DIRS` is a `;`-separated
+  list of `label=folder`, read in place, never copied; by default it is
+  `claude=~/.claude/skills;antigravity=~/.gemini/config/skills`, so Claude Code's and Antigravity's skills
+  work as they are. Add a folder by adding an entry; set it empty for none. `/skills` shows the folders. The model sees every skill's name and
   description and reads the body when a task needs it. `/<name>` runs one now.
 - **Memory.** `~/sophie-code-cache/AGENTS.md` is loaded every turn, plus the project's own
   `AGENTS.md`/`CLAUDE.md`.

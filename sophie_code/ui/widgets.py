@@ -9,6 +9,8 @@ import time
 from rich.text import Text
 from textual.widgets import Collapsible, Static
 
+from sophie_code.core.text import clip
+
 LOGO = r"""
  ███████  ██████  ██████  ██   ██ ██ ███████
  ██      ██    ██ ██   ██ ██   ██ ██ ██
@@ -167,8 +169,7 @@ def short_args(args: dict, limit: int = 90) -> str:
     if not args:
         return ""
     s = str(next(iter(args.values()))) if len(args) == 1 else ", ".join(f"{k}={v!r}" for k, v in args.items())
-    s = s.replace("\n", " ")
-    return s if len(s) <= limit else s[: limit - 1] + "…"
+    return clip(s.replace("\n", " "), limit, squash=False)
 
 
 class ToolCall(Collapsible):

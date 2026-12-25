@@ -56,8 +56,11 @@ real mistake or a decision the user made; the details are in the sections named.
     something run through `open_terminal` (`tools/terminal.py`); a tool that hits "not signed in" says so and
     names the command (like `notebooklm.py:LOGIN_HINT`).
 12. **Lists the user picks from are short and numbered**: set `app.<name>_listing` and
-    `app.pick_command`, so a bare number picks from what was shown; keep the default view to a few lines
-    and put the rest behind `all`.
+    `app.pick_command`, so a bare number picks from what was shown (read it back with `listed_item`); keep
+    the default view to a few lines and put the rest behind `all`. Build the list with `core/text.py`
+    `numbered` (one plain line per item, no table, no blank lines) and show it with `show_list`.
+12b. **Shared small helpers live once**: cut text with `core/text.py` `clip`, never `s[:n] + "…"` by hand;
+    a JS helper every viewer tab needs goes in `viewer.py` `COMMON_JS` (`__COMMON_JS__`), not a copy per page.
 13. **The viewer remembers settings on the server** (`PREFS` in `viewer.json` via `/api/prefs`), never in
     localStorage (the port changes every launch). A new tab page gets the light-theme variables, the
     theme button and `THEME_SCRIPT` through `server.page()`.
@@ -238,7 +241,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `tools/sql.py` | `sql_query` (read-only SQLite), `describe` (schema summary) | |
 | `tools/documents.py` | readers: PDF, docx, pptx, xlsx/xls, csv/tsv, parquet, json, ipynb, SQLite | `@reader(".ext")` |
 | `extensions/plugins.py` | `Plugin`, `PluginContext`, `SlashCommand`, `BUILTIN`, discovery and loading | entry point `sophie_code.plugins`; `BUILTIN` |
-| `extensions/skills.py` | `SKILL.md` (or `skill.md`) discovery: open project > personal > `SOPHIE_SKILL_DIRS` (each mounted for the file tools at `/~skills/<n>/`) > `.agents/skills` > `.claude/skills` | a source in `core.agent.skill_sources` |
+| `extensions/skills.py` | `SKILL.md` (or `skill.md`) discovery: open project > personal > `SOPHIE_SKILL_DIRS` (`label=folder;…`, default `DEFAULT_SKILL_DIRS` = Claude Code's `~/.claude/skills` and Antigravity's `~/.gemini/config/skills`; each mounted for the file tools at `/~skills/<label>/`; a folder named twice counts once) > `.agents/skills` > `.claude/skills` > `.agent/skills` (Antigravity's workspace skills) | a source in `core.agent.skill_sources`; an entry in the `.env` |
 | `extensions/mcp.py` | MCP servers from `mcp.json`/`.mcp.json` (Claude Code format); persistent sessions on a background loop; `/mcp` | transports in `connection()` |
 | `extensions/wiki.py` | LLM Wiki built-in plugin (`raw/`, `wiki/`, `index.md`, `log.md`); read/section search/outline/links/lint + gated write tools; `/wiki` (browsing moved to `/viewer`) | `resolve_wiki_root`, `WikiStore` |
 | `extensions/selfwiki.py` | SOPHIE's own LLM Wiki in `docs/sophie-wiki/` (fields: architecture, interface, models, projects, viewer, quant, extensions): read-only `sophie_wiki_*` tools (`wiki.make_wiki_tools(prefix=, about=, read_only=True)`) and a prompt section sending questions about SOPHIE there; off when the docs folder is absent | a page: `WikiStore.write_page` under `docs/sophie-wiki/` |
@@ -260,6 +263,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `projects/autosave.py` | `due` (the last turn answered and had no `project_progress` call), `autosave` (session `title_llm` -> JSON summary / done / next / notes -> `add_progress(auto=True)`), `parse` (prose fallback); called from `ui/app.py:_finish` (worker group `autosave`), `cli._final` and `telegram.TelegramBridge._run` (after the answer is sent; `--project` on the bridge); `SOPHIE_PROJECT_AUTOSAVE` | `PROMPT` |
 | `projects/bundle.py` | `build_bundle` (metadata, skills, PROGRESS, tagged runs without sweep trials: comparison, specs, flags, sample trades; atomic write), `bundle_status` (compiled time, stale when a progress entry or run is newer) | `MAX_DETAILED`, `MAX_COMPARED` |
 | `projects/purge.py` | `plan` (what deleting a project removes) and `purge` (project folder and trash copies, its conversations in threads.sqlite, runs only it used; shared runs untagged; NotebookLM notebooks only with `notebooklm=True`), `summary` | |
+| `core/text.py` | `clip` (cut to n characters with …) and `numbered` (the one numbered-list format); no UI imports, any layer may use them | |
 | `core/transcript.py` | a conversation as the user saw it: messages rebuilt from the checkpointer's `writes` (the messages channel is stored as deltas), plus `sophie_commands` (command, output, `pos`) | |
 | `projects/views.py` | `/project` list (numbered, `listed()` gives its order) and card (Markdown), `next_steps`, `project_runs`; `projects_payload` / `project_payload` for the viewer (titles read-only from threads.sqlite) | |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands (`open_project` / `leave_project` rebuild the agent; each new turn records the thread in the open project) | |
@@ -272,7 +276,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `ui/command_menu.py` | the "/" menu: `match_commands` (prefix, then name, then help), `CommandMenu` (an `OptionList` above the prompt), `MenuMixin` (open on "/", filter per keystroke, Tab completes, Enter runs or completes when args are required); `PromptBox` forwards ↑ ↓ Tab Enter while it is open, Esc closes it first | entries come from the command registry, plugin commands and skills |
 | `ui/clipboard.py` | `copy(app, text)` (OSC 52 plus `clip.exe` on Windows), `paste_text()` (Win32 API, `pbpaste`, `wl-paste`, `xclip`) | another platform's clipboard |
 | `ui/widgets.py` | `ToolCall`, `Thinking`; the spinner (`ACTIVITY_VERBS`, `doodle`, `TIPS`, `spinner_text`); `splash_text`; `MODES`/`MODE_LABEL` | a tool's verbs; a tip; a mode label |
-| `ui/commands.py` | slash commands as a registry; `run_skill` | `@command("/name", …)`, `Plugin.commands` |
+| `ui/commands.py` | slash commands as a registry; `run_skill`; `show_list` / `listed_item` for numbered lists; `/skills` lists its folders first (`skills_text`, `by_folder`) | `@command("/name", …)`, `Plugin.commands` |
 | `cli.py` | `sophie` entry point | flags |
 
 ## 4. How things work
@@ -498,6 +502,11 @@ backtest(spec) ─► runner.run_spec ─► Spec.parse ─► engines.get(engin
   in one loopback app. The Runs tab draws each run's equity (SVG, no libraries) with the
   out-of-sample period shaded, the whole / in-sample / out-of-sample metrics, warnings, trades and a
   link to its tearsheet; sweep trials (`<study>#<n>`) are hidden unless asked for.
+- **One stylesheet for Data, Runs and Projects** (`_SQLITE_HTML`'s `<style>`, reused by `_RUNS_HTML` and
+  `_PROJECTS_HTML`): colour tokens per theme and one button system, `.btn` + a variant (`primary`, `ghost`,
+  `danger`, `danger solid`) + a size (`sm`, `icon`), `.busy` for a spinner; `.input`, `.check`, `.kpi`,
+  `.bubble`, `.pill.warn|info`, `.card.danger`, `.head` / `.end` for a card's title row. New markup uses these
+  classes, not inline colours. The Wiki tab keeps its own stylesheet (`wiki_viewer._HTML`).
 - **options engine = optopsy 2.4.2**, pinned exactly. Equity is closed-trade only (optopsy marks
   nothing daily), which is stated in every result and is why a Sharpe above 3 is flagged.
 - **qlib engine runs out of process.** pyqlib brings mlflow, redis, pymongo, gym, cvxpy and jupyter,

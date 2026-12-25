@@ -64,6 +64,7 @@ from sophie_code.core.errors import MAX_RECOVERY, needs_user
 from sophie_code.core.prompts import PLAN_REMINDER, command_notes
 from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
+from sophie_code.core.text import clip
 
 
 
@@ -76,6 +77,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
     .user {{ margin: 1 0 0 0; color: $text; background: $boost; padding: 0 1; border-left: outer $accent; }}
     .splash {{ padding: 1 2; }}
     .info {{ color: $text-muted; }}
+    .list {{ color: $text; }}
     .error {{ color: $error; }}
     .sub {{ color: $text-muted; padding-left: 4; }}
     .thinking {{ color: {THINK_COLOR}; text-style: italic; }}
@@ -270,6 +272,11 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self._capture(text)
         self._mount(Static(text, classes=cls))
 
+    def plain(self, text: str, cls: str = "list") -> None:
+        """Text shown as it is: no markup, no markdown (the numbered lists, ui/commands.py show_list)."""
+        self._capture(text)
+        self._mount(Static(text, classes=cls, markup=False))
+
     def markdown(self, text: str) -> None:
         self._capture(text)
         self._mount(Markdown(text))
@@ -298,7 +305,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             out, self._cmd_out = "\n".join(self._cmd_out or []), None
             self._cmd_row = None
             transcript.add_output(self.checkpointer, row, out)
-            note = f"`{line}`" + (f" showed:\n{out[:800]}" + ("…" if len(out) > 800 else "") if out else " (no output)")
+            note = f"`{line}`" + (f" showed:\n{clip(out, 800, squash=False)}" if out else " (no output)")
             self.model_notes.insert(min(start, len(self.model_notes)), "the user ran " + note)
 
     def set_mode(self, mode: str) -> None:
@@ -599,7 +606,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
                 out, self._cmd_out = "\n".join(self._cmd_out or []), None
                 transcript.add_output(self.checkpointer, cmd[0], out)
                 if out:
-                    self.tell_model(f"output of `{cmd[1]}`:\n{out[:800]}" + ("…" if len(out) > 800 else ""))
+                    self.tell_model(f"output of `{cmd[1]}`:\n{clip(out, 800, squash=False)}")
 
         self._background_worker(fn, then_logged)
 

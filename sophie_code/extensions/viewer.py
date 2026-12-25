@@ -39,6 +39,7 @@ from urllib.parse import parse_qs, urlparse
 from sophie_code.extensions import wiki_viewer
 from sophie_code.extensions.wiki import WikiStore
 from sophie_code.tools import sql as sql_tools
+from sophie_code.core.text import clip
 
 _SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".next"}
 _ACTIVE: dict[str, "UnifiedViewerServer"] = {}
@@ -371,8 +372,7 @@ def _json_row(row: tuple) -> list[Any]:
         elif isinstance(v, bytes):
             out.append(f"<blob {len(v)} bytes>")
         else:
-            s = str(v)
-            out.append(s if len(s) <= 400 else s[:399] + "…")
+            out.append(clip(v, 400, squash=False))
     return out
 
 
@@ -438,6 +438,9 @@ ADOPT_JS = """if (document.documentElement.getAttribute("data-prefs") === "new")
 
 
 # The toggle every tab page carries: flips data-theme and saves it on the server.
+# Helpers every tab's script uses, put in place of __COMMON_JS__ by UnifiedViewerServer.page.
+COMMON_JS = r'''const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));'''
+
 THEME_SCRIPT = r"""<script>
 (function () {
   const btn = document.getElementById("themeBtn"), label = document.getElementById("themeLabel");
@@ -826,7 +829,7 @@ class UnifiedViewerServer:
         """A tab page with the nav set to what this server has and the saved theme applied."""
         html = (with_prefs(html, load_prefs(self.home), prefs_saved(self.home))
                 .replace("</body>", THEME_SCRIPT.replace("__ADOPT__", ADOPT_JS) + "</body>", 1))
-        return (html.replace("__HAS_WIKI__", "true" if self.store is not None else "false")
+        return (html.replace("__COMMON_JS__", COMMON_JS).replace("__HAS_WIKI__", "true" if self.store is not None else "false")
                 .replace("__HAS_RUNS__", "true" if self.has_runs else "false").encode("utf-8"))
 
     def add_db(self, path: Path) -> str | None:
@@ -985,72 +988,146 @@ _SQLITE_HTML = r"""<!doctype html>
 <title>SOPHIE Viewer — Data</title>
 <style>
   :root {
-    --bg: #0b0e14; --panel: #0f131d; --panel-2: #171d2b; --border: #232b3d;
+    --bg: #0b0e14; --panel: #0f131d; --panel-2: #171d2b; --panel-3: #1e2638; --border: #232b3d; --border-strong: #33405a;
     --text: #e8edf5; --text-soft: #c5cedf; --muted: #8492a9;
-    --accent: #6ea8fe; --accent-soft: rgba(110,168,254,0.14);
-    --green: #34d399; --red: #fb7185; --code-bg: #080a0f;
+    --accent: #6ea8fe; --accent-strong: #93c5fd; --accent-soft: rgba(110,168,254,0.14); --violet: #a78bfa;
+    --green: #34d399; --red: #fb7185; --red-soft: rgba(251,113,133,0.12); --amber: #fbbf24; --code-bg: #080a0f;
+    --ring: 0 0 0 3px rgba(110,168,254,0.35); --shadow: 0 1px 2px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.18);
   }
   [data-theme="light"] {
-    --bg: #f6f8fc; --panel: #ffffff; --panel-2: #f1f5f9; --border: #e2e8f0;
+    --bg: #f6f8fc; --panel: #ffffff; --panel-2: #f1f5f9; --panel-3: #e8eef6; --border: #e2e8f0; --border-strong: #cbd5e1;
     --text: #0f172a; --text-soft: #334155; --muted: #64748b;
-    --accent: #2563eb; --accent-soft: rgba(37,99,235,0.09);
-    --green: #059669; --red: #e11d48; --code-bg: #f8fafc;
+    --accent: #2563eb; --accent-strong: #1d4ed8; --accent-soft: rgba(37,99,235,0.09); --violet: #7c3aed;
+    --green: #059669; --red: #e11d48; --red-soft: rgba(225,29,72,0.08); --amber: #d97706; --code-bg: #f8fafc;
+    --ring: 0 0 0 3px rgba(37,99,235,0.25); --shadow: 0 1px 2px rgba(15,23,42,.06), 0 6px 18px rgba(15,23,42,.06);
   }
-  .theme-btn { margin-left: auto; height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--border);
-    background: var(--panel-2); color: var(--text-soft); font-size: 12px; cursor: pointer; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
   body { display: flex; flex-direction: column; overflow: hidden; }
+  ::selection { background: var(--accent-soft); }
+  * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 5px; padding: 0 4px; }
+  a.link, .card a:not(.btn) { color: var(--accent); text-decoration: none; }
+  a.link:hover, .card a:not(.btn):hover { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; }
+
   header {
-    height: 54px; display: flex; align-items: center; gap: 14px; padding: 0 18px;
+    position: relative; height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 18px;
     background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
   }
-  .brand { font-weight: 700; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
+  header::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: linear-gradient(90deg, var(--accent), var(--violet)); }
+  .brand { font-weight: 700; font-size: 14.5px; display: flex; align-items: center; gap: 8px; letter-spacing: -.01em; }
   .mark {
-    width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center;
-    background: linear-gradient(135deg, #6ea8fe, #a78bfa); color: #fff; font-size: 12px; font-weight: 800;
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--violet)); color: #fff; font-size: 12.5px; font-weight: 800;
+    box-shadow: 0 2px 8px rgba(110,168,254,.35);
   }
-  nav.tabs { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 9px; border: 1px solid var(--border); }
+  nav.tabs { display: flex; gap: 2px; background: var(--bg); padding: 3px; border-radius: 10px; border: 1px solid var(--border); }
   nav.tabs a {
-    height: 28px; padding: 0 12px; border-radius: 6px; display: inline-flex; align-items: center;
-    color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500;
+    height: 28px; padding: 0 13px; border-radius: 7px; display: inline-flex; align-items: center;
+    color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; transition: color 120ms, background 120ms;
   }
-  nav.tabs a.active { color: var(--text); background: var(--panel-2); }
-  .pill { font-size: 11px; color: var(--green); background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.3); padding: 2px 8px; border-radius: 999px; }
+  nav.tabs a:hover { color: var(--text); background: var(--panel-2); }
+  nav.tabs a.active { color: var(--text); background: var(--panel-3); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
+  nav.tabs a:focus-visible { outline: none; box-shadow: var(--ring); }
+
+  .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--green);
+    background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.3); padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .pill.warn { color: var(--amber); background: rgba(251,191,36,.12); border-color: rgba(251,191,36,.35); }
+  .pill.info { color: var(--accent); background: var(--accent-soft); border-color: rgba(110,168,254,.35); }
+
+  /* Buttons: .btn + one variant (primary, ghost, danger, danger solid) + optional size (sm, icon) */
+  .btn {
+    height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer;
+    text-decoration: none; white-space: nowrap; user-select: none;
+    transition: background 120ms, border-color 120ms, color 120ms, box-shadow 120ms, transform 60ms;
+  }
+  .btn:hover:not(:disabled) { background: var(--panel-3); border-color: var(--border-strong); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:focus-visible { outline: none; box-shadow: var(--ring); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn .ico { font-size: 13px; line-height: 1; opacity: .9; }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--violet)); border-color: transparent; color: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 4px 12px rgba(110,168,254,.25); }
+  .btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent-strong), var(--violet)); border-color: transparent;
+    box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 6px 16px rgba(110,168,254,.35); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--text-soft); }
+  .btn.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: var(--border); color: var(--text); }
+  .btn.danger { background: transparent; border-color: rgba(251,113,133,.5); color: var(--red); }
+  .btn.danger:hover:not(:disabled) { background: var(--red-soft); border-color: var(--red); }
+  .btn.danger.solid { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.danger.solid:hover:not(:disabled) { filter: brightness(1.08); background: var(--red); }
+  .btn.danger:focus-visible { box-shadow: 0 0 0 3px rgba(251,113,133,.35); }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; gap: 5px; }
+  .btn.icon { width: 32px; padding: 0; }
+  .btn.busy { pointer-events: none; opacity: .8; }
+  .btn.busy::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor;
+    border-right-color: transparent; animation: spin .7s linear infinite; }
+  .btn.ok { border-color: var(--green); color: var(--green); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .theme-btn { margin-left: auto; }
+  kbd { font: 600 10.5px ui-monospace, monospace; padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .7; }
+
+  .input {
+    height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--code-bg); color: var(--text);
+    padding: 0 10px; font-family: inherit; font-size: 12.5px; transition: border-color 120ms, box-shadow 120ms;
+  }
+  .input:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+  .input.full { width: 100%; }
+  input[type="checkbox"] { accent-color: var(--accent); vertical-align: -2px; margin: 0 5px 0 0; }
+  .check { display: flex; align-items: center; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .check:hover { color: var(--text-soft); }
+
   .layout { flex: 1; display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
   aside { background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: 14px; }
   main { overflow: auto; padding: 18px 22px 60px; display: flex; flex-direction: column; gap: 14px; }
-  .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin: 12px 0 6px; }
+  .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin: 14px 0 7px; }
   .label:first-child { margin-top: 0; }
+  .card > .label:first-child { margin-bottom: 10px; }
   .item {
-    display: block; width: 100%; text-align: left; border: 1px solid transparent;
-    background: transparent; color: var(--text); padding: 7px 9px; border-radius: 8px;
-    cursor: pointer; font-family: inherit; margin-bottom: 2px;
+    position: relative; display: block; width: 100%; text-align: left; border: 1px solid transparent;
+    background: transparent; color: var(--text); padding: 8px 10px; border-radius: 8px;
+    cursor: pointer; font-family: inherit; margin-bottom: 2px; transition: background 120ms, border-color 120ms;
   }
   .item:hover { background: var(--panel-2); }
+  .item:focus-visible { outline: none; box-shadow: var(--ring); }
   .item.active { background: var(--accent-soft); border-color: rgba(110,168,254,0.35); color: var(--accent); }
+  .item.active::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); }
   .item .t { font-size: 12.8px; font-weight: 600; display: block; word-break: break-word; }
   .item .m { font-size: 11px; color: var(--muted); display: block; margin-top: 2px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 15px 17px; box-shadow: var(--shadow); }
+  .card.danger { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+  .head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .head .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .kpi { flex: 1; min-width: 110px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; }
+  .kpi b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .kpi span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .bubble { margin: 8px 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: var(--panel-2); }
+  .bubble .who { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; margin-bottom: 3px; }
+  details > summary { cursor: pointer; }
+  details > summary:hover { color: var(--accent); }
+  pre.box { margin-top: 8px; max-height: 360px; overflow: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 12px; white-space: pre-wrap; }
   textarea {
-    width: 100%; min-height: 88px; resize: vertical; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--code-bg); color: var(--text);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; padding: 10px;
+    width: 100%; min-height: 96px; resize: vertical; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--code-bg); color: var(--text); line-height: 1.5;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; padding: 10px 12px;
+    transition: border-color 120ms, box-shadow 120ms;
   }
-  .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-  button.btn {
-    height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--panel-2); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
-  }
-  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #08111f; }
-  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .row .sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
   .muted { color: var(--muted); font-size: 12px; }
   .err { color: var(--red); font-size: 12.5px; font-family: ui-monospace, monospace; white-space: pre-wrap; }
-  .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 9px; max-height: 60vh; }
+  .err:empty { display: none; }
+  .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 10px; max-height: 60vh; }
   table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  th, td { padding: 6px 10px; border-bottom: 1px solid rgba(148,163,184,0.12); text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
-  th { background: var(--panel-2); position: sticky; top: 0; color: var(--text); font-weight: 700; }
-  tr:hover td { background: rgba(110,168,254,0.06); }
+  th, td { padding: 7px 11px; border-bottom: 1px solid rgba(148,163,184,0.12); text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  th { background: var(--panel-2); position: sticky; top: 0; z-index: 1; color: var(--text); font-weight: 700; font-size: 11.5px; letter-spacing: .02em; }
+  tbody tr:nth-child(even) td { background: rgba(148,163,184,0.035); }
+  tbody tr:hover td { background: var(--accent-soft); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .null { color: var(--muted); font-style: italic; }
   .cols { font-size: 12px; color: var(--text-soft); font-family: ui-monospace, monospace; line-height: 1.6; }
 </style>
@@ -1065,7 +1142,7 @@ _SQLITE_HTML = r"""<!doctype html>
     <a href="/projects">Projects</a>
   </nav>
   <span class="pill">read-only</span>
-  <button class="theme-btn" id="themeBtn" title="Toggle light/dark theme (t)">◐ <span id="themeLabel">Light</span></button>
+  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> <span id="themeLabel">Light</span></button>
 </header>
 <div class="layout">
   <aside>
@@ -1081,12 +1158,17 @@ _SQLITE_HTML = r"""<!doctype html>
     <div class="card">
       <textarea id="sqlInput" placeholder="SELECT * FROM ... LIMIT 50  (Ctrl+Enter to run, read-only)"></textarea>
       <div class="row">
-        <button class="btn primary" id="runBtn">Run SQL</button>
-        <button class="btn" id="prevBtn" disabled>← Prev</button>
-        <button class="btn" id="nextBtn" disabled>Next →</button>
+        <button class="btn primary" id="runBtn" title="Run the query (Ctrl+Enter)"><span class="ico">▶</span> Run SQL <kbd>Ctrl ↵</kbd></button>
+        <span class="sep"></span>
+        <button class="btn" id="prevBtn" disabled title="Previous page">← Prev</button>
+        <button class="btn" id="nextBtn" disabled title="Next page">Next →</button>
         <span id="status" class="muted"></span>
+        <span style="margin-left:auto;display:flex;gap:6px">
+          <button class="btn ghost sm" id="copyBtn" disabled title="Copy the shown rows as tab-separated text (pastes into a spreadsheet)"><span class="ico">⧉</span> Copy rows</button>
+          <button class="btn ghost sm" id="csvBtn" disabled title="Download the shown rows as CSV"><span class="ico">⤓</span> CSV</button>
+        </span>
       </div>
-      <div id="errBox" class="err" style="margin-top:8px;"></div>
+      <div id="errBox" class="err" style="margin-top:10px;"></div>
     </div>
     <div class="table-wrap" id="resultWrap" style="display:none;"></div>
   </main>
@@ -1097,14 +1179,17 @@ if (!HAS_WIKI) document.getElementById("wikiTab").style.display = "none";
 if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
 
 const state = { db: "", table: "", offset: 0, limit: 50, more: false };
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+__COMMON_JS__
 const fmtBytes = b => b >= 1073741824 ? (b/1073741824).toFixed(2)+" GB" : b >= 1048576 ? (b/1048576).toFixed(1)+" MB" : b >= 1024 ? (b/1024).toFixed(0)+" KB" : b+" B";
 
 function renderTable(cols, rows) {
   const wrap = document.getElementById("resultWrap");
+  state.shown = cols && cols.length ? {cols, rows} : null;
+  document.getElementById("copyBtn").disabled = document.getElementById("csvBtn").disabled = !state.shown;
   if (!cols || !cols.length) { wrap.style.display = "none"; return; }
   const th = cols.map(c => `<th>${esc(c)}</th>`).join("");
-  const tr = rows.map(r => "<tr>" + r.map(v => v === null ? `<td class="null">NULL</td>` : `<td title="${esc(v)}">${esc(v)}</td>`).join("") + "</tr>").join("");
+  const td = v => v === null ? `<td class="null">NULL</td>` : `<td${typeof v === "number" ? ' class="num"' : ""} title="${esc(v)}">${esc(v)}</td>`;
+  const tr = rows.map(r => "<tr>" + r.map(td).join("") + "</tr>").join("");
   wrap.innerHTML = `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
   wrap.style.display = "block";
 }
@@ -1175,11 +1260,17 @@ async function runQuery() {
   document.getElementById("errBox").textContent = "";
   const sql = document.getElementById("sqlInput").value.trim();
   if (!sql || !state.db) return;
-  const r = await fetch("/api/sqlite/query", {
-    method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ db: state.db, sql, max_rows: 200 }),
-  });
-  const data = await r.json();
+  const btn = document.getElementById("runBtn");
+  btn.classList.add("busy");
+  let r, data;
+  try {
+    r = await fetch("/api/sqlite/query", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ db: state.db, sql, max_rows: 200 }),
+    });
+    data = await r.json();
+  } catch (e) { data = {error: String(e)}; r = {ok: false}; }
+  finally { btn.classList.remove("busy"); }
   if (!r.ok || data.error) { document.getElementById("errBox").textContent = data.error || "query failed"; return; }
   renderTable(data.columns, data.rows);
   document.getElementById("prevBtn").disabled = true;
@@ -1188,6 +1279,22 @@ async function runQuery() {
 }
 
 document.getElementById("runBtn").onclick = runQuery;
+const cell = v => v === null ? "" : String(v);
+const flash = (btn, text) => { const old = btn.innerHTML; btn.classList.add("ok"); btn.textContent = text;
+  setTimeout(() => { btn.innerHTML = old; btn.classList.remove("ok"); }, 1200); };
+document.getElementById("copyBtn").onclick = async (e) => {
+  if (!state.shown) return;
+  const tsv = [state.shown.cols].concat(state.shown.rows).map(r => r.map(v => cell(v).replace(/[\t\r\n]/g, " ")).join("\t")).join("\n");
+  try { await navigator.clipboard.writeText(tsv); flash(e.currentTarget, "✓ Copied"); } catch (_) { flash(e.currentTarget, "Copy failed"); }
+};
+document.getElementById("csvBtn").onclick = () => {
+  if (!state.shown) return;
+  const q = v => /[",\r\n]/.test(cell(v)) ? '"' + cell(v).replace(/"/g, '""') + '"' : cell(v);
+  const csv = [state.shown.cols].concat(state.shown.rows).map(r => r.map(q).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+  a.download = (state.table || "query") + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);  // revoked at once, some browsers drop the download
+};
 document.getElementById("prevBtn").onclick = () => { state.offset = Math.max(0, state.offset - state.limit); loadRows(); };
 document.getElementById("nextBtn").onclick = () => { state.offset += state.limit; loadRows(); };
 document.getElementById("sqlInput").addEventListener("keydown", e => {
@@ -1229,13 +1336,13 @@ _RUNS_BODY = r"""<body>
     <a href="/projects">Projects</a>
   </nav>
   <span class="pill">read-only</span>
-  <button class="theme-btn" id="themeBtn" title="Toggle light/dark theme (t)">◐ <span id="themeLabel">Light</span></button>
+  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> <span id="themeLabel">Light</span></button>
 </header>
 <div class="layout">
   <aside>
     <div class="label">Backtest runs</div>
-    <input id="filter" placeholder="filter by name, engine, data" style="width:100%;height:30px;border-radius:7px;border:1px solid var(--border);background:var(--code-bg);color:var(--text);padding:0 8px;margin-bottom:6px;">
-    <label class="muted" style="display:block;margin-bottom:8px"><input type="checkbox" id="trials"> show sweep trials</label>
+    <input id="filter" class="input full" placeholder="Filter by name, engine, data" style="margin-bottom:8px">
+    <label class="check" style="margin-bottom:10px"><input type="checkbox" id="trials"> show sweep trials</label>
     <div id="runList" class="muted">Loading…</div>
   </aside>
   <main id="detail"><div class="card muted">Pick a run on the left. Runs come from SOPHIE's <code>backtest</code> and <code>sweep</code> tools.</div></main>
@@ -1243,7 +1350,7 @@ _RUNS_BODY = r"""<body>
 <script>
 const HAS_WIKI = __HAS_WIKI__;
 if (!HAS_WIKI) document.getElementById("wikiTab").style.display = "none";
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+__COMMON_JS__
 const PCT = /return|drawdown|cagr|ann_vol|win_rate/;
 function fmt(k, v) {
   if (v === null || v === undefined) return "-";
@@ -1321,11 +1428,11 @@ async function show(id) {
   if (r.error) { el.innerHTML = `<div class="card err">${esc(r.error)}</div>`; return; }
   const sp = r.spec || {};
   const basis = r.equity_basis === "closed_trades"
-    ? `<span class="pill" style="color:#fbbf24;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.35)">closed-trade equity</span>`
+    ? `<span class="pill warn">closed-trade equity</span>`
     : `<span class="pill">daily equity</span>`;
   const warn = (r.warnings || []).length ? `<div class="card"><div class="label">Warnings</div>${r.warnings.map(w => `<div class="err">• ${esc(w)}</div>`).join("")}</div>` : "";
   const notes = (r.notes || []).length ? `<div class="muted">${r.notes.map(esc).join(" · ")}</div>` : "";
-  const ts = r.tearsheet ? `<a href="/runs/tearsheet?id=${esc(r.id)}" target="_blank" style="color:var(--accent)">open tearsheet ↗</a>`
+  const ts = r.tearsheet ? `<a class="btn sm" href="/runs/tearsheet?id=${esc(r.id)}" target="_blank"><span class="ico">📊</span> Open tearsheet ↗</a>`
                          : `<span class="muted">no tearsheet yet (ask SOPHIE, or <code>/quant tearsheet ${esc(r.id)}</code>)</span>`;
   let trades = "";
   if (r.trades && r.trades.rows.length) {
@@ -1335,8 +1442,8 @@ async function show(id) {
       `</tbody></table></div></div>`;
   }
   el.innerHTML =
-    `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>${esc(sp.name || r.id)}</strong>` +
-    `<span class="muted">${esc(r.engine)} on ${esc(r.data)} · run ${esc(r.id)} · ${esc(r.created)}</span>${basis}${ts}</div>${notes}</div>` +
+    `<div class="card"><div class="head"><strong style="font-size:16px">${esc(sp.name || r.id)}</strong>${basis}<span class="end">${ts}</span></div>` +
+    `<div class="muted" style="margin-top:4px">${esc(r.engine)} on ${esc(r.data)} · run ${esc(r.id)} · ${esc(r.created)}</div>${notes}</div>` +
     `<div class="card">${chart(r.equity, sp.oos_start)}</div>` + warn +
     `<div class="card"><div class="label">Metrics</div><div class="table-wrap">${metricsTable(r.metrics || {})}</div></div>` + trades +
     `<div class="card"><div class="label">Spec</div><pre class="cols" style="white-space:pre-wrap">${esc(JSON.stringify(sp, null, 1))}</pre></div>`;
@@ -1359,7 +1466,7 @@ _PROJECTS_BODY = r"""<body>
     <a class="active" href="/projects">Projects</a>
   </nav>
   <span class="pill" title="Projects can be deleted here; everything else is read-only">local</span>
-  <button class="theme-btn" id="themeBtn" title="Toggle light/dark theme (t)">◐ <span id="themeLabel">Light</span></button>
+  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> <span id="themeLabel">Light</span></button>
 </header>
 <div class="layout">
   <aside>
@@ -1371,7 +1478,7 @@ _PROJECTS_BODY = r"""<body>
 <script>
 if (!__HAS_WIKI__) document.getElementById("wikiTab").style.display = "none";
 if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+__COMMON_JS__
 const pct = v => v == null ? "-" : (v * 100).toFixed(1) + "%";
 const num = v => v == null ? "-" : (Math.abs(v) >= 100 ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : v.toFixed(3));
 function md(text) {  // the progress log's small Markdown: bold, bullets, italics, code; escaped first
@@ -1406,20 +1513,20 @@ async function show(slug) {
       `<div style="margin-top:6px;font-size:13px;line-height:1.55">${md(e.body)}</div></details>`).join("")
     : `<div class="muted">No progress saved yet.</div>`;
   const threads = p.threads.length ? `<table><thead><tr><th>conversation</th><th>id</th><th>started</th><th>last</th></tr></thead><tbody>` +
-      p.threads.map(t => `<tr><td><a href="#" class="conv" data-id="${esc(t.id)}" style="color:var(--accent)">${esc(t.title || "untitled")}</a></td><td>${esc(t.id)}</td><td>${esc(t.started.slice(0,16).replace("T"," "))}</td><td>${esc(t.last.slice(0,16).replace("T"," "))}</td></tr>`).join("") + `</tbody></table>`
+      p.threads.map(t => `<tr><td><a href="#" class="conv link" data-id="${esc(t.id)}">${esc(t.title || "untitled")}</a></td><td>${esc(t.id)}</td><td>${esc(t.started.slice(0,16).replace("T"," "))}</td><td>${esc(t.last.slice(0,16).replace("T"," "))}</td></tr>`).join("") + `</tbody></table>`
     : `<div class="muted">No conversations yet.</div>`;
   const isTrial = r => /#\d+$/.test(r.name || "");  // sweep trials, hidden unless asked for
   const trials = p.runs.filter(isTrial).length;
   const showTrials = document.getElementById("detail").dataset.trials === "1";
   const shownRuns = showTrials ? p.runs : p.runs.filter(r => !isTrial(r));
-  const toggle = trials ? `<label class="muted" style="display:block;margin-top:6px"><input type="checkbox" id="trialsBox" ${showTrials ? "checked" : ""}> show ${trials} sweep trial${trials > 1 ? "s" : ""}</label>` : "";
+  const toggle = trials ? `<label class="check" style="margin-top:8px"><input type="checkbox" id="trialsBox" ${showTrials ? "checked" : ""}> show ${trials} sweep trial${trials > 1 ? "s" : ""}</label>` : "";
   const runs = shownRuns.length ? `<table><thead><tr><th>run</th><th>engine · data</th><th>period</th><th>sharpe</th><th>return</th><th>trades</th><th>flags</th></tr></thead><tbody>` +
-      shownRuns.map(r => `<tr><td><a style="color:var(--accent)" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a></td><td>${esc(r.engine)} · ${esc(r.data)}</td>` +
+      shownRuns.map(r => `<tr><td><a class="link" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a></td><td>${esc(r.engine)} · ${esc(r.data)}</td>` +
         `<td>${esc(r.start)}→${esc(r.end)}</td><td>${num(r.sharpe)}</td><td>${pct(r.total_return)}</td><td>${r.trades ?? "-"}</td><td>${r.oos ? "OOS " : ""}${r.has_tearsheet ? `<a href="/runs/tearsheet?id=${esc(r.id)}" target="_blank" title="QuantStats tearsheet">📊</a> ` : ""}${r.warnings ? "⚠" + r.warnings : ""}</td></tr>`).join("") + `</tbody></table>`
     : `<div class="muted">No backtest runs yet.</div>`;
-  const kpi = (label, val) => `<div style="flex:1;min-width:110px;background:var(--panel-2);border:1px solid var(--border);border-radius:9px;padding:10px 12px"><div style="font-size:20px;font-weight:700">${val}</div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em">${label}</div></div>`;
-  const bundleBadge = p.bundle ? `<span class="pill" style="margin-left:8px">bundle.md · ${(p.bundle.bytes/1024).toFixed(1)} KB</span>` +
-    (p.bundle.stale ? `<span class="pill" style="margin-left:4px;color:#d97706;background:rgba(217,119,6,.12);border-color:rgba(217,119,6,.35)" title="The project changed after the bundle was compiled">out of date</span>` : "") : "";
+  const kpi = (label, val) => `<div class="kpi"><b>${val}</b><span>${label}</span></div>`;
+  const bundleBadge = p.bundle ? `<span class="pill info">bundle.md · ${(p.bundle.bytes/1024).toFixed(1)} KB</span>` +
+    (p.bundle.stale ? `<span class="pill warn" title="The project changed after the bundle was compiled">out of date</span>` : "") : "";
   const bundleCard = p.bundle
     ? `<div class="card"><div class="label">Research Bundle (NotebookLM)</div>` +
       `<div class="muted" style="margin-bottom:8px"><code>${esc(p.bundle.path)}</code> · compiled ${esc(p.bundle.compiled.replace("T", " "))}` +
@@ -1431,9 +1538,9 @@ async function show(slug) {
         `<div style="font-size:12.5px;line-height:1.6;margin-top:4px">${p.bundle.sections.map(s => `<div style="padding-left:${(s.level - 2) * 14}px">${esc(s.heading)}</div>`).join("")}</div></details>` : "") +
       `<div style="font-size:13px;margin-bottom:6px">Sent to NotebookLM: ${p.bundle.sent && p.bundle.sent.length
           ? p.bundle.sent.map(x => `<strong>${esc(x.notebook)}</strong> <span class="muted">${esc((x.added || "").replace("T", " ").slice(0, 16))}</span>`).join(", ")
-          : `<span class="muted">not yet</span>`} · <a style="color:var(--accent)" href="/projects/bundle?slug=${encodeURIComponent(p.slug)}" target="_blank">open the full bundle.md</a></div>` +
+          : `<span class="muted">not yet</span>`} · <a class="btn sm" href="/projects/bundle?slug=${encodeURIComponent(p.slug)}" target="_blank">Open full bundle.md ↗</a></div>` +
       `<details><summary style="cursor:pointer;font-size:13px"><strong>Preview bundle.md</strong></summary>` +
-      `<pre style="margin-top:8px;max-height:360px;overflow:auto;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap">${esc(p.bundle.preview)}</pre></details></div>`
+      `<pre class="box">${esc(p.bundle.preview)}</pre></details></div>`
     : `<div class="card"><div class="label">Research Bundle (NotebookLM)</div><div class="muted">No <code>bundle.md</code> yet. Run <code>/project bundle</code> in SOPHIE to compile skills, progress, and backtest results for NotebookLM.</div></div>`;
   const fileUrl = f => `/projects/file?slug=${encodeURIComponent(p.slug)}&path=${encodeURIComponent(f.path)}`;
   const files = p.notebooklm_files || [];
@@ -1443,15 +1550,15 @@ async function show(slug) {
       : `<div class="muted">No notebook linked yet: notebooks SOPHIE uses while this project is open are linked here.</div>`) +
     `<div class="label" style="margin-top:12px">Generated files copied to the cache (${files.length})</div>` +
     (files.length ? `<table><thead><tr><th>file</th><th>kind</th><th>size</th></tr></thead><tbody>` + files.map(f =>
-        `<tr><td><a style="color:var(--accent)" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table>`
+        `<tr><td><a class="link" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table>`
       : `<div class="muted">None yet: when NotebookLM finishes an audio overview, report, quiz…, SOPHIE copies it here (<code>nlm_artifacts</code>).</div>`) + `</div>`;
-  const dangerBtn = `<button class="btn" id="delBtn" style="margin-left:auto;color:var(--red);border-color:var(--red)">Delete project…</button>`;
+  const dangerBtn = `<span class="end"><button class="btn danger sm" id="delBtn" title="See what would be deleted, then confirm"><span class="ico">🗑</span> Delete project…</button></span>`;
   el.innerHTML =
-    `<div class="card"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><strong style="font-size:17px">${esc(p.name)}</strong>${bundleBadge}${dangerBtn}</div>` +
+    `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.name)}</strong>${bundleBadge}${dangerBtn}</div>` +
     `<div class="muted" style="margin-top:4px">${esc(p.slug)} · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0,10))}</div>` +
     (p.description ? `<div style="margin-top:8px;line-height:1.5">${esc(p.description)}</div>` : "") +
     `<div style="margin-top:10px" class="muted">Default skills: ${skills} · project skills: ${own}</div>` +
-    `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">${kpi("Runs", p.runs.length - trials)}${kpi("Progress", p.progress.length)}${kpi("Threads", p.threads.length)}${kpi("Skills", p.project_skills.length)}</div></div>` +
+    `<div class="kpis">${kpi("Runs", p.runs.length - trials)}${kpi("Progress", p.progress.length)}${kpi("Threads", p.threads.length)}${kpi("Skills", p.project_skills.length)}</div></div>` +
     `<div class="card"><div class="label">Backtest runs (${p.runs.length})</div><div class="table-wrap">${runs}</div>${toggle}</div>` +
     `<div class="card"><div class="label">Progress (newest first)</div>${progress}</div>` +
     bundleCard + nlmCard +
@@ -1468,8 +1575,7 @@ async function showConversation(slug, id) {  // a read-only transcript (core/tra
   box.innerHTML = `<div class="muted" style="margin-top:10px">Loading…</div>`;
   const c = await fetch(`/api/thread?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`).then(r => r.json());
   if (c.error) { box.innerHTML = `<div class="err">${esc(c.error)}</div>`; return; }
-  const bubble = (who, color, body) => `<div style="margin:8px 0;padding:9px 12px;border-radius:9px;border:1px solid var(--border);border-left:3px solid ${color};background:var(--panel-2)">` +
-    `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px">${who}</div>${body}</div>`;
+  const bubble = (who, color, body) => `<div class="bubble" style="border-left-color:${color}"><div class="who">${who}</div>${body}</div>`;
   const rows = (c.events || []).map(e => {
     if (e.kind === "user") return bubble("you", "var(--accent)", `<div style="font-size:13px;line-height:1.55">${md(e.text)}</div>`);
     if (e.kind === "command") return bubble("you ran a command", "#a78bfa", `<code>${esc(e.text)}</code>` +
@@ -1480,8 +1586,8 @@ async function showConversation(slug, id) {  // a read-only transcript (core/tra
       (e.text ? `<div style="font-size:13px;line-height:1.55">${md(e.text)}</div>` : "") +
       (e.tools || []).map(t => `<div class="muted" style="font-size:12px;font-family:ui-monospace,monospace">● ${esc(t.name)}(${esc(t.args)})</div>`).join(""));
   }).join("");
-  box.innerHTML = `<div style="margin-top:12px"><div style="display:flex;align-items:center;gap:8px"><strong>${esc(c.title || c.id)}</strong>` +
-    `<span class="muted">${esc(c.id)} · ${(c.events || []).length} entries</span><button class="btn" id="convClose" style="margin-left:auto">Close</button></div>` +
+  box.innerHTML = `<div style="margin-top:12px"><div class="head"><strong>${esc(c.title || c.id)}</strong>` +
+    `<span class="muted">${esc(c.id)} · ${(c.events || []).length} entries</span><span class="end"><button class="btn ghost sm" id="convClose" title="Close this conversation">✕ Close</button></span></div>` +
     (rows || `<div class="muted">Nothing recorded in this conversation.</div>`) + `</div>`;
   document.getElementById("convClose").onclick = () => { box.innerHTML = ""; };
   box.scrollIntoView({behavior: "smooth", block: "start"});
@@ -1492,28 +1598,28 @@ async function confirmDelete(slug) {  // what goes, typed confirmation, then the
   if (pl.error) { el.insertAdjacentHTML("afterbegin", `<div class="card err">${esc(pl.error)}</div>`); return; }
   const li = (n, what) => n ? `<li>${what}</li>` : "";
   const nbs = pl.notebooks || [];
-  el.insertAdjacentHTML("afterbegin", `<div class="card" id="delCard" style="border-color:var(--red)">` +
+  el.insertAdjacentHTML("afterbegin", `<div class="card danger" id="delCard">` +
     `<div class="label" style="color:var(--red)">Delete ${esc(pl.name)} for good</div><ul style="font-size:13px;line-height:1.6;margin:6px 0">` +
     li(1, `the project folder: ${pl.files} files, ${(pl.bytes / 1024).toFixed(1)} KB (progress, skills, bundle, NotebookLM files) <code>${esc(pl.folder)}</code>`) +
     li(pl.runs_deleted.length, `${pl.runs_deleted.length} backtest run(s) only this project uses, with their equity, trades and tearsheets`) +
     li(pl.runs_untagged.length, `${pl.runs_untagged.length} run(s) other projects also use are <strong>kept</strong>, only untagged`) +
     li(pl.threads.length, `${pl.threads.length} conversation(s) with their titles`) +
     li(pl.trash_copies.length, `${pl.trash_copies.length} earlier copy/copies in projects/.trash`) + `</ul>` +
-    (nbs.length ? `<label style="display:block;font-size:13px;margin:8px 0"><input type="checkbox" id="delNlm" checked> also delete the linked NotebookLM notebook(s) in your Google account, with their sources and generated content: ` +
+    (nbs.length ? `<label style="display:block;font-size:13px;margin:8px 0;cursor:pointer"><input type="checkbox" id="delNlm" checked> also delete the linked NotebookLM notebook(s) in your Google account, with their sources and generated content: ` +
       nbs.map(n => `<strong>${esc(n.title || n.id)}</strong>`).join(", ") + ` <span class="muted">(cannot be undone)</span></label>` : "") +
-    `<div class="row"><input id="delConfirm" placeholder="type ${esc(slug)} to confirm" style="height:32px;border-radius:8px;border:1px solid var(--border);background:var(--code-bg);color:var(--text);padding:0 10px;min-width:260px">` +
-    `<button class="btn" id="delGo" style="background:var(--red);border-color:var(--red);color:#fff" disabled>Delete</button><button class="btn" id="delCancel">Cancel</button>` +
+    `<div class="row"><input id="delConfirm" class="input" placeholder="type ${esc(slug)} to confirm" style="min-width:260px">` +
+    `<button class="btn danger solid" id="delGo" disabled>Delete for good</button><button class="btn ghost" id="delCancel">Cancel</button>` +
     `<span id="delStatus" class="muted"></span></div></div>`);
   const input = document.getElementById("delConfirm"), go = document.getElementById("delGo");
   input.focus();
   input.oninput = () => { go.disabled = input.value.trim() !== slug; };
   document.getElementById("delCancel").onclick = () => document.getElementById("delCard").remove();
   go.onclick = async () => {
-    go.disabled = true; document.getElementById("delStatus").textContent = "deleting…";
+    go.disabled = true; go.classList.add("busy"); document.getElementById("delStatus").textContent = "deleting…";
     const nlm = document.getElementById("delNlm");
     const res = await fetch("/api/project/delete", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({slug, confirm: input.value.trim(), notebooklm: !!(nlm && nlm.checked)})}).then(r => r.json());
-    if (res.error) { document.getElementById("delStatus").textContent = res.error; go.disabled = false; return; }
+    if (res.error) { document.getElementById("delStatus").textContent = res.error; go.disabled = false; go.classList.remove("busy"); return; }
     history.replaceState(null, "", "/projects");
     el.innerHTML = `<div class="card">${esc(res.summary)}.` + ((res.errors || []).length ? `<div class="err" style="margin-top:6px">${res.errors.map(esc).join("<br>")}</div>` : "") + `</div>`;
     await load(true);

@@ -38,10 +38,10 @@ PLAN_BLOCKED = ("write_file", "edit_file", *CONFIG_WRITES)
 PLAN_BLOCKED_MESSAGE = ("Plan mode is on: no edits yet. Finish researching, then present your plan "
                         "with exit_plan_mode.")
 HOME_ROUTE = "/~sophie/"
-# SOPHIE_SKILL_DIRS folders appear to the agent's file tools as /~skills/<n>/ (one route each).
+# SOPHIE_SKILL_DIRS folders appear to the agent's file tools as /~skills/<label>/ (or /~skills/<n>/ unlabelled).
 EXTRA_SKILLS_ROUTE = "/~skills/"
 MEMORY_FILES = ("AGENTS.md", "CLAUDE.md")
-SKILL_DIRS = (".agents/skills", ".claude/skills")
+SKILL_DIRS = (".agents/skills", ".claude/skills", ".agent/skills")   # .agent/skills: Antigravity's workspace skills
 
 
 @dataclass
@@ -112,14 +112,29 @@ def reject(n: int, message: str = "The user declined this action.") -> Command:
     return Command(resume={"decisions": [{"type": "reject", "message": message}] * n})
 
 
+def _same(folder: Path) -> str:
+    try:
+        return str(folder.resolve()).lower()
+    except OSError:
+        return str(folder).lower()
+
+
 def skill_sources(settings: Settings, cwd: Path) -> list[tuple[str, Path, str]]:
-    """(label, folder on disk, virtual folder) for every skill folder: the open project's first,
-    then personal, then the workspace's."""
+    """(label, folder on disk, virtual folder) for every skill folder, in priority order: the open
+    project's, personal, SOPHIE_SKILL_DIRS (Claude Code's and Antigravity's by default), then the workspace's."""
     project = getattr(settings, "project", None)
     first = ([("project", settings.home / "projects" / project / "skills", f"{HOME_ROUTE}projects/{project}/skills/")]
              if project else [])
-    extra = [("extra", Path(d).expanduser(), f"{EXTRA_SKILLS_ROUTE}{i}/")
-             for i, d in enumerate(getattr(settings, "skill_dirs", ()) or ())]
+    extra, seen = [], set()
+    for i, entry in enumerate(getattr(settings, "skill_dirs", ()) or ()):
+        label, sep, folder = entry.partition("=")
+        if not sep:   # a bare folder
+            label, folder = "extra", entry
+        label, folder = label.strip() or "extra", Path(folder.strip()).expanduser()
+        if _same(folder) in seen:   # the same folder named twice
+            continue
+        seen.add(_same(folder))
+        extra.append((label, folder, f"{EXTRA_SKILLS_ROUTE}{label if sep else i}/"))
     return first + [("personal", settings.home / "skills", f"{HOME_ROUTE}skills/")] + extra + [
         (d, cwd / d, f"/{d}/") for d in SKILL_DIRS
     ]
@@ -161,7 +176,7 @@ def build_agent(
         routes={HOME_ROUTE: FilesystemBackend(root_dir=settings.home, virtual_mode=True),
                 **{virtual: FilesystemBackend(root_dir=folder, virtual_mode=True)
                    for label, folder, virtual in skill_sources(settings, cwd)
-                   if label == "extra" and folder.is_dir()}},
+                   if virtual.startswith(EXTRA_SKILLS_ROUTE) and folder.is_dir()}},
     )
 
     extra = [p.prompt for p in plugins if p.prompt]

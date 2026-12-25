@@ -38,5 +38,5 @@ _18 pages across 7 categories · updated 2026-12-24_
 ## viewer (3)
 
 - [[viewer/research-panel|The research panel (Projects tab), part by part]] — Each component of the viewer's research panel: what it shows, where its data comes from, and the code behind it.
-- [[viewer/runs-and-data|The Runs and Data tabs]] — The viewer's Runs tab (each backtest: equity, metrics, trades, tearsheet) and Data tab (every data source: schema, rows, read-only SQL).
+- [[viewer/runs-and-data|The Runs and Data tabs]] — The viewer's Runs tab (each backtest: equity, metrics, trades, tearsheet), Data tab (every data source: schema, rows, read-only SQL, copy / CSV) and the shared button styles.
 - [[viewer/viewer-overview|The viewer: tabs, settings and safety]] — SOPHIE's local read-only web viewer: its tabs, how its settings (light mode) are saved, and what keeps it safe.

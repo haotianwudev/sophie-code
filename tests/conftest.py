@@ -75,3 +75,9 @@ def workspace(tmp_path):
     ws.mkdir()
     (ws / "hello.py").write_text("print('hi')\n", encoding="utf-8")
     return ws
+
+
+@pytest.fixture(autouse=True)
+def no_other_agents_skills(monkeypatch):
+    """Never read the machine's real ~/.claude/skills or ~/.gemini/config/skills (the default SOPHIE_SKILL_DIRS)."""
+    monkeypatch.setenv("SOPHIE_SKILL_DIRS", "")

@@ -21,3 +21,5 @@
 ## [2026-12-24] init | SOPHIE wiki: the rules for changing SOPHIE
 ## [2026-12-24] update | terminal windows (/terminal, open_terminal) and NotebookLM sign-in
 ## [2026-12-24] update | project delete, NotebookLM links and files, conversations in the viewer, commands in the conversation
+## [2026-12-24] update | Updated viewer/runs-and-data (The Runs and Data tabs)
+## [2026-12-24] update | compact numbered lists; skill folders from Claude Code and Antigravity (SOPHIE_SKILL_DIRS)

@@ -3,6 +3,7 @@ flow (open, track threads, leave) and the viewer's Projects tab. Offline."""
 
 from __future__ import annotations
 
+import re
 import asyncio
 import json
 import urllib.request
@@ -291,7 +292,8 @@ def test_project_list_is_numbered_and_numbers_open_and_delete(tmp_path):
     app, cmd = FakeApp(), COMMANDS["/project"]
     cmd.run(app, "")  # a bare /project lists every project, numbered
     table = app.msgs[-1]
-    assert "| 1 | **newest**" in table and "| 2 | **mid**" in table and "| 3 | **old**" in table
+    assert table.splitlines()[0].startswith(" 1  newest · ") and " 2  mid · " in table and " 3  old · " in table
+    assert "|" not in table and "\n\n" not in table      # one plain line per project
     store.update("old")  # the order changes on disk; the numbers still mean what was shown
     cmd.run(app, "2")
     assert app.opened == ["mid"]
@@ -300,7 +302,7 @@ def test_project_list_is_numbered_and_numbers_open_and_delete(tmp_path):
     cmd.run(app, "delete 3 yes")
     assert "deleted project old" in app.msgs[-1] and store.get("old") is None
     cmd.run(app, "list")
-    assert "| 2 | **mid**" in app.msgs[-1] and "old" not in app.msgs[-1].split("\n\n")[0]
+    assert " 2  mid · " in app.msgs[-1] and " old · " not in app.msgs[-1]
     cmd.run(app, "status")
     assert "no project is open" in app.msgs[-1]
     cmd.run(app, "7")  # a number outside the list would be a project name, and digits only are refused
@@ -501,15 +503,53 @@ def test_resume_and_skills_lists_are_numbered(monkeypatch, tmp_path):
 
     app = FakeApp()
     COMMANDS["/resume"].run(app, "")
-    table = next(m for m in app.msgs if "| # |" in m)
-    assert "| 1 |" in table and "`t-new`" in table and "| 2 | (empty) ◀ open" in table
+    table = next(m for m in app.msgs if " 1  " in m)
+    assert table.startswith(" 1  (empty) · 0 turns · t-new") and " 2  (empty)  ◀ open · 0 turns · t-old" in table
     monkeypatch.setattr(commands, "recent_threads", lambda cp: ["t-newer", "t-new", "t-old"])
     COMMANDS["/resume"].run(app, "2")  # what the list showed as 2, not the current second
     assert app.resumed == ["t-old"]
     COMMANDS["/skills"].run(app, "")
-    assert "| 1 | `/alpha` | personal | does a \\| b |" in app.msgs[-1] and "| 2 | `/beta` |" in app.msgs[-1]
+    assert " 1  /alpha · SOPHIE (personal) — does a | b" in app.msgs[-1] and " 2  /beta · open project" in app.msgs[-1]
     COMMANDS["/skills"].run(app, "2")
     assert app.msgs[-1] == "body of beta"
+
+
+def test_skills_from_claude_code_and_antigravity(monkeypatch, tmp_path, settings):
+    """SOPHIE_SKILL_DIRS (default: Claude Code's and Antigravity's folders) are read in place, mounted for
+    the file tools as /~skills/<label>/, listed by folder in /skills; a folder named twice is listed once."""
+    from types import SimpleNamespace
+
+    from sophie_code.core import agent
+    from sophie_code.ui.commands import COMMANDS
+
+    home = tmp_path / "user"
+    for rel, name in ((".claude/skills", "shared"), (".claude/skills", "from-claude"),
+                      (".gemini/config/skills", "shared"), (".gemini/config/skills", "from-agy")):
+        (home / rel / name).mkdir(parents=True, exist_ok=True)
+        (home / rel / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {rel}: x\n---\nbody", encoding="utf-8")
+    for var in ("USERPROFILE", "HOME"):   # what ~ expands to, for SOPHIE_SKILL_DIRS and Path.home()
+        monkeypatch.setenv(var, str(home))
+    from sophie_code import config
+
+    monkeypatch.delenv("SOPHIE_SKILL_DIRS")   # unset: the default, Claude Code's then Antigravity's
+    assert config._skill_dirs() == tuple(config.DEFAULT_SKILL_DIRS.split(";"))
+    s = settings.with_(skill_dirs=config._skill_dirs() + (str(home / ".claude" / "skills"),))   # named twice
+    labels = [lbl for lbl, _, _ in agent.skill_sources(s, tmp_path)]
+    assert "extra" not in labels and labels.index("claude") < labels.index("antigravity")
+    monkeypatch.setenv("SOPHIE_SKILL_DIRS", "")
+    assert config._skill_dirs() == ()                                       # empty in the .env: none
+    found = {sk.name: sk for sk in agent.discover(agent.skill_sources(s, tmp_path))}
+    assert found["shared"].source == "claude" and found["from-agy"].source == "antigravity"
+    assert found["from-agy"].virtual_path == "/~skills/antigravity/from-agy/SKILL.md"
+
+    msgs = []
+    fake = SimpleNamespace(skills=lambda: list(found.values()), skill_sources=lambda: agent.skill_sources(s, tmp_path))
+    app = SimpleNamespace(agent=fake, info=lambda t, *a: msgs.append(t), markdown=msgs.append, code=lambda *a: None)
+    COMMANDS["/skills"].run(app, "")
+    view = msgs[-1]
+    assert view.startswith("Skill folders") and "Claude Code" in view and re.search(r"~/.gemini/config/skills +1 skill\n", view)
+    assert view.index("/from-claude · Claude Code") < view.index("/from-agy · Antigravity")
+    assert app.skills_listing == ["from-claude", "shared", "from-agy"]
 
 
 # ---- research bundle and panel -----------------------------------------------------------------

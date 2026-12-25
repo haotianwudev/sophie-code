@@ -3,6 +3,39 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.24.0: compact numbered lists; Claude Code and Antigravity skills; viewer look and buttons
+
+**What changed**
+- **Numbered lists are one compact format** (`core/text.py` `numbered`, `ui/commands.py` `show_list`):
+  `/model`, `/project`, `/resume` and `/skills` print one plain line per item, no tables, no blank lines;
+  a number still picks what was shown (`listed_item`, shared by the four commands).
+- **Skills from Claude Code and Antigravity.** `SOPHIE_SKILL_DIRS` in the `.env` is now the list of folders,
+  as `label=folder;…`; unset it defaults to `claude=~/.claude/skills;antigravity=~/.gemini/config/skills`.
+  Each is mounted for the file tools at `/~skills/<label>/`; a folder named twice counts once. A
+  workspace's `.agent/skills/` (Antigravity) is read too. `/skills` lists the folders first (how many skills
+  each holds), then the skills numbered folder by folder. The user's `.env` now names both folders.
+- **De-duplication:** `core/text.py` `clip` replaces six hand-written `s[:n] + "…"` cuts (wiki, sql,
+  widgets, viewer rows, command notes); the viewer's `esc` lives once in `COMMON_JS`.
+- Viewer review fixes: the CSV download link is revoked after a second (revoking at once can drop the
+  download), CSV quoting and the tab-separated copy handle `\r`.
+- The Data, Runs and Projects tabs share a redesigned stylesheet: an accent strip under the header, nav tabs
+  with hover and an underlined active tab, cards with a soft shadow, zebra tables with sticky headers and
+  right-aligned numbers, focus rings, and the selected list item marked with an accent bar.
+- **Buttons are one system** (`.btn` + `primary` / `ghost` / `danger` / `danger solid`, sizes `sm` / `icon`,
+  `.busy` spinner), used everywhere instead of inline colours: Run SQL (gradient, `Ctrl ↵` hint, spinner),
+  theme toggle, "Open tearsheet" and "Open full bundle.md" as buttons, "Delete project…" a red outline, "Delete
+  for good" solid red, Cancel and Close ghost.
+- **Data tab:** new **Copy rows** (tab-separated to the clipboard) and **CSV** (download) for the rows shown.
+
+**Verified**
+- Full suite: 198 passed; `ruff --select F` clean. New `test_skills_from_claude_code_and_antigravity`; the
+  list tests check the one-line format. Live: `/skills` on this machine shows 29 Claude Code skills and 4 more
+  from Antigravity (its other 7 share Claude's names; Claude's copy wins), `/project` five one-line rows.
+- Headless Chrome screenshots of Data, Runs and Projects on real data (light theme); SOPHIE's wiki lint clean.
+
+**Next**
+- Check the viewer's dark theme by eye. Let other agents (Claude Code, Antigravity) control an open SOPHIE.
+
 ## 2026-12-24 — v0.23.0: delete projects fully; NotebookLM linked and cached; conversations and commands visible
 
 **What changed**

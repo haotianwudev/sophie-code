@@ -134,7 +134,7 @@ def test_viewer_delete_bundle_file_and_conversation_routes(tmp_path, monkeypatch
         code, res = post({"slug": "alpha", "confirm": "alpha", "notebooklm": False})
         assert code == 200 and res["summary"].startswith("deleted project alpha") and store.get("alpha") is None
         page = get("/projects")[1]
-        assert "confirmDelete" in page and "showConversation" in page and "open the full bundle.md" in page
+        assert "confirmDelete" in page and "showConversation" in page and "Open full bundle.md" in page
     finally:
         server.stop()
 

@@ -41,6 +41,16 @@ def _env(name: str, default: str | None = None) -> str | None:
 DEFAULT_HOME = Path.home() / "sophie-code-cache"
 LEGACY_HOME = Path.home() / ".sophie"
 
+# Skill folders of other agents SOPHIE reads in place (SOPHIE_SKILL_DIRS; core/agent.py skill_sources).
+DEFAULT_SKILL_DIRS = "claude=~/.claude/skills;antigravity=~/.gemini/config/skills"
+
+
+def _skill_dirs() -> tuple[str, ...]:
+    """SOPHIE_SKILL_DIRS entries (`label=folder` or a bare folder); unset = DEFAULT_SKILL_DIRS, empty = none."""
+    raw = os.environ.get("SOPHIE_SKILL_DIRS")
+    return tuple(d.strip() for d in (DEFAULT_SKILL_DIRS if raw is None else raw).split(";") if d.strip())
+
+
 # Written to SOPHIE_HOME/.env on first run. Values already in the process environment are filled in.
 ENV_TEMPLATE = [
     ("Model", [
@@ -62,7 +72,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_SEARCH", "", "force a web_search backend: duckduckgo, tavily, brave; empty = auto"),
         ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
         ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
-        ("SOPHIE_SKILL_DIRS", "", "more skill folders, separated by ; (e.g. C:\\Users\\you\\.claude\\skills); read in place, never copied"),
+        ("SOPHIE_SKILL_DIRS", DEFAULT_SKILL_DIRS, "other agents' skill folders, read in place: label=folder, separated by ; (empty = none)"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
     ]),
@@ -174,9 +184,8 @@ class Settings:
     # The open project (sophie_code/projects), set by /project or --project; never from the .env,
     # so a new window starts outside any project.
     project: str | None = None
-    # Extra skill folders (SOPHIE_SKILL_DIRS, ";"-separated), e.g. Claude Code's ~/.claude/skills.
-    skill_dirs: tuple[str, ...] = field(default_factory=lambda: tuple(
-        d.strip() for d in (_env("SOPHIE_SKILL_DIRS", "") or "").split(";") if d.strip()))
+    # Other skill folders (SOPHIE_SKILL_DIRS): Claude Code's and Antigravity's unless the .env says otherwise.
+    skill_dirs: tuple[str, ...] = field(default_factory=_skill_dirs)
     # Opening a project also opens its page in the viewer (extensions/viewer.py).
     project_viewer: bool = field(default_factory=lambda: _env("SOPHIE_PROJECT_VIEWER", "1") != "0")
     # After every turn in a project, save its progress unless the model did (projects/autosave.py).

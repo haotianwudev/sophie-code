@@ -6,7 +6,7 @@ type: component
 date: 2026-12-24
 summary: "Slash commands, numbered lists you pick from by typing a number, and how commands tell SOPHIE what happened."
 labels: ["SOPHIE"]
-topics: ["slash commands", "/model", "/project", "/resume", "/skills", "tell_model", "notes"]
+topics: ["slash commands", "/model", "/project", "/resume", "/skills", "skill folders", "SOPHIE_SKILL_DIRS", "Claude Code skills", "Antigravity skills", "tell_model", "notes"]
 related: [architecture/turn-lifecycle, projects/research-bundle-notebooklm, models/choosing-a-model]
 ---
 
@@ -16,7 +16,17 @@ Commands live in a registry (`ui/commands.py`, `@command`); plugins add theirs a
 ## Numbered lists
 `/model`, `/project`, `/resume` and `/skills` print numbered lists. Right after one, typing a bare number picks
 from it (`app.pick_command`); `/project 3`, `/model 2` work any time. A number means the row that was shown,
-even if the order changed since (`app.project_listing`, `model_listing`, `resume_listing`, `skills_listing`).
+even if the order changed since (`app.project_listing`, `model_listing`, `resume_listing`, `skills_listing`,
+read back by `listed_item`). Every list has the same compact look: one plain line per item with the number
+right-aligned, then one hint line (`core/text.py` `numbered`, shown by `show_list` as plain text).
+
+## Skill folders
+`/skills` first lists the folders skills come from, in priority order, with how many skills each holds:
+the open project's, SOPHIE's personal `~/sophie-code-cache/skills`, the `SOPHIE_SKILL_DIRS` entries
+(`label=folder;…` in the `.env`; by default Claude Code's `~/.claude/skills` and Antigravity's
+`~/.gemini/config/skills`), then the workspace's `.agents/skills`, `.claude/skills` and `.agent/skills`.
+An earlier folder wins a name, so a skill both agents have shows once, from Claude Code. To add a folder,
+add an entry to `SOPHIE_SKILL_DIRS` (SOPHIE can do it with `config_set`).
 
 ## Terminal windows
 `/terminal [command]` (or SOPHIE's `open_terminal` tool, which asks first) opens a new terminal window in the

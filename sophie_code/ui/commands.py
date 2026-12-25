@@ -13,6 +13,7 @@ from __future__ import annotations
 
 
 from sophie_code.core import titles
+from sophie_code.core.text import clip, numbered
 from sophie_code.extensions.plugins import SlashCommand
 from sophie_code.core.messages import transcript
 from sophie_code.extensions.skills import body, run_prompt
@@ -109,31 +110,29 @@ def _clear(app, arg):
 @command("/resume", "[n|id]", "list recent conversations (numbered), or resume one", aliases=("/threads",), group="Conversation")
 def _resume(app, arg):
     if arg:  # a number means what the last /resume list showed, even if a new conversation came first since
-        ids = getattr(app, "resume_listing", None) or recent_threads(app.checkpointer)
-        tid = ids[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(ids) else arg
-        app.resume(tid)
+        app.resume(listed_item(app, "resume_listing", arg, lambda: recent_threads(app.checkpointer)) or arg)
         return
     ids = recent_threads(app.checkpointer)
     app.resume_listing = ids
 
     def listing() -> str:  # reads up to 15 histories: off the UI thread
-        lines = ["| # | conversation | turns | id |", "|---|---|---|---|"]
-        for i, tid in enumerate(ids, 1):
+        rows = []
+        for tid in ids:
             msgs = app.history(tid)
             named = titles.get(app.checkpointer, tid)
             first_msg = next((m for m in msgs if m.type == "human"), None)
             first = transcript([first_msg], 200) if first_msg is not None else ""
-            label = f"**{named[0]}**" if named else (first.removeprefix("User: ")[:70] or "(empty)")
-            label = label.replace("|", "\\|").replace("\n", " ")
-            mark = " ◀ open" if tid == getattr(app, "thread_id", None) else ""
-            lines.append(f"| {i} | {label}{mark} | {titles.user_turns(msgs)} | `{tid}` |")
-        return "\n".join(lines) if ids else "_no conversations yet_"
+            label = clip(named[0] if named else (first.removeprefix("User: ") or "(empty)"), 60)
+            mark = "  ◀ open" if tid == getattr(app, "thread_id", None) else ""
+            rows.append(f"{label}{mark} · {titles.user_turns(msgs)} turns · {tid}")
+        return numbered(rows, "type a number (or /resume <n>) to resume one") if ids else ""
 
     def show(text: str) -> None:
-        app.markdown(text)
-        if ids:
-            app.pick_command = "/resume"
-            app.info("  type a number (or /resume <n>) to resume one")
+        if not ids:
+            app.info("no conversations yet")
+            return
+        app.pick_command = "/resume"
+        show_list(app, text)
 
     app.background(listing, show)
 
@@ -164,6 +163,22 @@ def tell(app, note: str) -> None:
     """Leave the model a note about what a command did (ui/app.py tell_model); test fakes may lack it."""
     if hasattr(app, "tell_model"):
         app.tell_model(note)
+
+
+def listed_item(app, attr: str, arg: str, current=None):
+    """What a number meant in the last list a command showed (app.<attr>, e.g. resume_listing), so the
+    numbers still mean what the user saw after things moved; `current()` gives the list when none was
+    shown yet. None when `arg` is not a number in range."""
+    if not arg.strip().isdigit():
+        return None
+    items = getattr(app, attr, None) or (current() if current else [])
+    n = int(arg)
+    return items[n - 1] if 0 < n <= len(items) else None
+
+
+def show_list(app, text: str) -> None:
+    """A numbered list, as plain text (test fakes without plain() get it through info)."""
+    (app.plain if hasattr(app, "plain") else app.info)(text)
 
 
 def _tokens_short(n: int | None) -> str:
@@ -200,10 +215,11 @@ def _model(app, arg):
         if not listed:
             app.info("list the models first: /model", "error")
             return
-        if not 0 < int(arg) <= len(listed):
+        picked = listed_item(app, "model_listing", arg)
+        if picked is None:
             app.info(f"no model {arg}: /model lists 1–{len(listed)}", "error")
             return
-        provider, model = listed[int(arg) - 1]
+        provider, model = picked
         app.rebuild(model=model, provider=provider)
         return
     if arg and arg.lower() != "all":
@@ -225,16 +241,14 @@ def _model(app, arg):
         choices, current, window, h = result
         app.model_listing = [(c.provider, c.model) for c in choices]
         app.pick_command = "/model"
-        lines = []
-        for i, c in enumerate(choices, 1):
+        rows = []
+        for c in choices:
             price = "free*" if c.limited else {"local": "local, free", "": "?"}.get(c.price, c.price)
             mark = "  ◀ in use" if (c.provider, c.model) == current else ""
-            lines.append(f"{i}. `{c.model}` · {c.provider} · {_tokens_short(c.window)} · {price}{mark}")
-        lines.append("")
-        lines.append(f"helper: {h.label} · type a number to switch · "
-                     + ("`*` = refused outside the OpenCode app" if any(c.limited for c in choices)
-                        else "`/model all` for more"))
-        app.markdown("\n".join(lines))
+            rows.append(f"{c.model} · {c.provider} · {_tokens_short(c.window)} · {price}{mark}")
+        show_list(app, numbered(rows, f"helper: {h.label} · type a number to switch · "
+                                + ("* = refused outside the OpenCode app" if any(c.limited for c in choices)
+                                   else "/model all for more")))
 
     app.background(listing, show)
 
@@ -282,8 +296,7 @@ def _remember(app, arg):
 def _skills(app, arg):
     skills = app.agent.skills()
     if arg:
-        shown = getattr(app, "skills_listing", None) or [s.name for s in skills]
-        name = shown[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(shown) else arg.lstrip("/")
+        name = listed_item(app, "skills_listing", arg, lambda: [s.name for s in by_folder(app.agent, skills)]) or arg.lstrip("/")
         skill = next((s for s in skills if s.name == name), None)
         if skill is None:
             app.info(f"no skill named {arg} — /skills to list", "error")
@@ -293,17 +306,57 @@ def _skills(app, arg):
         return
     if not skills:
         app.markdown("_no skills yet_ — add a folder with a `SKILL.md` to `~/sophie-code-cache/skills/`, "
-                     "or to the project's `.agents/skills/` or `.claude/skills/`")
+                     "to `~/.claude/skills/` (Claude Code) or `~/.gemini/config/skills/` (Antigravity), "
+                     "or to the project's `.agents/skills/`, `.claude/skills/` or `.agent/skills/`")
         return
+    skills = by_folder(app.agent, skills)   # numbered folder by folder, as listed
     app.skills_listing = [s.name for s in skills]
     app.pick_command = "/skills"
-    lines = [f"**Skills** ({len(skills)}) · type a number or `/skills <n|name>` to read one · `/<name> [args]` to run it", "",
-             "| # | skill | source | what it does |", "|---|---|---|---|"]
-    for i, s in enumerate(skills, 1):
-        desc = s.description if len(s.description) <= 110 else s.description[:109] + "…"
-        desc = desc.replace("|", "\\|").replace("\n", " ")
-        lines.append(f"| {i} | `/{s.name}` | {s.source} | {desc} |")
-    app.markdown("\n".join(lines))
+    show_list(app, skills_text(app.agent, skills))
+
+
+SOURCE_NAMES = {"project": "open project", "personal": "SOPHIE (personal)", "extra": "SOPHIE_SKILL_DIRS",
+                "claude": "Claude Code", "antigravity": "Antigravity", ".agents/skills": "this folder",
+                ".claude/skills": "this folder (Claude)", ".agent/skills": "this folder (Antigravity)"}
+
+
+def _short_path(folder, cwd=None) -> str:
+    """A skill folder as the user knows it: ./… inside the workspace, ~/… under the home folder."""
+    from pathlib import Path
+
+    folder = Path(folder)
+    for base, prefix in ((cwd, "./"), (Path.home(), "~/")):
+        try:
+            return prefix + folder.resolve().relative_to(Path(base).resolve()).as_posix()
+        except (TypeError, ValueError, OSError):
+            continue
+    return folder.as_posix()
+
+
+def _sources(agent) -> list:
+    return agent.skill_sources() if hasattr(agent, "skill_sources") else []
+
+
+def by_folder(agent, skills) -> list:
+    """Skills in folder priority order (core/agent.py skill_sources), then by name."""
+    order = {lbl: i for i, (lbl, _, _) in enumerate(_sources(agent))}
+    return sorted(skills, key=lambda sk: (order.get(sk.source, len(order)), sk.name))
+
+
+def skills_text(agent, skills) -> str:
+    """/skills: the skill folders (where each skill comes from), then `skills` (already by_folder) numbered."""
+    sources = _sources(agent)
+    counts = {}
+    for sk in skills:
+        counts[sk.source] = counts.get(sk.source, 0) + 1
+    cwd = getattr(agent, "cwd", None)
+    folders = [(SOURCE_NAMES.get(lbl, lbl), _short_path(folder, cwd),
+                (f"{counts.get(lbl, 0)} skill" + ("" if counts.get(lbl, 0) == 1 else "s")) if folder.is_dir() else "none")
+               for lbl, folder, _ in sources]
+    w1, w2 = (max((len(f[i]) for f in folders), default=0) for i in (0, 1))
+    head = ["Skill folders (an earlier one wins a name):"] + [f"  {a:<{w1}}  {b:<{w2}}  {c}" for a, b, c in folders]
+    rows = [f"/{sk.name} · {SOURCE_NAMES.get(sk.source, sk.source)} — {clip(sk.description, 70)}" for sk in skills]
+    return "\n".join(head) + "\n" + numbered(rows, "type a number (or /skills <n|name>) to read one · /<name> [args] runs it")
 
 
 def run_skill(app, name: str, arg: str) -> bool:
@@ -417,11 +470,8 @@ SAVE_PROGRESS = ("Save this project's progress now with project_progress: a one-
 
 def _pick_project(app, store, arg: str):
     """A project by its number in the last /project list (or the current order), else by name."""
-    if arg.isdigit():
-        slugs = getattr(app, "project_listing", None) or [p.slug for p in views_listed(store)]
-        if 0 < int(arg) <= len(slugs):
-            return store.get(slugs[int(arg) - 1])
-    return store.find(arg)
+    slug = listed_item(app, "project_listing", arg, lambda: [p.slug for p in views_listed(store)])
+    return store.get(slug) if slug else store.find(arg)
 
 
 def views_listed(store):
@@ -447,7 +497,8 @@ def _project(app, arg):
         projects, hidden = views.listed(store, archived=rest.lower() == "all")
         app.project_listing = [p.slug for p in projects]  # what the numbers mean in the next command
         app.pick_command = "/project" if projects else None
-        app.markdown(views.list_markdown(store, active, projects=projects, hidden=hidden))
+        text = views.list_text(store, active, projects=projects, hidden=hidden)
+        show_list(app, text) if projects else app.markdown(text)
     elif key == "status" and not rest:
         p = store.get(active) if active else None
         if p is None:

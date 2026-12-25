@@ -17,6 +17,8 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
+from sophie_code.core.text import clip
+
 from sophie_code.tools.files import resolve_path
 
 SQLITE_SUFFIXES = (".db", ".sqlite", ".sqlite3", ".db3")
@@ -96,7 +98,7 @@ def check_sql(sql: str) -> str | None:
 def format_rows(cols: list[str], rows: list[tuple], more: bool, max_cell: int = 60) -> str:
     def cell(v) -> str:
         s = "NULL" if v is None else str(v)
-        return s if len(s) <= max_cell else s[: max_cell - 1] + "…"
+        return clip(s, max_cell, squash=False)
 
     table = [cols] + [[cell(v) for v in r] for r in rows]
     widths = [max(len(r[i]) for r in table) for i in range(len(cols))]

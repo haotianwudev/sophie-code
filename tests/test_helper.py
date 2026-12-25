@@ -227,16 +227,16 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     app.agent.settings = settings.with_(featured_models="pro")
     cmd.run(app, "")
     view = app.msgs[-1]
-    assert view.splitlines()[:3] == [f"1. `{settings.model}` · llamacpp · 33k · local, free  ◀ in use",
-                                     "2. `deepseek-flash` · deepseek · 128k · paid",
-                                     "3. `pro` · opencode · 1M · $2 / $10"]
-    assert len(view.splitlines()) == 5 and "type a number" in view and app.pick_command == "/model"
+    assert view.splitlines()[:3] == [f" 1  {settings.model} · llamacpp · 33k · local, free  ◀ in use",
+                                     " 2  deepseek-flash · deepseek · 128k · paid",
+                                     " 3  pro · opencode · 1M · $2 / $10"]
+    assert len(view.splitlines()) == 4 and "type a number" in view and app.pick_command == "/model"
     cmd.run(app, "3")
     assert app.rebuilt == [{"model": "pro", "provider": "opencode"}]
     cmd.run(app, "9")
     assert "no model 9" in app.msgs[-1]
     cmd.run(app, "all")
-    assert "`flint-v1.1-free` · opencode · 262k · free*" in app.msgs[-1] and "deepseek-flash" in app.msgs[-1]
+    assert "flint-v1.1-free · opencode · 262k · free*" in app.msgs[-1] and "deepseek-flash" in app.msgs[-1]
     cmd.run(app, "deepseek-flash deepseek")
     assert app.rebuilt[-1] == {"model": "deepseek-flash", "provider": "deepseek"}
 
