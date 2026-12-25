@@ -602,7 +602,8 @@ installed with the `papers` extra, on by default; it also has a `sophie-papers` 
 | "where are we with the papers?" or `/papers next` | how many papers at each stage (candidate → fetched → read → summarized → scored → tested → verdict), what to do next, the backlog |
 | `/papers`, `/papers <n>` | the papers numbered by score; a paper's card and history |
 | "find the paper on why puts are expensive" | `paper_find`: your library, the backlog (~1,200 candidates), Semantic Scholar and arXiv |
-| "add it" | `paper_fetch` saves the PDF (asks first; never replaces a file), `paper_read` reads it, `paper_save` writes the page, `paper_score` scores it |
+| "add it" | `paper_fetch` saves the PDF (asks first; never replaces a file), `paper_facts` has NotebookLM pull the paper's facts, `paper_save` writes the page, `paper_score` scores it |
+| "score Bondarenko 2014 from the paper" | `paper_facts`: NotebookLM reads the whole PDF and answers a fixed set of questions (claim and numbers, data and sample, out-of-sample, costs, risk, robustness, replication, limits), each fact cited; SOPHIE scores from that |
 | "regenerate the Bates 2008 page" | SOPHIE reads the old page and the PDF, writes the page again in the template, keeping what the paper supports |
 | "which papers should we test?" | `paper_ideas`: the best scored untested papers with their testable claim; `paper_test` runs the backtest and links it to the paper; `paper_verdict` records whether the claim held |
 
@@ -610,6 +611,11 @@ installed with the `papers` extra, on by default; it also has a `sophie-papers` 
 the evidence 25%, testable with SOPHIE's data 20%, risk spelled out 15%, novelty 10% (High ≥ 70, Medium
 ≥ 45). Each page's Score section shows the breakdown and the reasons. Each field gets a ranked review
 page (`synthesis/option-writing-paper-review` for options) written from the scores.
+
+**Facts from NotebookLM:** each field has one notebook ("Paper library: options-vol"); SOPHIE asks you before
+the first one is made, uploads each PDF once, and saves the cited answer in `~/sophie-code-cache/papers/facts/`
+(asked once per paper; ask her to refresh it). The notebooks and uploaded sources are listed in
+`~/sophie-code-cache/papers/notebooklm.json`. Without NotebookLM she reads the PDF herself (`paper_read`).
 
 **Where things are:** the history, tests and backlog in `~/sophie-code-cache/papers/papers.sqlite`; a
 copy of every page before SOPHIE rewrites it in `~/sophie-code-cache/papers/history/`. The viewer's

@@ -3,6 +3,24 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.12: a NotebookLM kit for plugins; paper facts from NotebookLM (papers 0.4.0)
+
+- **Why:** scoring papers from their wiki pages was too kind. On Gemini 3.5 Flash, five option-writing papers
+  scored 86-94 from their pages; Bondarenko 2014 rescored from the facts NotebookLM read out of its PDF came to
+  70 (evidence 3, replicable 3, risk 3: CME futures options 1987-2000, before costs, no holdout, no drawdowns).
+- **Core:** `extensions/notebooklm.py` has plain functions for plugins (`available`, `create`, `add_file`, which waits
+  until the source is read, and `ask(question, notebook_id, sources, new)`): full ids, `--json`, the CLI's JSON
+  errors and sign-in hint handled, and the active notebook never switched. `nlm_ask` takes `sources` to
+  answer from chosen sources only. DESIGN §3.3 lists them in the kit.
+- **Paper plugin 0.4.0** (its own repo): `paper_facts(slug)` uploads the PDF to its field's notebook ("Paper
+  library: <field>", made only after the user says so), asks a fixed nine-part question from that source only,
+  saves the cited answer in `SOPHIE_HOME/papers/facts/` and reuses it; `paper_score` notes when it scored without
+  facts. The rubric now says what 5 and 3 mean for replicable (the paper's own market and period with our data)
+  and asks for numbers on drawdowns, costs and capacity.
+- **Found on the way (not fixed):** `-n -q` hides a provider's refusal (empty answer, nothing on stderr); Gemini
+  prints `Key 'additionalProperties' is not supported in schema` for every tool (rule 11). The Gemini key's free
+  tier gives 20 requests a day per model (Pro: none); a paper takes 5-10.
+
 ## 2026-12-25 — docs & wiki: `capabilities-and-stack` one-page map
 
 - Added `how-to-develop/capabilities-and-stack` in `F:\workspace\sophie-wiki` (written via

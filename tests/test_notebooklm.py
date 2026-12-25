@@ -78,3 +78,46 @@ def test_project_links_notebooks_copies_generated_files_and_deletes(settings, wo
     assert "copied" in tools["nlm_generate"].invoke({"kind": "report"})
     assert tools["nlm_delete"].invoke({"notebook_id": "nb-1234567890"}).startswith("Deleted")
     assert ["delete", "-n", "nb-1234567890", "-y"] in calls and store.get("alpha").notebooks == []
+
+
+def test_kit_functions_for_plugins(monkeypatch):
+    """create / add_file / ask: plain calls a plugin uses, with full ids, never switching the active notebook."""
+    calls = []
+
+    def fake_run(args, *, timeout=120, cwd=None):
+        calls.append(args)
+        if args[0] == "create":
+            return True, json.dumps({"notebook": {"id": "nb-new", "title": args[1]}})
+        if args[:2] == ["source", "add"]:
+            return True, "Matched: nb-1...\n" + json.dumps({"source": {"id": "src-1", "title": "p"}})
+        if args[:2] == ["source", "wait"]:
+            return True, "ready"
+        if args[0] == "ask" and "--json" in args:
+            return True, json.dumps({"answer": "Claim: puts are overpriced [1]."})
+        return True, "ok"
+
+    monkeypatch.setattr(notebooklm, "_cli_path", lambda: "notebooklm")
+    monkeypatch.setattr(notebooklm, "_run_cli", fake_run)
+    assert notebooklm.available() and notebooklm.create("Paper library: x") == (True, "nb-new")
+    assert notebooklm.add_file("nb-1", "a.pdf", title="a") == (True, "src-1")
+    assert ["source", "wait", "-n", "nb-1", "src-1"] in calls
+    ok, answer = notebooklm.ask("Facts?", "nb-1", sources=["src-1"], new=True)
+    assert ok and answer.endswith("[1].")
+    assert calls[-1] == ["ask", "-n", "nb-1", "--json", "-s", "src-1", "--new", "-y", "Facts?"]
+    assert not any(c[0] == "use" for c in calls)
+
+    monkeypatch.setattr(notebooklm, "_run_cli", lambda args, **kw: (True, json.dumps(
+        {"error": True, "code": "AUTH_ERROR", "message": "Authentication expired"})))
+    ok, err = notebooklm.ask("Facts?", "nb-1")
+    assert not ok and "notebooklm login" in err
+    ok, err = notebooklm.add_file("nb-1", "a.pdf")
+    assert not ok and "expired" in err
+
+
+def test_nlm_ask_from_chosen_sources(settings, workspace, monkeypatch):
+    calls = []
+    monkeypatch.setattr(notebooklm, "_cli_path", lambda: "notebooklm")
+    monkeypatch.setattr(notebooklm, "_run_cli", lambda args, **kw: (calls.append(args), (True, "answer"))[1])
+    tools = {t.name: t for t in notebooklm.make_tools(workspace, settings)[0]}
+    assert tools["nlm_ask"].invoke({"question": "Q?", "sources": ["s1", " ", "s2"]}) == "answer"
+    assert calls[-1] == ["ask", "-s", "s1", "-s", "s2", "Q?"]

@@ -201,7 +201,7 @@ SOPHIE core (sophie-code)                         one environment: sophie-code/.
  ├─ built-in plugins: mcp · wiki · selfwiki · viewer · notebooklm · quant · project
  ├─ the kit (PLUGIN_API 1): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
  │    COMMON_JS mdRender/stageStrip · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
- │    · filter_dates/check_filter · Study · atomic_write · WikiStore OWNED_PAGES
+ │    · filter_dates/check_filter · Study · atomic_write · WikiStore OWNED_PAGES · notebooklm create/add_file/ask
  ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs          (papers extra)
  ├─ sophie-factor-research  sophie_code.plugins + quant_engines         (factor extra)
  ├─ sophie-option-research  sophie_code.plugins + quant_engines + viewer_tabs (options extra)

@@ -110,6 +110,72 @@ def delete_notebook(notebook_id: str) -> tuple[bool, str]:
     return ok, out
 
 
+# ---- the kit: plain functions a plugin calls (the CLI's active notebook is never changed by them) ----------
+
+def available() -> bool:
+    """True when the notebooklm CLI is installed (signed in or not)."""
+    return _cli_path() is not None
+
+
+def _json(out: str) -> dict:
+    """The JSON object the CLI printed (with a partial id it prints a `Matched: ...` line first)."""
+    i = out.find("{")
+    try:
+        data = json.loads(out[i:]) if i >= 0 else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _failed(ok: bool, out: str, data: dict) -> str | None:
+    if not ok:
+        return out
+    if data.get("error"):
+        msg = str(data.get("message") or data.get("code") or "error")
+        return msg + ("\n" + LOGIN_HINT if "auth" in str(data.get("code", "")).lower() else "")
+    return None
+
+
+def create(title: str) -> tuple[bool, str]:
+    """Create a notebook: (True, its full id) or (False, the error)."""
+    ok, out = _run_cli(["create", title, "--json"], timeout=60)
+    data = _json(out)
+    err = _failed(ok, out, data)
+    nid = str((data.get("notebook") or {}).get("id") or "")
+    return (False, err or f"no notebook id in: {out[:300]}") if err or not nid else (True, nid)
+
+
+def add_file(notebook_id: str, path: Path | str, title: str = "", wait: int = 600) -> tuple[bool, str]:
+    """Upload a file as a source of `notebook_id` and wait until NotebookLM has read it: (True, the source's
+    full id) or (False, the error). Check the source list before retrying a failed upload: an upload whose
+    answer was lost may still have landed."""
+    args = ["source", "add", "-n", notebook_id, str(path), "--json"] + (["--title", title] if title else [])
+    ok, out = _run_cli(args, timeout=300)
+    data = _json(out)
+    err = _failed(ok, out, data)
+    sid = str((data.get("source") or {}).get("id") or "")
+    if err or not sid:
+        return False, err or f"no source id in: {out[:300]}"
+    ok, out = _run_cli(["source", "wait", "-n", notebook_id, sid], timeout=wait)
+    return (True, sid) if ok else (False, f"source {sid} was added but is not ready: {out}")
+
+
+def ask(question: str, notebook_id: str, sources: list[str] | tuple = (), new: bool = False,
+        timeout: int = 300) -> tuple[bool, str]:
+    """A grounded answer from one notebook, from only `sources` when given (source ids). The answer keeps
+    NotebookLM's citation marks ([1], [2]). new=True starts a fresh conversation (the notebook's previous one
+    is deleted), so earlier questions do not colour the answer."""
+    args = ["ask", "-n", notebook_id, "--json"] + [a for s in sources for a in ("-s", s)]
+    args += (["--new", "-y"] if new else []) + [question]
+    ok, out = _run_cli(args, timeout=timeout)
+    data = _json(out)
+    err = _failed(ok, out, data)
+    if err:
+        return False, err
+    answer = str(data.get("answer") or "").strip()
+    return (True, answer) if answer else (False, f"no answer in: {out[:300]}")
+
+
 def _kind_of(artifact: dict) -> str | None:
     name = str(artifact.get("type") or artifact.get("type_id") or artifact.get("kind") or "").lower().replace("_", "-")
     return next((k for k in DOWNLOAD_KINDS if k in name), None)
@@ -210,9 +276,10 @@ def make_tools(cwd: Path, settings=None) -> tuple[list, list[str]]:
         return out if ok else f"error: {out}"
 
     @tool
-    def nlm_ask(question: str, notebook_id: str = "") -> str:
+    def nlm_ask(question: str, notebook_id: str = "", sources: list[str] | None = None) -> str:
         """Ask a grounded question against the active NotebookLM notebook (or pass a full
-        `notebook_id` from `nlm_list` to switch first)."""
+        `notebook_id` from `nlm_list` to switch first). sources: source ids (from nlm_sources) to answer
+        from only those, e.g. one paper of a notebook that holds many."""
         q = question.strip()
         if not q:
             return "error: question is required"
@@ -220,7 +287,8 @@ def make_tools(cwd: Path, settings=None) -> tuple[list, list[str]]:
             ok, err = _run_cli(["use", notebook_id.strip()], timeout=30)
             if not ok:
                 return f"error selecting notebook: {err}"
-        ok, out = _run_cli(["ask", q], timeout=180)
+        only = [a for s in sources or [] if s.strip() for a in ("-s", s.strip())]
+        ok, out = _run_cli(["ask", *only, q], timeout=180)
         if ok:
             link()
         return out if ok else f"error: {out}"
