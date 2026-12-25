@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.23: engines load again after a failed load; options_roll sells calls (option plugin 0.2.7)
+
+- **SOPHIE's proposal 20261225-160330** ("backtest_guide crashes on options, lists nothing for options_roll"). The
+  crash was v0.28.17's: its guide line put a literal `{}` in a str.format template (fixed in v0.28.22). The empty
+  "Engines:" line: `engines._load` marked itself done before importing, so one failed load (a package replaced
+  under a running SOPHIE by `uv sync`) left the registry empty for the whole process. Now a failure is recorded in
+  `LOAD_ERRORS` and retried (at most every 10 s); only a clean pass is final. `backtest_guide` names an unknown
+  engine, says why none loaded (with "restart SOPHIE if her packages were just updated"), lists engines that failed
+  to load, and turns a broken guide into an error line instead of a crash.
+- **Option plugin 0.2.7** (proposal 20261225-160200): `options_roll` takes `option_type: "call"`, `roll_if` (roll
+  only where an expression over features holds, else close: A2's "roll up and out if VIX > 15"),
+  `roll_cooldown_days` (A3: 14) and `max_margin` (Reg T margin as a share of equity). Live 2024-26 SPXW weekly:
+  calls held -96%, with A2 + A3 -38%; puts with max_margin 1.5 Sharpe 0.73 vs 0.21 uncapped.
+- **Verified:** this suite green (new: a failed load is reported and retried); option plugin 30 tests; live runs.
+
 ## 2026-12-25 — v0.28.22: backtest_guide('options') works again
 
 - SOPHIE's error report (16:02, `backtest_guide(engine='options')`): `IndexError: Replacement index 0 out of range`.

@@ -123,12 +123,21 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
         engine name (options, qlib): its params, an example spec and its pitfalls. Read it before the
         first backtest with an engine."""
         found = engines.all_engines(home)
-        if engine.strip() in found:
-            return found[engine.strip()].guide()
-        lines = ["Spec: {name, engine, data, start, end, params}. Engines:"]
-        for name, eng in found.items():
+        name = engine.strip()
+        if name in found:
+            try:
+                return found[name].guide()
+            except Exception as exc:  # noqa: BLE001 - a broken guide is a bug to report, not a reason to stop
+                return f"Error: the {name} engine's guide failed ({type(exc).__name__}: {exc}); this is a SOPHIE bug."
+        lines = ([f"No engine {name!r}."] if name else []) + ["Spec: {name, engine, data, start, end, params}. Engines:"]
+        for n, eng in found.items():
             ok, why = eng.available()
-            lines.append(f"- `{name}` (reads a {eng.role} dataset): {eng.summary}" + ("" if ok else f" [not ready: {why}]"))
+            lines.append(f"- `{n}` (reads a {eng.role} dataset): {eng.summary}" + ("" if ok else f" [not ready: {why}]"))
+        if not found:
+            lines.append("- none loaded" + (": " + "; ".join(engines.LOAD_ERRORS) if engines.LOAD_ERRORS else "")
+                         + ". Restart SOPHIE if her packages were just updated.")
+        elif engines.LOAD_ERRORS:
+            lines.append("Not loaded: " + "; ".join(engines.LOAD_ERRORS))
         return "\n".join(lines)
 
     @tool

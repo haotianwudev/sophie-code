@@ -206,3 +206,37 @@ def test_plugin_tabs_load_when_the_viewer_runs_as_a_script_and_failures_are_kept
     tabs = as_main.viewer_tabs()
     assert [t.path for t in tabs] == ["/good"]
     assert as_main.TAB_ERRORS == ["broken: RuntimeError: no data", "odd: returned int, not a ViewerTab"]
+
+
+def test_engine_loading_retries_after_a_failure_and_the_guide_says_why(tmp_path, monkeypatch):
+    """SOPHIE's proposal 20261225-160330: backtest_guide listed no engines at all. A failed first load used to leave
+    the registry empty for the whole process; now it is recorded, reported and retried."""
+    import importlib
+
+    from sophie_code.quant import engines
+    from sophie_code.quant import tools as qtools
+    from sophie_code.quant.home import QuantHome
+
+    monkeypatch.setattr(engines, "_REGISTRY", {})
+    monkeypatch.setattr(engines, "_loaded", False)
+    monkeypatch.setattr(engines, "_tried", float("-inf"))
+    monkeypatch.setattr(engines, "RETRY_SECONDS", 0.0)
+    real = importlib.import_module
+
+    def broken(name, *a, **k):
+        if name in engines.BUILTIN:
+            raise ImportError("half-replaced package")
+        return real(name, *a, **k)
+
+    monkeypatch.setattr(engines.importlib, "import_module", broken)
+    home = QuantHome.from_settings(Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=(),
+                                            quant_data_dir=str(tmp_path / "big")))
+    guide = next(t for t in qtools.make_tools(home) if t.name == "backtest_guide")
+    for m in engines.BUILTIN:  # make the built-in modules register again on import
+        import sys
+        sys.modules.pop(m, None)
+    text = guide.invoke({"engine": "nope"})
+    assert "No engine 'nope'" in text and "half-replaced package" in text and not engines._loaded
+    monkeypatch.setattr(engines.importlib, "import_module", real)
+    text = guide.invoke({"engine": ""})
+    assert "`options`" in text and engines._loaded and not engines.LOAD_ERRORS

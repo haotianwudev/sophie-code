@@ -72,6 +72,8 @@ class Engine:
 _REGISTRY: dict[str, type[Engine]] = {}
 LOAD_ERRORS: list[str] = []
 _loaded = False
+_tried = float("-inf")
+RETRY_SECONDS = 10.0
 
 
 def register(cls: type[Engine]) -> type[Engine]:
@@ -82,12 +84,21 @@ def register(cls: type[Engine]) -> type[Engine]:
 
 
 def _load() -> None:
-    global _loaded
-    if _loaded:
+    """Import the built-in engines and the plugins' entry points, once. A failure is recorded in LOAD_ERRORS and
+    tried again on the next call (only a clean pass is final): a load that failed once (a package being replaced
+    under a running SOPHIE by `uv sync`) used to leave the registry empty for the rest of the process."""
+    global _loaded, _tried
+    import time
+
+    if _loaded or time.monotonic() - _tried < RETRY_SECONDS:  # a lasting failure is not retried on every call
         return
-    _loaded = True
+    _tried = time.monotonic()
+    LOAD_ERRORS.clear()
     for module in BUILTIN:
-        importlib.import_module(module)
+        try:
+            importlib.import_module(module)
+        except Exception as exc:  # noqa: BLE001 - reported by backtest_guide / quant status, retried next call
+            LOAD_ERRORS.append(f"engine module {module}: {type(exc).__name__}: {exc}")
     from importlib.metadata import entry_points
 
     for ep in entry_points(group=ENTRY_POINT_GROUP):
@@ -97,6 +108,7 @@ def _load() -> None:
                 register(cls)
         except Exception as exc:  # noqa: BLE001 - one bad engine must not stop the others
             LOAD_ERRORS.append(f"engine {ep.name}: {type(exc).__name__}: {exc}")
+    _loaded = not LOAD_ERRORS
 
 
 def engine_classes() -> dict[str, type[Engine]]:
