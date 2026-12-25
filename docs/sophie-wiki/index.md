@@ -1,6 +1,6 @@
 # Wiki Index
 
-_33 pages across 2 categories · updated 2026-12-25_
+_34 pages across 2 categories · updated 2026-12-25_
 
 ## how-it-works (20)
 
@@ -25,11 +25,12 @@ _33 pages across 2 categories · updated 2026-12-25_
 - [[how-it-works/wikis|The two wikis: the user's and SOPHIE's own]] — SOPHIE reads two LLM Wikis: the user's (wiki_* tools, SOPHIE_WIKI_DIR) for their subject, and her own (sophie_wiki_*) for questions about herself.
 - [[how-it-works/viewer-overview|The viewer: tabs, settings and safety]] — SOPHIE's local read-only web viewer: its tabs, how its settings (light mode) are saved, and what keeps it safe.
 
-## how-to-develop (13)
+## how-to-develop (14)
 
 - [[how-to-develop/architecture|Architecture: packages, dependency rules, modules]] — The package tree, how a turn flows through the code, the dependency rules tests enforce, and every module's job and extension point.
 - [[how-to-develop/changing-sophie|Changing SOPHIE: the rules]] — The rules every change to SOPHIE follows (DESIGN.md §0): what SOPHIE must know about a feature, cost, interface, tests and committing.
 - [[how-to-develop/core-internals|Core internals: turns, errors, models, MCP, settings]] — How the core is built: a turn in the code, the error layers, mid-turn messages, SQLite, MCP, modes, models, context windows and the helper, the context meter, CI, settings precedence.
+- [[how-to-develop/factor-plugin-review|Factor plugin review (2026-12-25)]] — A read-only review of sophie-factor-research on 2026-12-25: data and its survivorship limit, the 13 factors and portfolio, the in-house risk model and cvxpy optimizer, price-ml, free and paid alternatives, and what is saved after a backtest. Unchecked items are marked unverified.
 - [[how-to-develop/lessons-learned|Lessons learned (gotchas)]] — Every bug already hit, its cause and the rule that prevents it: Textual name clashes, DuckDB connections, optopsy versions, Windows encodings, the viewer.
 - [[how-to-develop/plugins|Plugins and extension points]] — How plugins add tools, prompt sections, commands and subagents, which plugins are built in, and the other registries.
 - [[how-to-develop/projects-internals|Projects internals]] — How projects are built: the store, rebuilding the agent on a switch, auto-save, numbered lists, runs tagged many-to-many, the viewer page.

@@ -53,3 +53,5 @@
 ## [2026-12-24] update | Updated how-it-works/factor-research (Factor research (sophie-factor-research))
 ## [2026-12-25] update | Wiki tab switch to SOPHIE's own wiki (v0.28.8)
 ## [2026-12-25] update | SOPHIE's own wiki in the viewer's Wiki tab (v0.28.8)
+## [2026-12-25] update | Factor plugin review of 2026-12-25 (read-only, no code changes)
+## [2026-12-25] update | factor-research links the 2026-12-25 factor plugin review

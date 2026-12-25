@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — docs: factor plugin review page in SOPHIE's wiki
+
+- New page `how-to-develop/factor-plugin-review` (written through `WikiStore.write_page`, so index.md and log.md
+  updated): a read-only review of sophie-factor-research 0.7.0. It covers data and survivorship, the 13 factors and
+  the portfolio, the in-house risk model and the cvxpy/CLARABEL optimizer, price-ml, free and paid alternatives
+  (free factor files in `D:\sophie-data\external_factors\`, not wired in), and what is saved after a backtest.
+  Items not checked that day are marked unverified. No code changes.
+- `how-it-works/factor-research` gains a Related section linking it (the wiki test refuses orphan pages).
+
+**Verified:** offline suite green; the wiki lints clean (no broken links, orphans or stale index).
+
 ## 2026-12-25 — v0.28.8: the viewer's Wiki tab shows SOPHIE's own wiki too
 
 **What changed**

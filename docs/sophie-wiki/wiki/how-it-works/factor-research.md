@@ -3,11 +3,11 @@ path: how-it-works/factor-research
 title: "Factor research (sophie-factor-research)"
 field: how-it-works
 type: component
-date: 2026-12-24
+date: 2026-12-25
 summary: "The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, strategies with STRATEGY.md and the Factors tab, first findings and what is still to build."
 labels: ["SOPHIE"]
 topics: ["EDGAR", "Factors tab", "NotebookLM", "STRATEGY.md", "composite", "deflated sharpe", "earnings yield", "equity panel", "equity_panel_sync", "exposures", "factor research", "factor-ls-protocol", "factor_report", "factor_strategy", "filters", "fundamentals", "holdout", "lgbm", "long short", "optimizer", "pass gate", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sector neutral", "size", "sp500_bars", "sp500_qlib", "survivorship", "value-ep", "walk-forward"]
-related: [how-it-works/paper-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
+related: [how-it-works/paper-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins, how-to-develop/factor-plugin-review]
 ---
 
 ## Overview
@@ -133,3 +133,8 @@ members; reused tickers dropped; annual income-statement figures only.
 ## Still to build
 Paper trading on Alpaca's paper account (step 7, deferred by the user); prices with delisted stocks (a paid source,
 deferred) to test size and the short leg; trailing-twelve-month fundamentals; capacity and market impact.
+
+## Related
+- [[how-to-develop/factor-plugin-review|Factor plugin review (2026-12-25)]]: data, factors, risk model, optimizer, alternatives and what is saved after a backtest
+- [[how-to-develop/research-plugins|Research plugins (for developers)]]
+- [[how-it-works/quant-research|Quant research]]
