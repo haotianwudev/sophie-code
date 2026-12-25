@@ -3,6 +3,10 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.28.5: SOPHIE locks sophie-option-research 0.2.4 (`rsi{6,12}_min_5d`)
+
+- Offline suite green.
+
 ## 2026-12-24 — v0.28.4: SOPHIE locks sophie-option-research 0.2.3
 
 **What changed**
