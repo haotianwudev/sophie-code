@@ -3,6 +3,43 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.27.6: DESIGN.md becomes the entry point; SOPHIE's wiki splits into how-it-works and how-to-develop
+
+**What changed** (the user's call: the wiki in two parts, the design doc as entry point + high-level design)
+- `docs/DESIGN.md` (82 KB -> 23 KB) keeps:
+  - the rules (§0), with 12c rewritten for plugin repos;
+  - what SOPHIE is, and where things are;
+  - a new high-level design (§3): packages, a turn, registries and the plugin family with the pipeline's data
+    plugin, the main designs in a paragraph each, the dependency rules;
+  - a map of where the detail lives (§4);
+  - the decisions (§5), two of them new.
+- SOPHIE's wiki: every page moved into one of two parts, and every link rewritten.
+  - `how-it-works/` (19 pages): a new `overview`; the three research plugin pages now lead with what the plugin
+    does, not how it is installed.
+  - `how-to-develop/` (12 pages): `architecture`, `changing-sophie` and `plugins` moved here;
+    `core-internals`, `projects-internals`, `quant-internals`, `recipes`, `testing`, `lessons-learned` and
+    `safety` come from DESIGN.md; `research-plugins` (the three repos, the kit the core gives them, the skeleton,
+    how to develop one) and `sophie-data-plugin` are new.
+  - SCHEMA.md describes the two parts, and the selfwiki prompt names them.
+- `docs/plans/plugin-kit.md`: a review of the three research plugins and the pipeline plugin. Verdict: a kit in
+  the core, not a template repo.
+  - Still copied: walk-forward, the entry_filter check, the quant-extra guard, the numbered-list command, the
+    viewer tab header and four Markdown renderers, atomic writes, version guards.
+  - Fixes found: options_roll checks less than the options engine; study records are missing from the
+    NotebookLM bundle; the options plugin should be an extra; plugin dev envs are unpinned; entry-point names
+    differ from plugin names.
+  - The pipeline's Poetry -> uv switch, which must not touch the scheduled jobs.
+- AGENTS.md, README, MANUAL ("Asking SOPHIE about herself") and the `sophie-code-dev` skill point at the new
+  layout.
+
+**Verified**
+- Wiki lint: 31 pages, no broken links, orphans or index drift; `test_wiki_viewer` checks the two parts.
+- Offline suite green. Plugin suites (papers 9, factor 13, options 18) were green before the change, which
+  touches only their docs.
+
+**Next**
+- The plugin kit, in the order of `docs/plans/plugin-kit.md`; then the pipeline's uv switch.
+
 ## 2026-12-24 — docs: the option research plugin (sophie-option-research is now a plugin repo)
 
 **What changed**

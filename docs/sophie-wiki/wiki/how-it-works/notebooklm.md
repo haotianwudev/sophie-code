@@ -1,13 +1,13 @@
 ---
-path: extensions/notebooklm
+path: how-it-works/notebooklm
 title: "NotebookLM tools"
-field: extensions
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "The built-in NotebookLM plugin: list, use and create notebooks, add sources, ask grounded questions, generate artifacts."
 labels: ["SOPHIE"]
 topics: ["NotebookLM", "nlm_list", "nlm_add_source", "nlm_ask", "nlm_generate", "/nlm"]
-related: [projects/research-bundle-notebooklm, extensions/plugins]
+related: [how-it-works/research-bundle-notebooklm, how-to-develop/plugins]
 ---
 
 ## Overview
@@ -39,4 +39,4 @@ SOPHIE checks with `nlm_status`. The user can do the same with `/nlm login`. The
 "not signed in: /nlm login" until `~/.notebooklm/storage_state.json` exists.
 
 ## Related
-- [[projects/research-bundle-notebooklm|The research bundle and NotebookLM]]
+- [[how-it-works/research-bundle-notebooklm|The research bundle and NotebookLM]]

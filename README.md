@@ -57,7 +57,8 @@ cd your-project && sophie        # go; `sophie -c` continues the last conversati
 ## Docs
 
 - [docs/MANUAL.md](docs/MANUAL.md): the user manual (commands, keys, configuration, models, plugins)
-- [docs/DESIGN.md](docs/DESIGN.md): the high-level design and its extension points
+- [docs/DESIGN.md](docs/DESIGN.md): the entry point for developers: rules, high-level design, decisions
+- [docs/sophie-wiki/](docs/sophie-wiki/index.md): SOPHIE's own wiki: how each part works, and how to develop it
 - [docs/PROGRESS.md](docs/PROGRESS.md): progress log: what is done, what is next
 
 ## License

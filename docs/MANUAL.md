@@ -598,11 +598,12 @@ backlog.
 
 ### Asking SOPHIE about herself
 
-SOPHIE has her own wiki (`docs/sophie-wiki/` in the repo, separate from yours): how each part works,
-from commands and models to the viewer's research panel and the NotebookLM workflow. Ask her anything
+SOPHIE has her own wiki (`docs/sophie-wiki/` in the repo, separate from yours), in two parts: **how it
+works** (`how-it-works/`: each part, from commands and models to the viewer's research panel and the
+NotebookLM workflow) and **how to develop** (`how-to-develop/`: how each part is built). Ask her anything
 about SOPHIE ("what are the parts of the research panel?", "how does the helper model save tokens?",
-"what happens after /project bundle?") and she answers from those pages, citing them; DESIGN.md and
-MANUAL.md hold the full detail.
+"what happens after /project bundle?") and she answers from those pages, citing them; this manual holds
+every command and setting, DESIGN.md the high-level design.
 
 ## 15. Using SOPHIE from your phone (Telegram)
 

@@ -198,14 +198,16 @@ def test_sophies_own_wiki_is_separate_read_only_and_answers_design_questions(set
     assert "sophie_wiki_search_sections" in plugin.prompt and "DESIGN.md" in plugin.prompt
     tools = {t.name: t for t in plugin.tools}
     hits = tools["sophie_wiki_search_sections"].invoke({"query": "research panel KPI strip"})
-    assert "viewer/research-panel" in hits
-    page = tools["sophie_wiki_read"].invoke({"path": "projects/research-bundle-notebooklm", "heading": "What happens next"})
+    assert "how-it-works/research-panel" in hits
+    page = tools["sophie_wiki_read"].invoke({"path": "how-it-works/research-bundle-notebooklm", "heading": "What happens next"})
     assert "nlm_add_source" in page and "nlm_ask" in page
     # the repo's SOPHIE wiki stays consistent: no broken links, orphans or index drift
     from sophie_code.extensions.wiki import WikiStore
 
     lint = WikiStore(selfwiki.ROOT).lint()
-    assert lint["broken_links"] == [] and lint["orphans"] == [] and lint["index_stale"] == [] and lint["pages"] >= 15
+    assert lint["broken_links"] == [] and lint["orphans"] == [] and lint["index_stale"] == [] and lint["pages"] >= 30
+    parts = {p.split("/", 1)[0] for p in WikiStore(selfwiki.ROOT).load_pages()}
+    assert parts == {"how-it-works", "how-to-develop"}  # the two parts, nothing else
 
 
 def test_the_users_wiki_tools_keep_their_names():

@@ -1,13 +1,13 @@
 ---
-path: viewer/viewer-overview
+path: how-it-works/viewer-overview
 title: "The viewer: tabs, settings and safety"
-field: viewer
+field: how-it-works
 type: overview
 date: 2026-12-24
 summary: "SOPHIE's local read-only web viewer: its tabs, how its settings (light mode) are saved, and what keeps it safe."
 labels: ["SOPHIE"]
 topics: ["/viewer", "tabs", "theme", "light mode", "security"]
-related: [viewer/research-panel, viewer/runs-and-data, extensions/wikis]
+related: [how-it-works/research-panel, how-it-works/runs-and-data, how-it-works/wikis]
 ---
 
 ## Overview
@@ -31,5 +31,5 @@ Loopback only; the Host header is checked; POSTs need JSON and a same-origin Ori
 SQL read-only with a statement check, row caps and a timeout; Parquet/CSV queries in a locked-down DuckDB.
 
 ## Related
-- [[viewer/research-panel|The research panel]]
-- [[viewer/runs-and-data|Runs and Data tabs]]
+- [[how-it-works/research-panel|The research panel]]
+- [[how-it-works/runs-and-data|Runs and Data tabs]]

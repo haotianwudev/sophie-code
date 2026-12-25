@@ -1,13 +1,13 @@
 ---
-path: models/choosing-a-model
+path: how-it-works/choosing-a-model
 title: "Choosing a model (/model)"
-field: models
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "The short numbered /model list: which models it shows, where they come from, and how to switch or make one the default."
 labels: ["SOPHIE"]
 topics: ["/model", "catalog", "featured models", "SOPHIE_MODELS"]
-related: [models/providers-and-windows, interface/commands-and-notes]
+related: [how-it-works/providers-and-windows, how-it-works/commands-and-notes]
 ---
 
 ## Overview
@@ -28,4 +28,4 @@ A switch is for the session. To keep it, ask SOPHIE ("make gemini-4-hydrogen the
 `SOPHIE_PROVIDER` and `SOPHIE_MODEL` with `config_set`.
 
 ## Related
-- [[models/providers-and-windows|Providers and context windows]]
+- [[how-it-works/providers-and-windows|Providers and context windows]]

@@ -1,13 +1,13 @@
 ---
-path: projects/projects-and-progress
+path: how-it-works/projects-and-progress
 title: "Projects, progress and auto-save"
-field: projects
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "Projects keep a piece of work's skills, progress log, conversations and runs, and pick it up next session; progress is auto-saved after every turn."
 labels: ["SOPHIE"]
 topics: ["/project", "PROGRESS.md", "auto-save", "project_progress"]
-related: [projects/research-bundle-notebooklm, viewer/research-panel, models/helper-model]
+related: [how-it-works/research-bundle-notebooklm, how-it-works/research-panel, how-it-works/helper-model]
 ---
 
 ## Overview
@@ -37,5 +37,5 @@ delete them (`nlm_delete`, asks first).
 are tagged with the project.
 
 ## Related
-- [[projects/research-bundle-notebooklm|The NotebookLM research bundle]]
-- [[viewer/research-panel|The research panel]]
+- [[how-it-works/research-bundle-notebooklm|The NotebookLM research bundle]]
+- [[how-it-works/research-panel|The research panel]]

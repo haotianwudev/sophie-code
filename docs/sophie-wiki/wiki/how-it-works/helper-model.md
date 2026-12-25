@@ -1,13 +1,13 @@
 ---
-path: models/helper-model
+path: how-it-works/helper-model
 title: "The helper model: side calls on a free model"
-field: models
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "Titles, project auto-save, /btw and context summaries run on a helper model so a paid main model is billed only for real work."
 labels: ["SOPHIE"]
 topics: ["helper", "SOPHIE_HELPER", "summarisation", "auto-save", "titles"]
-related: [models/providers-and-windows, projects/projects-and-progress]
+related: [how-it-works/providers-and-windows, how-it-works/projects-and-progress]
 ---
 
 ## Overview
@@ -28,5 +28,5 @@ window still decides when to summarise; the helper writes the summary (deepagent
 history, trimmed to 60% of the helper's window (`core/agent.py:helper_summarization`).
 
 ## Related
-- [[models/providers-and-windows|Providers and context windows]]
-- [[projects/projects-and-progress|Projects and auto-save]]
+- [[how-it-works/providers-and-windows|Providers and context windows]]
+- [[how-it-works/projects-and-progress|Projects and auto-save]]

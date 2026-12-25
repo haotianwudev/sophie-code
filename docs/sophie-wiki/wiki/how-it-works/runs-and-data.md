@@ -1,13 +1,13 @@
 ---
-path: viewer/runs-and-data
+path: how-it-works/runs-and-data
 title: "The Runs and Data tabs"
-field: viewer
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "The viewer's Runs tab (each backtest: equity, metrics, trades, tearsheet), Data tab (every data source: schema, rows, read-only SQL, copy / CSV) and the shared button styles."
 labels: ["SOPHIE"]
 topics: ["runs tab", "data tab", "equity chart", "tearsheet", "viewer_sql", "copy rows", "CSV", "buttons"]
-related: [viewer/viewer-overview, quant/quant-research, viewer/research-panel]
+related: [how-it-works/viewer-overview, how-it-works/quant-research, how-it-works/research-panel]
 ---
 
 ## Runs tab
@@ -34,5 +34,5 @@ optional size (`sm`, `icon`); `.busy` shows a spinner. "Delete project…" is a 
 "Delete for good" is solid red. Inputs use `.input`, KPI tiles `.kpi`, badges `.pill` (`warn`, `info`).
 
 ## Related
-- [[quant/quant-research|Quant research]]
-- [[viewer/viewer-overview|The viewer]]
+- [[how-it-works/quant-research|Quant research]]
+- [[how-it-works/viewer-overview|The viewer]]

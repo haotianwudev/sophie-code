@@ -1,13 +1,13 @@
 ---
-path: architecture/changing-sophie
+path: how-to-develop/changing-sophie
 title: "Changing SOPHIE: the rules"
-field: architecture
+field: how-to-develop
 type: reference
 date: 2026-12-24
 summary: "The rules every change to SOPHIE follows (DESIGN.md §0): what SOPHIE must know about a feature, cost, interface, tests and committing."
 labels: ["SOPHIE"]
 topics: ["rules", "development", "DESIGN.md", "definition of done", "contributing"]
-related: [architecture/overview, interface/commands-and-notes, models/helper-model, extensions/wikis]
+related: [how-it-works/commands-and-notes, how-it-works/helper-model, how-it-works/wikis, how-to-develop/architecture, how-to-develop/testing]
 ---
 
 ## Overview
@@ -15,13 +15,14 @@ Every change to SOPHIE follows **DESIGN.md §0 Rules for changing SOPHIE** (`doc
 makes it. This page is the short version; read §0 itself before changing code.
 
 ## Before
-- Read DESIGN.md and PROGRESS.md; use the matching recipe (§5); add to a registry rather than branching code.
+- Read DESIGN.md and PROGRESS.md; use the matching [[how-to-develop/recipes|recipe]]; add to a registry rather than branching code.
 - Check `git status` / `git log`: other agents may be working; never touch their uncommitted files unasked.
 
 ## What SOPHIE must know
 - A command that changes something leaves her a note with the next step (`tell(app, note)`).
 - A tool says when to use it, and its reply says what comes next; share that text with the command and prompt.
-- A change that makes a page of this wiki wrong updates it; a new part gets a page.
+- A change that makes a page of this wiki wrong updates it; a new part gets a page: in `how-it-works/` what it
+  does and how to use it, in `how-to-develop/` how it is built.
 - A new setting goes in Settings, the `.env` template and, if it goes with others, the setup recipes.
 - The system prompt stays small and cacheable; per-turn reminders ride on the user message.
 
@@ -41,7 +42,7 @@ makes it. This page is the short version; read §0 itself before changing code.
   updated, version bumped, committed and pushed.
 
 ## Related
-- [[architecture/overview|SOPHIE: overview and architecture]]
-- [[interface/commands-and-notes|Commands and notes to the model]]
-- [[models/helper-model|The helper model]]
-- [[extensions/wikis|The two wikis]]
+- [[how-to-develop/architecture|SOPHIE: overview and architecture]]
+- [[how-it-works/commands-and-notes|Commands and notes to the model]]
+- [[how-it-works/helper-model|The helper model]]
+- [[how-it-works/wikis|The two wikis]]

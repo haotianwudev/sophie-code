@@ -35,3 +35,6 @@
 ## [2026-12-24] update | extensions/plugins: links the option research plugin
 ## [2026-12-24] update | Updated extensions/factor-research (Factor research (sophie-factor-research))
 ## [2026-12-24] update | Updated quant/quant-research (Quant research: datasets, engines, runs)
+## [2026-12-24] update | Created how-it-works/overview (How SOPHIE works: overview)
+## [2026-12-24] update | Split into two parts: how-it-works/ (what each part does) and how-to-develop/ (how it is built; the detail that was in DESIGN.md); every page moved, links rewritten
+## [2026-12-24] update | Architecture lists every developer page; changing-sophie and plugins point at the new pages

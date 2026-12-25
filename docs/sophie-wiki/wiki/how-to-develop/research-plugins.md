@@ -1,0 +1,87 @@
+---
+path: how-to-develop/research-plugins
+title: "Research plugins: the repos, what the core gives them, how to build one"
+field: how-to-develop
+type: workflow
+date: 2026-12-24
+summary: "The three research plugin repos (papers, factor, options): how each is installed and found, what SOPHIE's core gives a plugin (the kit), the skeleton every plugin repo has, how to develop and test one, and the duplication still to move into the core."
+topics: ["research plugins", "plugin repo", "plugin kit", "template", "entry points", "sophie-paper-research", "sophie-factor-research", "sophie-option-research", "Study", "ViewerTab", "IsolatedEngine", "uv extra"]
+related: [how-to-develop/plugins, how-to-develop/quant-internals, how-to-develop/sophie-data-plugin, how-it-works/paper-research, how-it-works/factor-research, how-it-works/option-research]
+---
+
+## Overview
+A domain big enough to have its own plan lives in **its own repo**, as a Python package that SOPHIE finds
+through entry points (DESIGN.md rule 12c). Three exist so far. Each one imports SOPHIE's modules but does not
+depend on the `sophie-code` package: that would be a cycle, so SOPHIE is in the plugin's dev group instead.
+What a plugin needs from the core is generic and lives in the core (the kit below). The plugin holds only its
+own domain.
+
+## The three repos
+| Repo (F:\workspace\…, github.com/haotianwudev/…) | Package | Installed | Entry points | User page |
+|---|---|---|---|---|
+| sophie-paper-research | `sophie_paper_research` | `papers` extra (git source in sophie-code's lock) | plugin `papers`, viewer tab Papers; script `sophie-papers` | [[how-it-works/paper-research|Paper research]] |
+| sophie-factor-research | `sophie_factor_research` | `factor` extra (git source) | plugin `factor`, engine `qlib_ls` | [[how-it-works/factor-research|Factor research]] |
+| sophie-option-research | `sophie_option_research` | **by hand**: `uv pip install -e <repo> --python .venv`; a full `uv sync` removes it | plugin `options`, engine `options_roll`, viewer tab Options | [[how-it-works/option-research|Option research]] |
+
+The entry point groups are `sophie_code.plugins` (`load(ctx) -> Plugin | None`: tools, prompt section,
+commands), `sophie_code.quant_engines` (an `Engine` class) and `sophie_code.viewer_tabs` (a function returning a
+`ViewerTab`). The pipeline's data plugin is different: it runs in the pipeline's own environment
+([[how-to-develop/sophie-data-plugin|the Sophie data plugin]]).
+
+## What the core gives a plugin (the kit)
+| Need | Use |
+|---|---|
+| tools, prompt, commands, approvals | `extensions.plugins`: `Plugin`, `PluginContext` (settings, the session's `llm`, cwd), `SlashCommand`; `ask_before` for tools that change things |
+| a numbered list command | `core/text.py` `numbered`, `ui.commands.show_list` / `listed_item`, `app.<name>_listing` + `app.pick_command` (imported inside the command's `run`, never at module level) |
+| a viewer tab | `extensions.viewer`: `ViewerTab`, `tab_html`, `COMMON_JS` (`__COMMON_JS__`), `__HAS_WIKI__` / `__HAS_RUNS__`; the shared stylesheet classes (`.btn`, `.card`, `.kpi`, `.pill`) |
+| data | `quant.datasets` (register, `get`, `load` with pushdown); a sync job's status file read through `Dataset.status` (`ok`, `summary`, `synced_at`) |
+| backtests | `quant.runner.run_spec` (the one way to run), `quant.store.RunStore`, `quant.sweep.run_sweep`; an engine is an `Engine` or, for another Python environment, an `IsolatedEngine` with a worker that imports nothing from `sophie_code` |
+| a research question with a holdout | `quant.study.Study` (v0.27.5): hypothesis and kill criteria first, in-sample variants, optional walk-forward, ONE holdout, a verdict. A plugin subclasses it with `KIND` and renders its own `STRATEGY.md`; `root(settings, fallback)` and `study_dirs(home, fallback, kind)` find the records |
+| state on wiki pages | flat `<plugin>_*` frontmatter keys, kept by `WikiStore.write_page`; claim the prefix in `wiki.OWNED_PAGES` so `wiki_write_page` refuses those pages |
+| a home for files | `QuantHome.from_settings(ctx.settings)` (`data_dir` = SOPHIE_QUANT_DATA), or `settings.home / <plugin>` |
+
+## The skeleton every plugin repo has (the template)
+- `pyproject.toml`: the package, its own dependencies only, the entry points, a `dev` dependency group with
+  `sophie-code[...]` from GitHub (`[tool.uv.sources]`) and pytest.
+- `<package>/plugin.py`: `PROMPT` (short: the order of the work, the rules; rare detail goes in the tools'
+  guide text) and `load(ctx)`. It returns None when what it needs is missing (the quant extra, a wiki).
+- `<package>/tools.py`: `make_tools(...)`. Each docstring says when to use the tool, and each reply ends with
+  `Next: …`.
+- `tests/`: offline and machine-independent. Synthetic data, no network, no real SOPHIE_HOME. Reuse the
+  patterns in sophie-code's `tests/conftest.py`.
+- `AGENTS.md` (DESIGN §0 applies here too; generic pieces go to the core), `docs/PLAN.md`,
+  `docs/PROGRESS.md` (dated, newest first), `README.md`.
+- In sophie-code: a page in `how-it-works/` for users and a row in the table above.
+
+## Developing one
+1. Change the plugin in its repo. Test with SOPHIE's environment
+   (`F:\workspace\sophie-code\.venv\Scripts\python.exe -m pytest -q` from the repo) or its own (`uv run pytest`,
+   which installs SOPHIE from GitHub, so a core change must be pushed first).
+2. Commit and push the plugin. For an extra, run `uv lock --upgrade-package <name>` in sophie-code and commit
+   `uv.lock`. A hand-installed plugin needs no lock change.
+3. A piece another plugin could use goes into the core as a generic extension point, with its own version
+   bump and tests, before the plugin uses it.
+4. Update the plugin's `how-it-works/` page when the change makes it wrong.
+
+## Still duplicated (the plugin-kit plan)
+The review of 2026-12-24 (`docs/plans/plugin-kit.md`) lists what the plugins still copy and where each piece
+goes in the core:
+- walk-forward;
+- the `entry_filter` check (`options_roll` checks less than the core `options` engine);
+- the quant-extra guard;
+- the numbered-list command;
+- the viewer tab header and nav;
+- four Markdown renderers and the stage strip;
+- atomic writes;
+- version guards.
+
+It also lists fixes: study records missing from the NotebookLM bundle; the options plugin should be an extra
+like the other two; plugin dev environments should pin SOPHIE; entry-point names should match plugin names.
+
+## Related
+- [[how-to-develop/plugins|Plugins and extension points]]
+- [[how-to-develop/quant-internals|Quant internals]]
+- [[how-to-develop/sophie-data-plugin|The Sophie data plugin (sophie-pipeline)]]
+- [[how-it-works/paper-research|Paper research]]
+- [[how-it-works/factor-research|Factor research]]
+- [[how-it-works/option-research|Option research]]

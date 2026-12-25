@@ -11,20 +11,20 @@ docs/sophie-wiki/
   SCHEMA.md     this file
   index.md      catalog of every page (rebuilt by WikiStore.write_page / rebuild_index)
   log.md        append-only trail: `## [YYYY-MM-DD] action | description`
-  wiki/<field>/<slug>.md
+  wiki/how-it-works/<slug>.md     part 1
+  wiki/how-to-develop/<slug>.md   part 2
 ```
 
-## Fields (folders)
+## The two parts (folders)
 
-| Field | What belongs there |
-|---|---|
-| `architecture` | the whole: packages, a turn, errors, settings and home folder |
-| `interface` | the terminal UI: commands, keys, modes, numbered picks, notes to the model |
-| `models` | providers, context windows, the helper model, choosing a model |
-| `projects` | projects, progress and auto-save, the NotebookLM research bundle |
-| `viewer` | the local web viewer: tabs, each panel, settings, safety |
-| `quant` | datasets, engines, runs, sweeps |
-| `extensions` | plugins, MCP, the wikis, NotebookLM, Telegram |
+| Part | What belongs there | Read by |
+|---|---|---|
+| `how-it-works/` | what each part of SOPHIE does and how to use it: a turn, commands, settings, models, projects, the viewer, quant research, the wikis, NotebookLM, Telegram, each research plugin. Name the code only as a pointer. Starts at `how-it-works/overview` | users, and SOPHIE answering them |
+| `how-to-develop/` | how each part is built and changed: architecture and modules, core / projects / quant internals, plugins and the research plugin repos, the pipeline's data plugin, recipes, testing, lessons learned, safety, the rules. Starts at `how-to-develop/architecture` | developers (people, Claude Code, agy, SOPHIE changing herself) |
+
+A part that has both gets a page in each, linked both ways (e.g. `how-it-works/quant-research` and
+`how-to-develop/quant-internals`). `docs/DESIGN.md` stays the entry point: rules, high-level design,
+decisions; the detail lives here.
 
 ## Pages
 
@@ -33,7 +33,7 @@ Frontmatter as WikiStore writes it (`path`, `title`, `field`, `type`, `date`, `s
 does, where its data comes from, the code), `workflow` (steps across parts), `reference` (lists).
 
 Body: `## Overview`, then sections; name the code (`module.py:function`) so a reader can go further;
-end with `## Related` using `[[field/slug|Title]]`.
+end with `## Related` using `[[part/slug|Title]]`.
 
 ## Keeping it current
 

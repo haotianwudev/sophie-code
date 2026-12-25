@@ -1,13 +1,13 @@
 ---
-path: architecture/turn-lifecycle
+path: how-it-works/turn-lifecycle
 title: "A turn, start to finish (and when it fails)"
-field: architecture
+field: how-it-works
 type: workflow
 date: 2026-12-24
 summary: "How a typed message becomes a model turn, how approvals and modes apply, and how errors are handled."
 labels: ["SOPHIE"]
 topics: ["turn", "approvals", "errors", "recovery", "mid-turn"]
-related: [architecture/overview, interface/commands-and-notes, models/helper-model, extensions/telegram]
+related: [how-to-develop/architecture, how-it-works/commands-and-notes, how-it-works/helper-model, how-it-works/telegram]
 ---
 
 ## Overview
@@ -33,6 +33,6 @@ side question from the conversation without interrupting.
   (`core/errors.py:needs_user`): no retries.
 
 ## Related
-- [[interface/commands-and-notes|Commands and notes to the model]]
-- [[models/helper-model|The helper model]]
-- [[extensions/telegram|Telegram: the same turn from the phone]]
+- [[how-it-works/commands-and-notes|Commands and notes to the model]]
+- [[how-it-works/helper-model|The helper model]]
+- [[how-it-works/telegram|Telegram: the same turn from the phone]]

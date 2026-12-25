@@ -1,22 +1,17 @@
 ---
-path: extensions/factor-research
+path: how-it-works/factor-research
 title: "Factor research (sophie-factor-research)"
-field: extensions
+field: how-it-works
 type: component
 date: 2026-12-24
-summary: "The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, how a study runs, first findings and what is still to build."
+summary: "The factor long/short research plugin: the equity panel, the qlib_ls engine, factor reports, how a study runs, first findings and what is still to build."
 labels: ["SOPHIE"]
 topics: ["EDGAR", "composite", "equity panel", "equity_panel_sync", "factor research", "factor_report", "long short", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sp500_bars", "sp500_qlib", "survivorship"]
-related: [extensions/plugins, quant/quant-research, extensions/paper-research]
+related: [how-it-works/paper-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
 ## Overview
-A **standalone repo and package**, `sophie-factor-research` (github.com/haotianwudev/sophie-factor-research,
-F:\workspace\sophie-factor-research), for factor long/short stock research end to end: point-in-time data,
-factors and models, filters, portfolio construction, qlib backtests, paper trading. It is not part of
-sophie-code: SOPHIE installs it as her `factor` extra (a git source in her lock file, like sophie-paper-research) and it is
-found through the `sophie_code.plugins` entry point as the plugin `factor-research`; it is off when the
-quant extra is missing. Its plan is the repo's `docs/PLAN.md`, where work stopped its `docs/PROGRESS.md`.
+Factor long/short stock research, end to end: point-in-time S&P 500 data, factors and their research report, a dollar-neutral long/short backtest engine (`qlib_ls`), and later paper trading. It comes from the sophie-factor-research plugin and is off when SOPHIE's quant extra is missing. Its plan is that repo's `docs/PLAN.md`; how it is installed and built: [[how-to-develop/research-plugins|Research plugins (for developers)]].
 
 ## Layer 1: the equity panel (built)
 - **What:** a point-in-time S&P 500 data set under SOPHIE_QUANT_DATA: `equity_panel/` (bars by year,

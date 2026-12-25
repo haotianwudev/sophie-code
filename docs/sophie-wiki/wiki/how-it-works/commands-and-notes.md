@@ -1,13 +1,13 @@
 ---
-path: interface/commands-and-notes
+path: how-it-works/commands-and-notes
 title: "Commands, numbered picks and notes to the model"
-field: interface
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "Slash commands, numbered lists you pick from by typing a number, and how commands tell SOPHIE what happened."
 labels: ["SOPHIE"]
 topics: ["command_view", "command_run", "SOPHIE runs commands", "slash commands", "/model", "/project", "/resume", "/skills", "skill folders", "SOPHIE_SKILL_DIRS", "Claude Code skills", "Antigravity skills", "tell_model", "notes"]
-related: [architecture/turn-lifecycle, projects/research-bundle-notebooklm, models/choosing-a-model]
+related: [how-it-works/turn-lifecycle, how-it-works/research-bundle-notebooklm, how-it-works/choosing-a-model]
 ---
 
 ## Overview
@@ -62,5 +62,5 @@ Notes are left by `/project bundle` (with the NotebookLM next step), `/project d
 `/think` switches, `/reload`, `/viewer`, `/terminal` and `/nlm login`.
 
 ## Related
-- [[projects/research-bundle-notebooklm|The NotebookLM research bundle]]
-- [[models/choosing-a-model|Choosing a model]]
+- [[how-it-works/research-bundle-notebooklm|The NotebookLM research bundle]]
+- [[how-it-works/choosing-a-model|Choosing a model]]

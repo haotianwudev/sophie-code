@@ -1,13 +1,13 @@
 ---
-path: viewer/research-panel
+path: how-it-works/research-panel
 title: "The research panel (Projects tab), part by part"
-field: viewer
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "Each component of the viewer's research panel: what it shows, where its data comes from, and the code behind it."
 labels: ["SOPHIE"]
 topics: ["research panel", "projects tab", "KPI", "runs table", "progress log", "bundle card", "conversations"]
-related: [viewer/viewer-overview, projects/projects-and-progress, projects/research-bundle-notebooklm, viewer/runs-and-data]
+related: [how-it-works/viewer-overview, how-it-works/projects-and-progress, how-it-works/research-bundle-notebooklm, how-it-works/runs-and-data]
 ---
 
 ## Overview
@@ -59,5 +59,5 @@ user's Google account, cannot be undone). `POST /api/project/delete` (JSON, same
 `purge`. The Projects page pill says "local": this is the viewer's one write.
 
 ## Related
-- [[projects/research-bundle-notebooklm|The research bundle and NotebookLM]]
-- [[viewer/runs-and-data|Runs and Data tabs]]
+- [[how-it-works/research-bundle-notebooklm|The research bundle and NotebookLM]]
+- [[how-it-works/runs-and-data|Runs and Data tabs]]

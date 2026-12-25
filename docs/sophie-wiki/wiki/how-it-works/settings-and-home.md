@@ -1,13 +1,13 @@
 ---
-path: architecture/settings-and-home
+path: how-it-works/settings-and-home
 title: "Settings and the home folder"
-field: architecture
+field: how-it-works
 type: reference
 date: 2026-12-24
 summary: "Where SOPHIE keeps settings and data (~/sophie-code-cache), and how SOPHIE changes her own settings."
 labels: ["SOPHIE"]
 topics: ["settings", ".env", "config_set", "home"]
-related: [models/providers-and-windows, architecture/overview]
+related: [how-it-works/providers-and-windows, how-to-develop/architecture]
 ---
 
 ## Overview
@@ -29,4 +29,4 @@ needs its key, `SOPHIE_PROVIDER` and `SOPHIE_MODEL`). `config_set` edits `.env` 
 key is saved and never repeated back. Changes apply after `/reload` (`tools/config.py`).
 
 ## Related
-- [[models/providers-and-windows|Providers and context windows]]
+- [[how-it-works/providers-and-windows|Providers and context windows]]

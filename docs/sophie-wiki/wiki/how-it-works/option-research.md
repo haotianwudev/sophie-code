@@ -1,23 +1,17 @@
 ---
-path: quant/option-research
+path: how-it-works/option-research
 title: "Option research (sophie-option-research)"
-field: quant
+field: how-it-works
 type: component
 date: 2026-12-24
-summary: "The SPX option research plugin, a standalone repo: studies (hypothesis and kill criteria first, in-sample, walk-forward, one holdout), the daily-marked roll engine, option metrics, the Options tab, first findings."
+summary: "The SPX option research plugin: studies (hypothesis and kill criteria first, in-sample, walk-forward, one holdout), the daily-marked roll engine, option metrics, the Options tab, first findings."
 labels: ["SOPHIE"]
 topics: ["option research", "options_roll", "option_study", "holdout", "kill criteria", "premium capture", "spx_features", "cboe_put", "walk-forward", "meta-labeling", "plugin repo", "STRATEGY.md"]
-related: [quant/quant-research, extensions/factor-research, extensions/plugins]
+related: [how-it-works/factor-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
 ## Overview
-A **standalone repo and package**, `sophie-option-research` (github.com/haotianwudev/sophie-option-research,
-F:\workspace\sophie-option-research), for SPX option strategy research. Until 2026-12-24 it was a platform of its
-own (notebooks, `lab/`, a web viewer, its own results store); that code is in the repo's `legacy/`. Now it is
-installed into SOPHIE's environment (`uv pip install -e <repo> --python <sophie-code>/.venv`) and found through
-three entry points: the plugin `option-research` (tools, `/options`, a prompt section), the engine `options_roll`,
-and the viewer's **Options** tab. It is off when the quant extra is missing. Backtests, sweeps, the run store and
-the Runs tab are SOPHIE's own; the plugin adds what is specific to option research.
+SPX option strategy research as **studies**: the hypothesis and kill criteria first, then in-sample variants, walk-forward, and one holdout that is scored once. It adds a short-put roll engine marked to market daily (`options_roll`), option-specific metrics, the `option_*` tools, `/options` and the viewer's Options tab. Backtests, sweeps, the run store and the Runs tab are SOPHIE's own. It comes from the sophie-option-research plugin (the repo's old standalone platform is in its `legacy/`), and is off when the quant extra is missing. How it is installed and built: [[how-to-develop/research-plugins|Research plugins (for developers)]].
 
 ## How a question becomes a study
 1. `option_data_status`: is `spx_chain` current (its sync status from sophie-pipeline), and are
@@ -54,6 +48,6 @@ the Runs tab are SOPHIE's own; the plugin adds what is specific to option resear
   not skill. Sizing to notional is still to build.
 
 ## Related
-- [[quant/quant-research|Quant research: datasets, engines, runs]]
-- [[extensions/factor-research|Factor research]]
-- [[extensions/plugins|Plugins]]
+- [[how-it-works/quant-research|Quant research: datasets, engines, runs]]
+- [[how-it-works/factor-research|Factor research]]
+- [[how-to-develop/plugins|Plugins]]

@@ -1,13 +1,13 @@
 ---
-path: models/providers-and-windows
+path: how-it-works/providers-and-windows
 title: "Model providers and context windows"
-field: models
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "The providers SOPHIE can use (local llama.cpp, Gemini, DeepSeek, OpenCode Zen, others) and how each model's context window is known."
 labels: ["SOPHIE"]
 topics: ["providers", "llamacpp", "gemini", "deepseek", "opencode", "context window"]
-related: [models/helper-model, models/choosing-a-model, architecture/settings-and-home]
+related: [how-it-works/helper-model, how-it-works/choosing-a-model, how-it-works/settings-and-home]
 ---
 
 ## Overview
@@ -28,5 +28,5 @@ takes, in order: `SOPHIE_CONTEXT_WINDOW`, `SOPHIE_NUM_CTX` for local models, the
 Zen's catalog, Google's model list), then `KNOWN_WINDOWS` (conservative: too small only summarises early).
 
 ## Related
-- [[models/helper-model|The helper model]]
-- [[models/choosing-a-model|Choosing a model]]
+- [[how-it-works/helper-model|The helper model]]
+- [[how-it-works/choosing-a-model|Choosing a model]]

@@ -1,20 +1,17 @@
 ---
-path: extensions/paper-research
+path: how-it-works/paper-research
 title: "Paper research (sophie-paper-research)"
-field: extensions
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "The paper research plugin: papers as wiki pages with paper_* state, a SQLite history and backlog, 13 paper tools, scoring, strategy tests, /papers and the viewer's Papers tab."
 labels: ["SOPHIE"]
 topics: ["papers", "paper research", "paper_find", "paper_save", "paper_score", "paper_ideas", "paper_test", "/papers", "Papers tab", "score rubric", "backlog"]
-related: [extensions/wikis, extensions/plugins, viewer/viewer-overview, quant/quant-research]
+related: [how-it-works/quant-research, how-it-works/viewer-overview, how-it-works/wikis, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
 ## Overview
-Its own repo, github.com/haotianwudev/sophie-paper-research (`sophie_paper_research`), installed as the
-`papers` extra (from GitHub) and found through entry points: `sophie_code.plugins` gives the tools, prompt section and `/papers`;
-`sophie_code.viewer_tabs` gives the viewer's Papers tab. It is on whenever a wiki is configured. It also
-has a command line, `sophie-papers` (status, list, show, find, candidates, import), and tests of its own.
+The paper library: research papers as pages of the user's wiki, each moving through stages (candidate → fetched → read → summarized → scored → tested → verdict), scored on a fixed rubric, and tested with SOPHIE's own backtests. It comes from the sophie-paper-research plugin and is on whenever a wiki is configured. It has 13 `paper_*` tools, `/papers`, the viewer's Papers tab and a command line, `sophie-papers`. How it is installed and built: [[how-to-develop/research-plugins|Research plugins (for developers)]].
 
 ## Where a paper lives
 - **The page** `wiki/<field>/<slug>.md` (`type: source`) is the truth: its prose, and its state in flat
@@ -61,7 +58,7 @@ tab), verdict, page and history; the backlog by topic. Routes `/papers`, `/api/p
 `/api/papers/one`, `/api/papers/candidates`.
 
 ## Related Reading
-- [[extensions/wikis|The two wikis]]
-- [[extensions/plugins|Plugins and extension points]]
-- [[viewer/viewer-overview|The viewer]]
-- [[quant/quant-research|Quant research]]
+- [[how-it-works/wikis|The two wikis]]
+- [[how-to-develop/plugins|Plugins and extension points]]
+- [[how-it-works/viewer-overview|The viewer]]
+- [[how-it-works/quant-research|Quant research]]

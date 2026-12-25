@@ -1,13 +1,13 @@
 ---
-path: projects/research-bundle-notebooklm
+path: how-it-works/research-bundle-notebooklm
 title: "The research bundle and NotebookLM"
-field: projects
+field: how-it-works
 type: workflow
 date: 2026-12-24
 summary: "How a project becomes one bundle.md for Google NotebookLM, and the steps to add it as a source and have NotebookLM summarize it."
 labels: ["SOPHIE"]
 topics: ["bundle", "/project bundle", "project_bundle", "NotebookLM", "nlm_add_source", "nlm_ask", "summary"]
-related: [projects/projects-and-progress, extensions/notebooklm, viewer/research-panel, interface/commands-and-notes]
+related: [how-it-works/projects-and-progress, how-it-works/notebooklm, how-it-works/research-panel, how-it-works/commands-and-notes]
 ---
 
 ## Overview
@@ -32,5 +32,5 @@ After `/project bundle`, SOPHIE gets a note with the file and the next step (`bu
 research panel say when it is out of date.
 
 ## Related
-- [[extensions/notebooklm|NotebookLM tools]]
-- [[viewer/research-panel|The research panel]]
+- [[how-it-works/notebooklm|NotebookLM tools]]
+- [[how-it-works/research-panel|The research panel]]

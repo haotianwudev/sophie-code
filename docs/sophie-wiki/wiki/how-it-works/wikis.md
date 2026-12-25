@@ -1,13 +1,13 @@
 ---
-path: extensions/wikis
+path: how-it-works/wikis
 title: "The two wikis: the user's and SOPHIE's own"
-field: extensions
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "SOPHIE reads two LLM Wikis: the user's (wiki_* tools, SOPHIE_WIKI_DIR) for their subject, and her own (sophie_wiki_*) for questions about herself."
 labels: ["SOPHIE"]
 topics: ["LLM Wiki", "wiki_search", "sophie_wiki", "selfwiki", "quant-wiki"]
-related: [extensions/plugins, viewer/viewer-overview]
+related: [how-to-develop/plugins, how-it-works/viewer-overview]
 ---
 
 ## Overview
@@ -18,7 +18,7 @@ Both follow the LLM Wiki layout: `wiki/<field>/<slug>.md` pages, `index.md`, `lo
 index, search, section search, outline, read, links, log, lint, and write tools that ask first. Its prompt says
 to search the wiki before the web. Browsed in the viewer's Wiki tab.
 
-Research papers in it are run by the [[extensions/paper-research|paper research plugin]].
+Research papers in it are run by the [[how-it-works/paper-research|paper research plugin]].
 
 ## SOPHIE's own wiki
 `docs/sophie-wiki/` in the repo (`extensions/selfwiki.py`): pages like this one, about SOPHIE herself. Read-only
@@ -26,4 +26,4 @@ tools `sophie_wiki_*` (made by `make_wiki_tools(prefix=..., read_only=True)`), a
 questions about SOPHIE there. Developers keep the pages current with the code (see its SCHEMA.md).
 
 ## Related
-- [[extensions/plugins|Plugins]]
+- [[how-to-develop/plugins|Plugins]]

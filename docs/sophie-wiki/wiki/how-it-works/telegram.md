@@ -1,13 +1,13 @@
 ---
-path: extensions/telegram
+path: how-it-works/telegram
 title: "Telegram: SOPHIE from the phone"
-field: extensions
+field: how-it-works
 type: component
 date: 2026-12-24
 summary: "The Telegram bridge: a standalone bot or /remote attached to the live session, with tap-button approvals and projects."
 labels: ["SOPHIE"]
 topics: ["telegram", "/remote", "phone"]
-related: [projects/projects-and-progress, architecture/turn-lifecycle]
+related: [how-it-works/projects-and-progress, how-it-works/turn-lifecycle]
 ---
 
 ## Overview
@@ -21,4 +21,4 @@ related: [projects/projects-and-progress, architecture/turn-lifecycle]
 Approvals come as tap buttons (Approve / Reject / Auto). Refusals only the user can fix stop at once, as in the TUI.
 
 ## Related
-- [[projects/projects-and-progress|Projects]]
+- [[how-it-works/projects-and-progress|Projects]]

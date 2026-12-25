@@ -1,13 +1,13 @@
 ---
-path: quant/quant-research
+path: how-it-works/quant-research
 title: "Quant research: datasets, engines, runs"
-field: quant
+field: how-it-works
 type: overview
 date: 2026-12-24
 summary: "How SOPHIE runs backtests from specs on tested engines (optopsy, qlib), with shared metrics, red flags, sweeps and one results store."
 labels: ["SOPHIE"]
 topics: ["backtest", "dataset status", "datasets", "fundamentals", "holdout", "kill criteria", "membership", "optopsy", "point in time", "qlib", "red flags", "root", "spec", "spot", "study", "sweep"]
-related: [extensions/factor-research, projects/projects-and-progress, quant/option-research, viewer/runs-and-data]
+related: [how-it-works/factor-research, how-it-works/projects-and-progress, how-it-works/option-research, how-it-works/runs-and-data]
 ---
 
 ## Overview
@@ -30,10 +30,10 @@ metrics and red flags to every result and stores it (`quant/runner.py:run_spec`)
   values usable only from the date each became known, carried forward at most 378 trading days; a
   `membership` dataset (symbol, start, end, index) becomes one point-in-time market per index, members without
   prices skipped and counted (the reply says how many: a survivors-only price source lacks delisted stocks);
-  a `sector` column on bars becomes `$sector`. First step of the factor long/short plan; the rest is the [[extensions/factor-research|factor research plugin]].
+  a `sector` column on bars becomes `$sector`. First step of the factor long/short plan; the rest is the [[how-it-works/factor-research|factor research plugin]].
 - **Engines** (`quant/engines/`): `options` (optopsy, in process; closed-trade equity) and `qlib` (its own Python
   environment, run through a worker script). Plugins add more: `options_roll` (short-put rolls, marked daily) from the
-  [[quant/option-research|option research plugin]], `qlib_ls` from the factor research plugin.
+  [[how-it-works/option-research|option research plugin]], `qlib_ls` from the factor research plugin.
 - **Runs** (`quant/store.py`): content-addressed run ids; `runs.sqlite` plus equity and trades Parquet; tagged
   with projects.
 - **Studies** (`quant/study.py`): the research plugins' shared record of one question, in
@@ -46,4 +46,4 @@ metrics and red flags to every result and stores it (`quant/runner.py:run_spec`)
 - **Red flags** travel with every result: few trades, PSR < 0.95, Sharpe > 3, near-zero IC, survivors only.
 
 ## Related
-- [[viewer/runs-and-data|Runs and Data tabs]]
+- [[how-it-works/runs-and-data|Runs and Data tabs]]
