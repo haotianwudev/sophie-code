@@ -20,11 +20,15 @@ def test_open_window_launches_a_console_that_stays_open(monkeypatch, tmp_path):
     import importlib
 
     mod = importlib.reload(terminal)        # the real open_window (the autouse fixture replaced it)
+    # on Linux it looks for a terminal emulator; a CI runner has none, so pretend xterm is installed (rule 14)
+    monkeypatch.setattr(mod.shutil, "which", lambda exe: "/usr/bin/xterm" if exe == "xterm" else None)
     where = mod.open_window("notebooklm login", tmp_path)
     args, kw = calls[-1]
     if sys.platform == "win32":
         assert args == ["cmd.exe", "/k", "notebooklm login"] and kw["creationflags"] == subprocess.CREATE_NEW_CONSOLE
         assert where == "a new console window"
+    elif sys.platform.startswith("linux"):
+        assert args[0] == "xterm" and "notebooklm login" in " ".join(args)
     assert Path(kw.get("cwd", tmp_path)) == tmp_path and kw["env"]["PYTHONUTF8"] == "1"
 
 

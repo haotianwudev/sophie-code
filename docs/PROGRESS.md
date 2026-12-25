@@ -3,6 +3,12 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — tests: CI green on Linux again
+
+- `test_open_window_launches_a_console_that_stays_open` failed on the Ubuntu runner (no terminal emulator
+  installed) from v0.27.4 on. That broke rule 14 (tests independent of the machine). It now fakes `shutil.which`
+  to find xterm and checks the Linux command line too.
+
 ## 2026-12-24 — docs: sophie-pipeline is on uv; the design for a pipeline plugin SOPHIE controls
 
 **What changed** (sophie-pipeline 880b419; no code change here)
