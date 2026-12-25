@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.10: SOPHIE locks sophie-factor-research 0.8.0 (other markets; a China A-share example)
+
+- **Plugin 0.8.0:** any registered qlib folder works for factor strategies (the record and the Factors tab describe
+  its own data; folders without sectors refuse the sector options); backtest_guide("qlib_ls") has an "Other
+  markets" part; the worker loads only the market's members (the China folder's 6,183 stocks ran out of memory);
+  fixed: factor reports now rank the strategy's own filtered universe (they used the US defaults: about 6 China
+  stocks, ICs of 0.27-0.30 that were noise).
+- **The example:** dataset `cn_qlib` (community China A-share qlib build), project `cn-factor-ls`, strategy
+  `csi300-price`: rejected on the holdout (OOS Sharpe -0.13, max drawdown -69%, beta -0.45). SOPHIE's wiki
+  (`how-it-works/factor-research`, "Other markets") and `trials-factor-research` updated in the sophie-wiki repo.
+- **Verified:** plugin suite (30) and CI green; this suite green; SOPHIE ran the example by the protocol skill.
+
 ## 2026-12-25 — v0.28.9: SOPHIE's own wiki is its own local repo, like the quant wiki
 
 - **Moved:** `docs/sophie-wiki/` left this repo for `F:\workspace\sophie-wiki`, a local git repo with no
