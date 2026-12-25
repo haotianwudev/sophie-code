@@ -346,7 +346,9 @@ uv run --project F:\workspace\sophie-code python -m sophie_code.quant add us_lar
 | Role | What it is | Columns (map yours with `--map standard=yours`) |
 |---|---|---|
 | `option_chain` | one row per contract per day | quote_date, expiration, strike, option_type, bid, ask, delta, underlying_price |
-| `bars` | daily prices, many symbols | date, symbol, close (+ open, high, low, volume, factor) |
+| `bars` | daily prices, many symbols | date, symbol, close (+ open, high, low, volume, factor, sector) |
+| `fundamentals` | point-in-time company data, one row per value | symbol, field, value, available (the date it became known, e.g. the filing date) (+ period_end, form) |
+| `membership` | index membership periods | symbol, start (+ end, index) |
 | `series` | one row per date, any columns (VIX, a feature matrix) | date (+ anything) |
 | `qlib` | a qlib data folder | built from a bars dataset (below) |
 | `table` | anything else | described, not interpreted |
@@ -405,6 +407,10 @@ Or ask SOPHIE (she asks before installing). `SOPHIE_QUANT_DATA` in `.env` says w
 goes (`D:\sophie-data` here). `--benchmark <bars dataset>` adds a benchmark kept in another file
 (e.g. SPY). Ask SOPHIE for extra markets: a fixed list ("a tech market of AAPL, MSFT, NVDA") or
 membership periods per symbol, which is how an index's past members are kept in the universe.
+`--membership <dataset>` does that from a membership dataset (each index becomes a market; members with no
+prices, usually delisted, are skipped and counted). `--fundamentals <dataset>` adds each fundamental field as
+a daily `$field` usable from its `available` date only, carried forward at most about 18 months; a `sector`
+column on the bars becomes `$sector`.
 `region` (us, cn) sets the market's rules; China's ±9.5% price limit applies by default there. A universe of today's large caps only contains survivors, which makes
 every result look better; SOPHIE warns about it.
 

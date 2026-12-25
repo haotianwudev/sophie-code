@@ -418,3 +418,67 @@ def test_parallel_dataset_calls_do_not_share_a_duckdb_connection(tmp_path):
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(add, range(6)))
     assert results == [(2000, 2000)] * 6 and len(datasets.list_datasets(home)) == 6
+
+
+def test_qlib_build_point_in_time_fundamentals_sectors_and_membership(tmp_path):
+    from sophie_code.quant import setup
+    import numpy as np
+
+    from sophie_code.quant.tools import format_qlib_build
+
+    home = _home(tmp_path)
+    days = pd.bdate_range("2020-01-01", periods=30)  # 2020-01-01 .. 2020-02-11
+    bars = pd.concat([pd.DataFrame({"date": days, "symbol": s, "close": 10.0, "sector": sec})
+                      for s, sec in (("AAA", "Tech"), ("BBB", "Energy"))])
+    bars.to_parquet(tmp_path / "bars.parquet", index=False)
+    fund = pd.DataFrame([
+        # filed before the bars start: known from the first day
+        {"symbol": "AAA", "field": "bm", "value": 0.5, "available": "2019-12-15", "period_end": "2019-09-30"},
+        # filed on a Saturday: usable from Monday 2020-01-06
+        {"symbol": "AAA", "field": "bm", "value": 0.7, "available": "2020-01-04", "period_end": "2019-12-31"},
+        # two values known the same day: the last row wins
+        {"symbol": "BBB", "field": "roe", "value": 0.1, "available": "2020-01-08", "period_end": "2019-12-31"},
+        {"symbol": "BBB", "field": "roe", "value": 0.2, "available": "2020-01-08", "period_end": "2019-12-31"},
+        # after the data ends: never used
+        {"symbol": "BBB", "field": "bm", "value": 9.0, "available": "2021-01-01", "period_end": "2020-12-31"},
+    ])
+    fund.to_parquet(tmp_path / "fund.parquet", index=False)
+    mem = pd.DataFrame([
+        {"symbol": "AAA", "start": "2020-01-01", "end": None, "index": "SP500"},
+        {"symbol": "BBB", "start": "2020-01-10", "end": "2020-01-31", "index": "SP500"},
+        {"symbol": "GONE", "start": "2020-01-01", "end": "2020-01-20", "index": "SP500"},  # delisted, no prices
+    ])
+    mem.to_parquet(tmp_path / "mem.parquet", index=False)
+    datasets.add(home, "bars", str(tmp_path / "bars.parquet"), "bars")
+    datasets.add(home, "fund", str(tmp_path / "fund.parquet"), "fundamentals")
+    datasets.add(home, "mem", str(tmp_path / "mem.parquet"), "membership")
+
+    ds, meta = setup.build_qlib_data(home, "bars", fundamentals="fund", membership="mem")
+    root = Path(ds.path)
+    assert meta["markets"] == {"all": 2, "sp500": 2} and meta["missing"] == {"sp500": 1}
+    assert meta["sectors"] == {"1": "Energy", "2": "Tech"} and meta["fundamentals"] == {"bm": 1, "roe": 1}
+    assert {"sector", "bm", "roe"} <= set(meta["fields"])
+    assert (root / "instruments" / "sp500.txt").read_text().splitlines()[1] == "BBB\t2020-01-10\t2020-01-31"
+    _, bm = qlib_data.read_bin(root / "features" / "aaa" / "bm.day.bin")
+    assert bm[0] == pytest.approx(0.5) and bm[2] == pytest.approx(0.5)  # Jan 1-3
+    assert bm[3] == pytest.approx(0.7) and bm[-1] == pytest.approx(0.7)  # from Mon Jan 6
+    _, roe = qlib_data.read_bin(root / "features" / "bbb" / "roe.day.bin")
+    assert np.isnan(roe[:5]).all() and roe[5] == pytest.approx(0.2)  # Jan 8 is the 6th day
+    assert not (root / "features" / "bbb" / "bm.day.bin").exists()
+    _, sec = qlib_data.read_bin(root / "features" / "bbb" / "sector.day.bin")
+    assert set(sec) == {1.0}
+    reply = format_qlib_build(ds, meta)
+    assert "sp500 1" in reply and "$bm (1 symbols)" in reply and "Next:" in reply
+
+    # a stale filing stops after max_age trading days
+    out = tmp_path / "short_age"
+    m2 = qlib_data.build(bars, out, fundamentals=datasets.load(datasets.get(home, "fund")), max_age=3)
+    _, bm2 = qlib_data.read_bin(out / "features" / "aaa" / "bm.day.bin")
+    assert bm2[6] == pytest.approx(0.7) and np.isnan(bm2[7]) and m2["max_age"] == 3
+    # a field name that would overwrite a price field is refused
+    bad = fund.assign(field="close")
+    with pytest.raises(ValueError, match="close"):
+        qlib_data.build(bars, tmp_path / "bad", fundamentals=bad)
+    # a strict market still refuses an unknown member
+    with pytest.raises(datasets.DatasetError, match="ZZZ"):
+        setup.build_qlib_data(home, "bars", name="y", markets={"x": ["ZZZ"]})

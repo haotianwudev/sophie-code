@@ -3,6 +3,34 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.25.0: point-in-time fundamentals, sectors and index membership for qlib (factor long/short step 1)
+
+**What changed**
+- New plan `docs/plans/factor-ls.md`: a factor long/short proof of concept in qlib across sophie-pipeline and
+  sophie-code (data/cleaning, ML, filter, optimizer, backtest, paper trading; strategy record; Strategy page;
+  NotebookLM briefing). This entry is its step 1.
+- Dataset roles `fundamentals` (symbol, field, value, available [, period_end, form]) and `membership` (symbol,
+  start [, end, index]); bars take an optional `sector`.
+- `qlib_data.build(fundamentals=, lenient=)` and `quant_setup("build_qlib_data", fundamentals=, membership=)`
+  (CLI `--fundamentals`, `--membership`): each fundamental field a daily `$<field>` from the first trading day
+  on or after it became available, carried at most 378 trading days; same-day filings, last row wins; field
+  names that would overwrite a price field refused. Each membership index becomes a market; members with no
+  prices are skipped and counted. `sector` becomes a numeric `$sector`, names in `sophie_build.json`.
+- The build reply (`tools.format_qlib_build`) lists missing members, sectors, fundamental coverage and what next.
+
+**Verified**
+- `uv run pytest -q`: new `test_qlib_build_point_in_time_fundamentals_sectors_and_membership` (filing before the
+  data, weekend filing, same-day duplicates, a filing after the data, staleness, refused field name, lenient vs
+  strict markets).
+- Live: built a folder from the real `us_largecap` bars with a sample fundamental, sectors and membership and read
+  it with qlib 0.9.7 itself: `$bm` appears on its filing date (NaN before, `Ref($bm, 1)` a day later), `$sector`
+  is read, and `D.instruments("sp500")` follows the membership windows.
+- SOPHIE (`sophie-data.cmd -n`) explained the roles, columns, arguments and the skipped-members rule correctly.
+
+**Next**
+- Plan step 2 in sophie-pipeline: the equity panel (yfinance S&P 500, membership from Wikipedia, GICS, EDGAR
+  with filing dates, cleaning, manifest) and its `equity_panel_status` / `equity_panel_sync` tools.
+
 ## 2026-12-24 — v0.24.0: compact numbered lists; Claude Code and Antigravity skills; viewer look and buttons
 
 **What changed**

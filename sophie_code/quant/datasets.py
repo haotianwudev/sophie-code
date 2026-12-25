@@ -4,7 +4,11 @@ A dataset is a path plus a *role* that says what shape the engines can expect, a
 from the role's standard names to the source's own names (only for the ones that differ):
 
     option_chain  one row per contract per quote date (the options engine)
-    bars          one row per symbol per date, OHLCV (qlib_data.build, the SPX price for chains)
+    bars          one row per symbol per date, OHLCV [, sector] (qlib_data.build, the SPX price for chains)
+    fundamentals  point in time, long: one row per symbol, field and filing, with the date the value
+                  became known (`available`); qlib_data.build forward-fills it from that date
+    membership    index membership periods: symbol, start [, end, index]; qlib_data.build makes each
+                  index an instrument list (a point-in-time universe)
     series        one row per date, any columns (VIX, a feature matrix for entry filters)
     qlib          a qlib provider folder (calendars/, instruments/, features/), built or downloaded
     table         anything else; described, not interpreted
@@ -35,8 +39,16 @@ ROLES: dict[str, dict] = {
     "bars": {
         "date": "date",
         "required": ["date", "symbol", "close"],
-        "optional": ["open", "high", "low", "volume", "factor", "vwap"],
+        "optional": ["open", "high", "low", "volume", "factor", "vwap", "sector"],
     },
+    # point in time: `available` is the first date the value could be known (a filing date, not the
+    # period it describes), so nothing is used before it was published
+    "fundamentals": {
+        "date": "available",
+        "required": ["symbol", "field", "value", "available"],
+        "optional": ["period_end", "form"],
+    },
+    "membership": {"date": None, "required": ["symbol", "start"], "optional": ["end", "index"]},
     # one row per date, any columns: VIX, rates, a research feature matrix (entry filters)
     "series": {"date": "date", "required": ["date"], "optional": []},
     "qlib": {"date": None, "required": [], "optional": []},
@@ -365,6 +377,13 @@ def load(ds: Dataset, columns: list[str] | None = None, start: str | None = None
     elif ds.role == "bars":
         df["date"] = pd.to_datetime(df["date"]).astype("datetime64[ns]")
         df["symbol"] = df["symbol"].astype(str).astype(object)
+    elif ds.role == "fundamentals":
+        df["available"] = pd.to_datetime(df["available"]).dt.normalize().astype("datetime64[ns]")
+        df["symbol"] = df["symbol"].astype(str).str.strip().str.upper().astype(object)
+        df["field"] = df["field"].astype(str).str.strip().str.lower().astype(object)
+        df["value"] = pd.to_numeric(df["value"], errors="coerce")
+    elif ds.role == "membership":
+        df["symbol"] = df["symbol"].astype(str).str.strip().str.upper().astype(object)
     with _CACHE_LOCK:
         _CACHE[key] = df
         while len(_CACHE) > _CACHE_SIZE:

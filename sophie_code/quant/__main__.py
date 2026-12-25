@@ -11,6 +11,7 @@
     python -m sophie_code.quant install-qlib
     python -m sophie_code.quant build-qlib <bars dataset> [--name N] [--start D] [--end D] [--overwrite]
                                                           [--benchmark <bars dataset>]
+                                                          [--fundamentals <dataset>] [--membership <dataset>]
     python -m sophie_code.quant to-parquet <dataset> [--name N] [--out DIR] [--overwrite]
 """
 
@@ -40,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--out", default="")
     ap.add_argument("--benchmark", default="")
+    ap.add_argument("--fundamentals", default="")
+    ap.add_argument("--membership", default="")
     ap.add_argument("--oos", default="")
     ap.add_argument("--trials", type=int, default=0)
     ap.add_argument("--objective", default="sharpe")
@@ -79,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
     elif c == "build-qlib" and args:
         out = t["quant_setup"].invoke({"task": "build_qlib_data", "dataset": args[0], "name": a.name,
                                        "start": a.start, "end": a.end, "overwrite": a.overwrite,
-                                       "benchmark": a.benchmark})
+                                       "benchmark": a.benchmark, "fundamentals": a.fundamentals,
+                                       "membership": a.membership})
     elif c == "to-parquet" and args:
         from sophie_code.quant import datasets as ds_mod
         from sophie_code.quant.tools import format_parquet

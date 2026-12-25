@@ -48,6 +48,24 @@ def format_parquet(meta: dict) -> str:
     return out
 
 
+def format_qlib_build(ds, meta: dict) -> str:
+    """The build_qlib_data reply: what was built, what is missing, and what to do next."""
+    mk = ", ".join(f"{k} ({v})" for k, v in meta["markets"].items())
+    out = [f"Built `{ds.name}` at `{ds.path}`: {meta['symbols']} symbols, {meta['days']} days, "
+           f"{meta['start']} to {meta['end']}; markets: {mk}."]
+    if meta.get("missing"):
+        out.append("Members without prices (skipped; usually delisted, which a survivors-only price source lacks): "
+                   + ", ".join(f"{k} {v}" for k, v in meta["missing"].items()) + ".")
+    if meta.get("sectors"):
+        out.append(f"$sector: {len(meta['sectors'])} sectors (codes in sophie_build.json).")
+    if meta.get("fundamentals"):
+        out.append("Fundamentals as daily fields, usable from each filing date, carried at most "
+                   f"{meta['max_age']} trading days: " + ", ".join(f"${k} ({v} symbols)" for k, v in meta["fundamentals"].items()) + ".")
+    out.append("Next: use the fields in qlib expressions (e.g. $close, $sector, a fundamental), and pass "
+               "`market` to a backtest to use a point-in-time universe.")
+    return "\n".join(out)
+
+
 def make_tools(home: QuantHome, project: str | None = None) -> list:
     """`project`: the open project (Settings.project); every run made through these tools is tagged."""
     store = RunStore(home)
@@ -72,8 +90,10 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
                     description: str = "", spot: str = "") -> str:
         """Register a data file as a named dataset for backtests.
         role: option_chain (needs quote_date, expiration, strike, option_type, bid, ask, delta,
-        underlying_price), bars (date, symbol, close [, open, high, low, volume, factor]), qlib (a qlib
-        provider folder) or table. path: a .sqlite/.db file (give table if it has several), a .parquet
+        underlying_price), bars (date, symbol, close [, open, high, low, volume, factor, sector]),
+        fundamentals (symbol, field, value, available: the date the value became known, e.g. a filing
+        date [, period_end, form]), membership (symbol, start [, end, index]: index membership periods),
+        qlib (a qlib provider folder) or table. path: a .sqlite/.db file (give table if it has several), a .parquet
         file or folder, or a .csv. columns maps standard names to the source's where they differ, e.g.
         {"quote_date": "biz_date", "option_type": "type"}. role series: one row per date, any columns
         (VIX, a feature matrix for entry filters). spot: for an option_chain without an
@@ -197,7 +217,8 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
 
     @tool
     def quant_setup(task: str, dataset: str = "", name: str = "", start: str = "", end: str = "",
-                    overwrite: bool = False, markets: dict | None = None, benchmark: str = "") -> str:
+                    overwrite: bool = False, markets: dict | None = None, benchmark: str = "",
+                    fundamentals: str = "", membership: str = "") -> str:
         """Quant setup. task="status": engines, datasets, paths. task="install_qlib": create the
         separate qlib environment (a few minutes, downloads packages). task="build_qlib_data": turn a
         bars dataset into a qlib folder (registered as dataset `name`, default <dataset>_qlib), for
@@ -205,7 +226,10 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
         partitioned by year (registered as `name`, default <dataset>_pq; the source is untouched); use
         it for big market data, SQLite stays for SOPHIE's own state. For build_qlib_data: optional start/end, overwrite=True to rebuild; markets = extra instrument
         lists {"tech": ["AAPL", "MSFT"]} or membership periods {"sp500": [["AAPL", "2010-01-04",
-        "2025-12-30"]]}; benchmark = another bars dataset to add (e.g. one holding SPY)."""
+        "2025-12-30"]]}; benchmark = another bars dataset to add (e.g. one holding SPY);
+        fundamentals = a fundamentals dataset (point in time: each field becomes a daily $<field>, usable from
+        its filing date); membership = a membership dataset (each index becomes a point-in-time market; members
+        without prices are skipped and counted). A `sector` column on the bars becomes $sector."""
         try:
             if task == "install_qlib":
                 return setup.install_qlib(home)
@@ -216,10 +240,9 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
             if task == "build_qlib_data":
                 ds, meta = setup.build_qlib_data(home, dataset.strip().lower(), name.strip() or None,
                                                  start or None, end or None, overwrite, markets,
-                                                 benchmark.strip().lower() or None)
-                mk = ", ".join(f"{k} ({v})" for k, v in meta["markets"].items())
-                return f"Built `{ds.name}` at `{ds.path}`: {meta['symbols']} symbols, {meta['days']} days, " \
-                       f"{meta['start']} to {meta['end']}; markets: {mk}."
+                                                 benchmark.strip().lower() or None,
+                                                 fundamentals.strip().lower() or None, membership.strip().lower() or None)
+                return format_qlib_build(ds, meta)
             return setup.status(home)
         except EXPECTED as exc:
             return f"Error: {exc}"

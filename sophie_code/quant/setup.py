@@ -37,10 +37,14 @@ def install_qlib(home: QuantHome, timeout: int = 1800) -> str:
 
 def build_qlib_data(home: QuantHome, dataset: str, name: str | None = None, start: str | None = None,
                     end: str | None = None, overwrite: bool = False, markets: dict | None = None,
-                    benchmark: str | None = None) -> tuple[datasets.Dataset, dict]:
+                    benchmark: str | None = None, fundamentals: str | None = None,
+                    membership: str | None = None) -> tuple[datasets.Dataset, dict]:
     """bars dataset -> qlib folder under SOPHIE_QUANT_DATA/qlib/<name>, registered as dataset <name>.
     markets: extra instrument lists (qlib_data.build). benchmark: another bars dataset whose symbols
-    (e.g. SPY) are added, for a stock universe that does not contain its own benchmark."""
+    (e.g. SPY) are added, for a stock universe that does not contain its own benchmark.
+    fundamentals: a fundamentals dataset (point in time), each field written as a daily $<field>.
+    membership: a membership dataset, each `index` (default: the dataset's name) an instrument list;
+    members the prices lack (delisted) are skipped and counted."""
     import pandas as pd
 
     frames = []
@@ -54,11 +58,32 @@ def build_qlib_data(home: QuantHome, dataset: str, name: str | None = None, star
     df = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
     if df.empty:
         raise datasets.DatasetError(f"{dataset} has no rows in {start} .. {end}")
+    def _of_role(ds_name: str, role: str):
+        src = datasets.get(home, ds_name)
+        if src.role != role:
+            raise datasets.DatasetError(f"{ds_name} is a {src.role} dataset; expected a {role} dataset")
+        return src
+
+    fund = None
+    if fundamentals:  # no start filter: a filing before `start` is still the value known at `start`
+        fund = datasets.load(_of_role(fundamentals, "fundamentals"), end=end)
+    markets = dict(markets or {})
+    lenient = set()
+    if membership:
+        mem = datasets.load(_of_role(membership, "membership"))
+        idx = mem["index"] if "index" in mem.columns else pd.Series(membership, index=mem.index)
+        for index_name, g in mem.assign(_index=idx.fillna(membership).astype(str).str.strip().str.lower()).groupby("_index"):
+            if index_name in markets:
+                raise datasets.DatasetError(f"market {index_name} is given twice (markets and {membership})")
+            markets[index_name] = [[r.symbol, str(pd.Timestamp(r.start).date()),
+                                    str(pd.Timestamp(r.end).date()) if "end" in g.columns and pd.notna(r.end) else None]
+                                   for r in g.itertuples()]
+            lenient.add(index_name)
     name = (name or f"{dataset}_qlib").lower()
     out = home.data_dir / "qlib" / name
     try:
         meta = qd.build(df, out, overwrite=overwrite, source=dataset + (f" + {benchmark}" if benchmark else ""),
-                        markets=markets)
+                        markets=markets, fundamentals=fund, lenient=lenient)
     except ValueError as exc:
         raise datasets.DatasetError(str(exc)) from None
     ds, _ = datasets.add(home, name, str(out), "qlib",
