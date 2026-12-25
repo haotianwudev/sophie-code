@@ -857,6 +857,16 @@ by year, read through DuckDB, for market data**.
   out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
   checked in headless Chrome.
 
+## 2026-12-24 — docs: fundamentals and the first accepted factor strategy (sophie-factor-research 0.5.1)
+
+**What changed** (docs only; the 0.5.1 lock went in with v0.28.5)
+- SOPHIE's wiki page `how-it-works/factor-research`: the EDGAR pass and its checks, the fundamental factor report,
+  and `value-ep`, accepted on its holdout but a survivorship-suspect size bet.
+
+**Verified**
+- SOPHIE ran value-ep end to end; her summary matched STRATEGY.md and the gate's OOS Sharpe equals the record's.
+  Wiki lint clean.
+
 ## 2026-12-24 — v0.28.2: SOPHIE locks sophie-factor-research 0.5.0 (models, filters, optimizer, pass gate)
 
 **What changed**

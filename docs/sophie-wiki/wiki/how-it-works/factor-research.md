@@ -6,7 +6,7 @@ type: component
 date: 2026-12-24
 summary: "The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, strategies with STRATEGY.md and the Factors tab, first findings and what is still to build."
 labels: ["SOPHIE"]
-topics: ["EDGAR", "Factors tab", "STRATEGY.md", "composite", "equity panel", "equity_panel_sync", "factor research", "factor_report", "factor_strategy", "filters", "holdout", "lgbm", "long short", "optimizer", "pass gate", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sector neutral", "sp500_bars", "sp500_qlib", "survivorship", "walk-forward"]
+topics: ["EDGAR", "Factors tab", "STRATEGY.md", "composite", "earnings yield", "equity panel", "equity_panel_sync", "factor research", "factor_report", "factor_strategy", "filters", "fundamentals", "holdout", "lgbm", "long short", "optimizer", "pass gate", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sector neutral", "size", "sp500_bars", "sp500_qlib", "survivorship", "value-ep", "walk-forward"]
 related: [how-it-works/paper-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
@@ -97,6 +97,21 @@ members; reused tickers dropped; annual income-statement figures only.
   price factors, sector-neutral; LightGBM was the worst in-sample; the walk-forward winner changed across windows;
   the composite's holdout lost (CAGR -5.7%, Sharpe -0.48): rejected. Price factors carry no edge in this panel.
 
+## Fundamentals (0.5.1) and the first accepted strategy
+- **The EDGAR pass** (SEC_USER_AGENT set by the user): 141,314 point-in-time rows for 627 companies from 2009 (when
+  XBRL began): assets, equity, net income, cash flow, revenue, shares; gross profit for only 293 (many firms do not
+  tag it). Checked on real filings: no period steps back, nothing is usable before its period ends, usable a median 36
+  days after it. A period end later than its own filing (a cover-page typo) is capped at the filing date, and the
+  extracted rows are cached per rules version (`edgar/v<N>/`), so a rules change re-extracts. `sp500_qlib` carries
+  each field as `$<field>`; fundamental factors are studied from 2011.
+- **Factor report 2011-2026:** earnings yield (`ep`, rank IC 0.021, t 2.26) and `size` (0.034, t 4.62) clear the bar;
+  bm, roe, gp_a, asset_growth, accruals do not; momentum and low volatility stay negative.
+- **value-ep** (`us-factor-ls/value-ep`, SOPHIE end to end, sector-neutral, holdout from 2021): ep alone and ep + bm
+  lost in-sample; ep + size was chosen on in-sample numbers alone and **accepted** on its holdout (OOS Sharpe 0.79,
+  CAGR 7.5%, max drawdown -13%, beta 0.02; all four gate checks). It is a size bet (inside it ep's rank IC 0.003,
+  size 0.038), and size is what survivors-only prices flatter most: not evidence of an edge until retested on prices
+  that include delisted stocks.
+
 ## Still to build
-Fundamental factors on the EDGAR pass (value, quality, investment); NotebookLM explanations of a strategy (step 6;
-`/project bundle` already includes STRATEGY.md); paper trading on Alpaca's paper account (step 7).
+NotebookLM explanations of a strategy (step 6; `/project bundle` already includes STRATEGY.md); paper trading on
+Alpaca's paper account (step 7); prices with delisted stocks (a paid source) to test the size result.
