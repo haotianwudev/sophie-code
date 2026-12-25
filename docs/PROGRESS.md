@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.26: paper pages say which model did the research (papers 0.6.1)
+
+- **sophie-paper-research 0.6.1** (`bf06114`): `paper_save`, `paper_score` and `paper_verdict` record the model SOPHIE
+  runs on (`provider/model`, from the settings the agent was built with, so current after `/model`) in
+  `paper_written_by` / `paper_scored_by` / `paper_verdict_by`, on the page ("Written by", "scored by", verdict "by")
+  and in the history event. Plugin test extended; 11 passed.
+- **Library:** four hand-downloaded PDFs added under `raw/papers/option-writing/` (Wright 2020 event-day options 60,
+  Simon & Campasano 2014 VIX futures basis 52, Neuberger Berman 2022 Simply Put 68, Bakshi & Kapadia 2003 delta-hedged
+  gains 74), written and scored by deepseek/deepseek-v4-pro (Gemini prepaid credits ran out) and labelled. Older pages
+  are not labelled: the batch logs show Gemini ran them but not which Gemini model.
+
 ## 2026-12-25 — v0.28.25: engine loading is thread-safe (parallel backtest_guide calls)
 
 - **From SOPHIE's proposal** (`improvements/20261225-165814-thread-safe-lazy-engine-loading…`): three

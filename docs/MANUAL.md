@@ -643,6 +643,8 @@ the PDF herself (`paper_read`).
 **How it can help our research:** every score comes with a few lines on how the paper can help the research
 (which study or rule it informs, what to test, what data to add): the page's "How It Can Help Our Research".
 
+**Which model did it:** every page names the model that wrote it ("Written by" under the PDF line), scored it ("scored by" in the Score section) and gave the verdict, as `provider/model`, e.g. `deepseek/deepseek-v4-pro`; the same in the `paper_written_by`, `paper_scored_by` and `paper_verdict_by` fields and in the paper's history. Switching with `/model` changes what the next save or score records.
+
 **Where things are:** the history, tests and backlog in `~/sophie-code-cache/papers/papers.sqlite`; a
 copy of every page before SOPHIE rewrites it in `~/sophie-code-cache/papers/history/`. The viewer's
 **Papers** tab shows the library by stage and score, each paper's page, score history and runs, and the
