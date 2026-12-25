@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.27: SOPHIE locks sophie-option-research 0.2.8 (options_roll counts fallback marks)
+
+- **sophie-option-research 0.2.8** (`9dca347`, options_roll/4): an open leg is marked at the mid; with no quote or a
+  crossed one, at its last mark; with no bid, at the ask. Notes count each kind (`marks: ...`), metrics add
+  `fallback_mark_share`, and a warning fires over 5% of open-leg days. Fills still use the real quote.
+- Why: the vol-surface debate. Measured on four stored runs (2010-26), held legs lack a quote on 0.4-1.4% of days,
+  mostly early-close days, none in the put runs' stress windows: a fitted surface is not needed for marking.
+  Short calls had 6% no-bid days; marking them at the ask left return and drawdown unchanged.
+- Verified: plugin 32 passed; live reruns 6079e2d7d905 (calls) and 697f0d949f7f (puts).
+- Next, if wanted: an `spx_surface` dataset for skew / term-structure features and stress margin.
+
 ## 2026-12-25 — v0.28.26: paper pages say which model did the research (papers 0.6.1)
 
 - **sophie-paper-research 0.6.1** (`bf06114`): `paper_save`, `paper_score` and `paper_verdict` record the model SOPHIE
