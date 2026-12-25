@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.24: SOPHIE locks sophie-paper-research 0.6.0 (PDFs checked before raw/ and NotebookLM)
+
+- **From SOPHIE's proposal** (`improvements/20261225-165508-verify-pdf-readability…`): the file filed as Coval & Shumway
+  2001 had been, since August, an NBER school-choice paper with broken font encoding; paper_facts sent it to
+  NotebookLM anyway. Plugin 0.6.0: `pdfcheck.check` reads the first pages (glyph codes → unreadable; neither title
+  words nor an author surname → a different paper; little text → a note); `paper_fetch` checks a download before it
+  goes into raw/ and takes `replace=True` (the old file moves to `raw/papers/_replaced/`, logged, not listed);
+  `paper_facts` refuses a bad PDF before any NotebookLM call.
+- **Audit of every library PDF:** one wrong paper (Coval & Shumway, now replaced with the JF 2001 article); three
+  scanned PDFs with little text (Yale Endowment 2013, Franzoni et al. 2012, a "Scanned Portfolio Paper").
+- **Verified:** plugin suite (11) and this suite green.
+
 ## 2026-12-25 — v0.28.23: engines load again after a failed load; options_roll sells calls (option plugin 0.2.7)
 
 - **SOPHIE's proposal 20261225-160330** ("backtest_guide crashes on options, lists nothing for options_roll"). The
