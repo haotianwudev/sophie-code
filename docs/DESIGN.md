@@ -263,6 +263,7 @@ wiki `how-to-develop/plugins` and wiki `how-to-develop/research-plugins`.
 | To know | Read |
 |---|---|
 | where work stopped, what is next | `docs/PROGRESS.md`; `docs/plans/*.md` |
+| what is available, what SOPHIE can do, what has been tried, what failed (one-page map) | `how-to-develop/capabilities-and-stack` (links to `trials-*`) |
 | how to use SOPHIE (every command, key, setting) | `docs/MANUAL.md`; wiki `how-it-works/` (start at `how-it-works/overview`) |
 | every module's job and extension point, the package tree | wiki `how-to-develop/architecture` |
 | a turn in the code, error layers, mid-turn, SQLite, MCP, modes, models and windows, settings | `how-to-develop/core-internals` |

@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — docs & wiki: `capabilities-and-stack` one-page map
+
+- Added `how-to-develop/capabilities-and-stack` in `F:\workspace\sophie-wiki` (written via
+  `WikiStore.write_page`) and linked it from `experiments-and-ideas` and `docs/DESIGN.md` §4:
+  one screen showing what is available (plugins, engines, libs, datasets), what SOPHIE can do,
+  what has been tried (links to `trials-*`), and concise one-line failures.
+- **Verified:** `sophie-wiki` lint clean (41 pages, 0 broken/orphans/collisions/drift); committed
+  in the wiki repo.
+
 ## 2026-12-25 — v0.28.10: SOPHIE locks sophie-factor-research 0.8.0 (other markets; a China A-share example)
 
 - **Plugin 0.8.0:** any registered qlib folder works for factor strategies (the record and the Factors tab describe
