@@ -242,7 +242,8 @@ wiki `how-to-develop/plugins` and wiki `how-to-develop/research-plugins`.
   tabs, plus plugin tabs. Settings are saved on the server, and the only destructive route is guarded.
 - **Two wikis.** The user's wiki (SOPHIE_WIKI_DIR) holds their subject. SOPHIE's own wiki holds herself, in two
   parts: **how it works** (`how-it-works/`, what each part does, which she answers users from) and **how to
-  develop** (`how-to-develop/`, how each part is built).
+  develop** (`how-to-develop/`, how each part is built). The viewer's Wiki tab browses either one (a switch,
+  `?wiki=sophie`); the two never mix in her tools or answers.
 
 ### 3.5 Dependency rules (enforced by `tests/test_structure.py`)
 

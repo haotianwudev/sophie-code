@@ -474,6 +474,11 @@ _HTML = r"""<!doctype html>
     font-size: 12.5px; font-weight: 500; cursor: pointer; transition: all 130ms;
   }
   nav.tabs button:hover { color: var(--text); }
+  nav.tabs a {  /* the unified viewer's links to its other tabs, styled like the wiki's own */
+    height: 29px; padding: 0 12px; border-radius: 7px; display: inline-flex; align-items: center;
+    color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500;
+  }
+  nav.tabs a:hover { color: var(--text); }
   nav.tabs button.active {
     color: var(--text); background: var(--panel-3);
     box-shadow: 0 1px 3px rgba(0,0,0,0.2);
@@ -928,7 +933,7 @@ async function renderHomeTab() {
   art.innerHTML = `
     <div class="hero">
       <h1>${esc(m.name)}</h1>
-      <p>Personal quantitative finance, AI/ML, engineering, and career knowledge base — browse synthesized wiki pages, searchable raw books &amp; papers, and link health in one place.</p>
+      <p>${esc(m.about || "Personal quantitative finance, AI/ML, engineering, and career knowledge base — browse synthesized wiki pages, searchable raw books & papers, and link health in one place.")}</p>
       <div class="stats-grid">
         <div class="stat"><div class="v">${m.total_pages}</div><div class="k">Wiki pages</div></div>
         <div class="stat"><div class="v">${m.raw_count}</div><div class="k">Raw files</div></div>

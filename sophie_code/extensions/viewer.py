@@ -31,6 +31,7 @@ import math
 import sqlite3
 import threading
 import webbrowser
+from html import escape as html_escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from dataclasses import dataclass
@@ -377,13 +378,49 @@ def _json_row(row: tuple) -> list[Any]:
     return out
 
 
-def _wiki_html_with_sqlite_link(has_runs: bool = False) -> str:
-    """Reuse wiki_viewer's local-first HTML with SQLite, Runs and Projects tab links in the header."""
+def _self_wiki() -> WikiStore | None:
+    """SOPHIE's own wiki (docs/sophie-wiki), when this install has the repo's docs."""
+    from sophie_code.extensions.selfwiki import ROOT
+
+    return WikiStore(ROOT) if (ROOT / "wiki").is_dir() else None
+
+
+SELF_WIKI_ABOUT = ("SOPHIE's own wiki, read-only: how-it-works pages say what each part of SOPHIE does and how to use it, "
+                   "how-to-develop pages how it is built. She answers questions about herself from these pages.")
+
+
+# The Wiki tab's switch between the user's wiki and SOPHIE's own (`?wiki=sophie`): every Wiki API call carries
+# the page's choice, and the select reloads the page with the other one. Shown only when both exist.
+_WIKI_SWITCH_JS = r"""<script>
+const WIKI = new URLSearchParams(location.search).get("wiki") || "";
+const _fetchWiki = window.fetch.bind(window);
+window.fetch = (url, opts) => (typeof url === "string" && url.startsWith("/api/") && url !== "/api/prefs" && WIKI)
+  ? _fetchWiki(url + (url.includes("?") ? "&" : "?") + "wiki=" + encodeURIComponent(WIKI), opts) : _fetchWiki(url, opts);
+const sw = document.getElementById("wikiSwitch");
+if (sw) { sw.value = WIKI; sw.onchange = () => { location.search = sw.value ? "?wiki=" + sw.value : ""; }; }
+</script>"""
+
+
+def _wiki_switch(choices: list[tuple[str, str]]) -> str:
+    """The select between wikis, for the Wiki tab's header (nothing when there is only one)."""
+    if len(choices) < 2:
+        return ""
+    opts = "".join(f'<option value="{key}">{html_escape(name)}</option>' for key, name in choices)
+    return (f'<select id="wikiSwitch" class="wiki-pill" title="Which wiki: yours or SOPHIE\'s own" '
+            f'style="cursor:pointer;font:inherit">{opts}</select>')
+
+
+def _wiki_html_with_sqlite_link(has_runs: bool = False, choices: list[tuple[str, str]] | None = None) -> str:
+    """Reuse wiki_viewer's local-first HTML with SQLite, Runs and Projects tab links in the header, and the switch
+    between wikis (`choices`: (query value, name) pairs) beside the wiki's name."""
     style = ("height:29px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;"
              "color:var(--muted);text-decoration:none;font-size:12.5px;font-weight:500;")
     nav = (f'<a href="/sqlite" style="{style}">Data</a>' + (f'<a href="/runs" style="{style}">Runs</a>' if has_runs else "")
            + f'<a href="/projects" style="{style}">Projects</a>')
-    return wiki_viewer._HTML.replace("</nav>", f"{nav}</nav>", 1)
+    html = wiki_viewer._HTML.replace("</nav>", f"{nav}</nav>", 1)
+    html = html.replace('<span class="wiki-pill" id="wikiName">', _wiki_switch(choices or []) + '<span class="wiki-pill" id="wikiName">', 1)
+    # the switch's script runs before the page's own, so its first /api/meta call already asks for the chosen wiki
+    return html.replace("<script>", _WIKI_SWITCH_JS + "\n<script>", 1) if html.count("<script>") else html
 
 
 # Viewer settings kept across viewers and ports: a browser keeps localStorage per origin, and the
@@ -726,12 +763,12 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             parsed = urlparse(self.path)
             route = parsed.path
             qs = parse_qs(parsed.query)
-            store = server_obj.store
+            store = server_obj.wiki(qs.get("wiki", [""])[0])
 
             # Root: Wiki if available, else SQLite explorer
             if route in ("/", "/index.html"):
                 if store is not None:
-                    self._send(200, with_prefs(nav_with_tabs(_wiki_html_with_sqlite_link(server_obj.has_runs), server_obj.tabs),
+                    self._send(200, with_prefs(nav_with_tabs(_wiki_html_with_sqlite_link(server_obj.has_runs, server_obj.wiki_choices()), server_obj.tabs),
                                                load_prefs(server_obj.home), prefs_saved(server_obj.home)
                                                ).encode("utf-8"), "text/html; charset=utf-8")
                 else:
@@ -847,7 +884,10 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 self._json(404, {"error": "no wiki active"})
                 return
             if route == "/api/meta":
-                self._json(200, wiki_viewer._meta_payload(store))
+                meta = wiki_viewer._meta_payload(store)
+                if store is server_obj.self_wiki:
+                    meta["about"] = SELF_WIKI_ABOUT
+                self._json(200, meta)
                 return
             if route == "/api/pages":
                 self._json(
@@ -941,10 +981,13 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
 class UnifiedViewerServer:
     """Running loopback server exposing both Wiki and SQLite explorer tabs."""
 
-    def __init__(self, *, home: Path | None, cwd: Path, store: WikiStore | None = None, port: int = 0) -> None:
+    def __init__(self, *, home: Path | None, cwd: Path, store: WikiStore | None = None, port: int = 0,
+                 self_wiki: WikiStore | None | bool = True) -> None:
         self.home = home
         self.cwd = cwd.resolve()
-        self.store = store
+        self.store = store  # the user's wiki (SOPHIE_WIKI_DIR or found in cwd)
+        # SOPHIE's own wiki (docs/sophie-wiki, read-only), at /?wiki=sophie; True = the repo's, when it is there
+        self.self_wiki = _self_wiki() if self_wiki is True else (self_wiki or None)
         self.has_runs = home is not None and quant_available()
         self.tabs = viewer_tabs()
         self.extra_dbs: list[Path] = []
@@ -958,11 +1001,23 @@ class UnifiedViewerServer:
         self._thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self._closed = False
 
+    def wiki(self, key: str) -> WikiStore | None:
+        """The wiki a request asks for: `sophie` is SOPHIE's own, anything else the user's (SOPHIE's own when the
+        user has none, so the Wiki tab still has something to show)."""
+        if key == "sophie" or self.store is None:
+            return self.self_wiki
+        return self.store
+
+    def wiki_choices(self) -> list[tuple[str, str]]:
+        """(query value, name) of each wiki this viewer shows, the user's first."""
+        out = [("", self.store.root.name)] if self.store is not None else []
+        return out + ([("sophie", "SOPHIE's own wiki")] if self.self_wiki is not None else [])
+
     def page(self, html: str) -> bytes:
         """A tab page with the nav set to what this server has and the saved theme applied."""
         html = (with_prefs(nav_with_tabs(html, self.tabs), load_prefs(self.home), prefs_saved(self.home))
                 .replace("</body>", THEME_SCRIPT.replace("__ADOPT__", ADOPT_JS) + "</body>", 1))
-        return (html.replace("__COMMON_JS__", COMMON_JS).replace("__HAS_WIKI__", "true" if self.store is not None else "false")
+        return (html.replace("__COMMON_JS__", COMMON_JS).replace("__HAS_WIKI__", "true" if self.wiki("") is not None else "false")
                 .replace("__HAS_RUNS__", "true" if self.has_runs else "false").encode("utf-8"))
 
     def add_db(self, path: Path) -> str | None:

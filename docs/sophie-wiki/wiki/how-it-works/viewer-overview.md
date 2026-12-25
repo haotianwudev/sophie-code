@@ -3,7 +3,7 @@ path: how-it-works/viewer-overview
 title: "The viewer: tabs, settings and safety"
 field: how-it-works
 type: overview
-date: 2026-12-24
+date: 2026-12-25
 summary: "SOPHIE's local read-only web viewer: its tabs, how its settings (light mode) are saved, and what keeps it safe."
 labels: ["SOPHIE"]
 topics: ["/viewer", "tabs", "theme", "light mode", "security"]
@@ -16,7 +16,7 @@ related: [how-it-works/research-panel, how-it-works/runs-and-data, how-it-works/
 ## Tabs
 | Tab | Route | Shows |
 |---|---|---|
-| Wiki | `/` | the user's wiki: home, pages, catalog, raw, lint, log (`wiki_viewer.py`) |
+| Wiki | `/` | the user's wiki, or SOPHIE's own with the switch beside its name (`/?wiki=sophie`): home, pages, catalog, raw, lint, log (`wiki_viewer.py`) |
 | Data | `/sqlite` | datasets, SQLite and Parquet sources: schema, rows, read-only SQL |
 | Runs | `/runs` | backtest runs: equity, metrics, trades, tearsheets |
 | Projects | `/projects` | the research panel for each project |

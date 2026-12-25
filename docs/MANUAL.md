@@ -523,7 +523,9 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
 - **Web viewer:** `/viewer` (Wiki tab) opens a local read-only browser UI (`127.0.0.1`) with
   full-text search, category filters, clickable wikilinks, KaTeX math, outline TOC,
   outbound/backlink/suggested link rails, `CATALOG.md` / `catalogs/*.md` browsing, `raw/` file
-  search, lint health and log history. The same app has a **Data** tab: every registered dataset
+  search, lint health and log history. A switch beside the wiki's name changes to SOPHIE's own wiki
+  (`/?wiki=sophie`, read-only: how SOPHIE works and how she is built) and back; with no wiki of your own the
+  tab shows hers. The same app has a **Data** tab: every registered dataset
   whatever its format (SQLite, a Parquet file or year-partitioned folder, CSV), the workspace's SQLite
   files and Parquet folders (a folder of chunks is one table), and SOPHIE's own databases, each with its
   schema, paged rows and read-only SQL; **Copy rows** puts the rows on screen on the clipboard (pastes into a

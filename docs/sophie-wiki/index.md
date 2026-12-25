@@ -1,6 +1,6 @@
 # Wiki Index
 
-_33 pages across 2 categories · updated 2026-12-24_
+_33 pages across 2 categories · updated 2026-12-25_
 
 ## how-it-works (20)
 

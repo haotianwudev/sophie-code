@@ -3,6 +3,19 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.8: the viewer's Wiki tab shows SOPHIE's own wiki too
+
+**What changed**
+- A switch beside the wiki's name on the Wiki tab changes between the user's wiki and SOPHIE's own
+  (`docs/sophie-wiki`, read-only); the choice is in the URL (`/?wiki=sophie`) and every Wiki API route takes it
+  (`UnifiedViewerServer.wiki`, `wiki_choices`, `_WIKI_SWITCH_JS`). With no wiki of the user's the tab shows hers.
+  Before, SOPHIE's wiki reached only her `sophie_wiki_*` tools, so the viewer never showed it.
+- Her wiki's home says what it is (`SELF_WIKI_ABOUT`) instead of the user wiki's blurb; links to plugin tabs in
+  the Wiki header are styled like the other tabs (they were bare links).
+
+**Verified:** suite green (new `test_wiki_tab_switches_to_sophies_own_wiki`); in a browser with quant-wiki
+(327 pages) and SOPHIE's wiki (33 pages), switching both ways, no page errors.
+
 ## 2026-12-24 — v0.28.5: SOPHIE locks sophie-option-research 0.2.4 (`rsi{6,12}_min_5d`)
 
 - Offline suite green.

@@ -409,3 +409,29 @@ def test_light_mode_is_saved_across_viewers_and_ports(tmp_path):
         assert "/api/prefs" in _get(f"{second.url}/sqlite")[1]          # the toggle saves on the server
     finally:
         second.stop()
+
+
+def test_wiki_tab_switches_to_sophies_own_wiki(tmp_path):
+    user, own = _seed_wiki(tmp_path / "quant-wiki"), _seed_wiki(tmp_path / "own")
+    (own.root / "wiki" / "core" / "viewer.md").write_text(
+        "---\ntitle: Viewer\ntype: concept\ncategory: core\n---\n# Viewer\n", encoding="utf-8")
+    server = viewer.UnifiedViewerServer(home=None, cwd=tmp_path, store=user, self_wiki=own).start()
+    try:
+        _, page = _get(f"{server.url}/")
+        assert 'id="wikiSwitch"' in page and "SOPHIE&#x27;s own wiki" in page and "quant-wiki" in page
+        assert page.index("const WIKI") < page.index('api("/api/meta")')  # every API call carries the choice
+        assert json.loads(_get(f"{server.url}/api/meta")[1])["total_pages"] == 1               # the user's
+        meta = json.loads(_get(f"{server.url}/api/meta?wiki=sophie")[1])
+        assert meta["total_pages"] == 2 and "SOPHIE" in meta["about"]  # SOPHIE's own
+        code, _ = _get(f"{server.url}/api/page?path=core/viewer&wiki=sophie")
+        assert code == 200 and _get(f"{server.url}/api/page?path=core/viewer")[0] == 404
+    finally:
+        server.stop()
+
+    alone = viewer.UnifiedViewerServer(home=None, cwd=tmp_path, store=None, self_wiki=own).start()
+    try:  # no wiki of the user's: the Wiki tab shows SOPHIE's, with no switch
+        _, page = _get(f"{alone.url}/")
+        assert "SOPHIE Wiki Viewer" in page and 'id="wikiSwitch"' not in page
+        assert json.loads(_get(f"{alone.url}/api/meta")[1])["total_pages"] == 2
+    finally:
+        alone.stop()

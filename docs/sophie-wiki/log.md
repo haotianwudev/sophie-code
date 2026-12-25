@@ -51,3 +51,5 @@
 ## [2026-12-24] update | Updated how-it-works/factor-research (Factor research (sophie-factor-research))
 ## [2026-12-24] update | Updated how-it-works/viewer-overview (The viewer: tabs, settings and safety)
 ## [2026-12-24] update | Updated how-it-works/factor-research (Factor research (sophie-factor-research))
+## [2026-12-25] update | Wiki tab switch to SOPHIE's own wiki (v0.28.8)
+## [2026-12-25] update | SOPHIE's own wiki in the viewer's Wiki tab (v0.28.8)
