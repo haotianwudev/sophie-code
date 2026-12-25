@@ -3,6 +3,14 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.22: backtest_guide('options') works again
+
+- SOPHIE's error report (16:02, `backtest_guide(engine='options')`): `IndexError: Replacement index 0 out of range`.
+  The options GUIDE is a `str.format` template, and v0.28.17 put a literal ``unfiltered `{}` variant`` in its text;
+  escaped as `{{}}`. New `test_every_engine_guide_renders` renders every registered engine's guide (options,
+  options_roll, qlib, qlib_ls), so a stray brace fails the suite.
+- **Verified:** suite green (239).
+
 ## 2026-12-25 — v0.28.21: SOPHIE locks sophie-option-research 0.2.6 (sized and regime-capped campaigns)
 
 - **options_roll/2** (SOPHIE's proposal 20261225-154757, study vix-level-2010 had to use entry filters as a proxy):

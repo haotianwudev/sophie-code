@@ -482,3 +482,15 @@ def test_qlib_build_point_in_time_fundamentals_sectors_and_membership(tmp_path):
     # a strict market still refuses an unknown member
     with pytest.raises(datasets.DatasetError, match="ZZZ"):
         setup.build_qlib_data(home, "bars", name="y", markets={"x": ["ZZZ"]})
+
+
+def test_every_engine_guide_renders(tmp_path):
+    """backtest_guide(engine) for every registered engine: a guide built with str.format breaks on a literal {} in
+    its text (options, v0.28.17: "unfiltered `{}` variant"), and the model is left without the spec it needs."""
+    from sophie_code.quant import engines
+
+    home = QuantHome.from_settings(Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=()))
+    for name, eng in engines.all_engines(home).items():
+        text = eng.guide()
+        assert isinstance(text, str) and len(text) > 100, name
+    assert "unfiltered `{}` variant" in engines.get("options", home).guide()

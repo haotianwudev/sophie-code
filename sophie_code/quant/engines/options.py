@@ -53,7 +53,7 @@ params:
   dataset holds, e.g. `"features": "spx_features", "entry_filter": "vix_rank > 0.5 and rsi14 < 40"`.
   Feature values on a date must be known at that date's close (no look-ahead in the series).
   `features` alone is allowed and unused (a study's base can set it once for every variant, its
-  unfiltered `{}` variant included); it must still name a series dataset.
+  unfiltered `{{}}` variant included); it must still name a series dataset.
 - simulation: `capital` (100000), `quantity` (1), `max_positions` (1), `multiplier` (100),
   `selector` nearest | highest_premium | lowest_premium | first
 
