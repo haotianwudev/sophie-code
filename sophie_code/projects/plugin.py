@@ -93,7 +93,7 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
               "- NotebookLM: when the user wants this research in NotebookLM, summarized or critiqued there, "
               "`project_bundle` compiles it (skills, progress, tagged runs) into bundle.md; add that as a source "
               "to a temporary notebook (nlm_create, nlm_use, nlm_add_source), then nlm_ask NotebookLM for a summary, report it "
-              "back and nlm_delete the notebook: NotebookLM is used once, nothing of it is saved."]
+              "back: NotebookLM is used once, nothing of it is saved (the notebook is left; the oldest go at the cap)."]
     return "\n".join(lines)
 
 

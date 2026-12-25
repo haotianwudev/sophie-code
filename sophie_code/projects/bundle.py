@@ -38,7 +38,7 @@ def notebooklm_next(path: str, nlm_loaded: bool = True) -> str:
             "findings, what the backtests do and do not support, risks (overfitting, few trades, closed-trade equity) "
             "and open questions. Use the answer in this turn: report it to the user and fold what holds into the "
             "project's own findings (project_research_save, in your words, with the run ids), never saved as "
-            "NotebookLM's own page or file. Then nlm_delete the temporary notebook.")
+            "NotebookLM's own page or file. Leave the notebook: the oldest are cleared at the account's cap.")
 
 
 def bundle_status(home: Path, slug: str) -> dict | None:

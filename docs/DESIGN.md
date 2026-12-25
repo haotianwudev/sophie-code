@@ -332,9 +332,10 @@ with `sophie_wiki_read`.
 - **Research summaries in the user's wiki, not in projects** (2026-12-25, the user's call): two copies drift
   (spx-write-rules had its findings only as project files the wiki never saw). The wiki is what the user reads,
   links and searches; projects and viewer tabs point at its pages.
-- **NotebookLM is one-time use** (2026-12-25, the user's call): a temporary notebook per question, deleted
-  right after; no notebook ids, saved answers or NotebookLM pages are kept. What holds goes into SOPHIE's own
-  write-up (a paper page, a project's findings) in her words. The kit's create/add_file/ask/delete_notebook serve it.
+- **NotebookLM is one-time use** (2026-12-25, the user's call): a temporary notebook per question, left in
+  the account (at the 80-notebook cap `create()` deletes SOPHIE's oldest first, never the user's); no notebook ids,
+  saved answers or NotebookLM pages are kept. What holds goes into SOPHIE's own
+  write-up (a paper page, a project's findings) in her words. The kit's create/add_file/ask serve it.
 - **DESIGN.md is the entry point; the detail is in the wiki** (2026-12-24, the user's call): DESIGN holds the
   rules, the high-level design and the decisions; SOPHIE's wiki has two parts, `how-it-works/` and
   `how-to-develop/`, so SOPHIE answers users and developers from the same pages, section by section.

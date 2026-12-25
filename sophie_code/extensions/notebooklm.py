@@ -11,7 +11,8 @@ Keeping the account tidy: `nlm_purge` (read-only) lists notebooks worth deleting
 the cap (SOPHIE_NLM_MAX_NOTEBOOKS, default 80). First the notebooks SOPHIE created: every one she creates is recorded
 in `SOPHIE_HOME/notebooklm/created.json`, and those from before the record are the ones linked to a project and a
 plugin's working notebooks (`SOPHIE_HOME/<plugin>/notebooklm.json`, e.g. the paper library). Then no sources,
-near-duplicate titles, and the least recently modified. `create()` and `nlm_create` refuse a new notebook at the cap.
+near-duplicate titles, and the least recently modified. At the cap, `create()` and `nlm_create` first delete the
+oldest notebooks SOPHIE created (never the user's), and refuse only when none of hers is left to remove.
 Deleting one (`forget`) also drops it from projects, plugin records and the created list, so a plugin makes a new one.
 """
 
@@ -208,8 +209,22 @@ def notebooks() -> tuple[bool, list[dict] | str]:
 
 
 def _room() -> str | None:
-    """Why a new notebook would pass the cap, or None when there is room (or the count is unknown)."""
+    """Why a new notebook would pass the cap, or None when there is room (or the count is unknown). At the cap the
+    oldest notebooks SOPHIE created herself (created.json) are deleted first to make room; the user's own never."""
     ok, items = notebooks()
+    if ok and len(items) >= max_notebooks():
+        live = {str(n.get("id")) for n in items}
+        try:
+            made = json.loads(_created_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            made = {}
+        oldest = sorted((v.get("created", ""), k) for k, v in made.items() if k in live and isinstance(v, dict))
+        need = len(items) - max_notebooks() + 1
+        for _, nid in oldest[:need]:
+            if delete_notebook(nid)[0]:
+                need -= 1
+        if need <= 0:
+            return None
     if ok and len(items) >= max_notebooks():
         return (f"NotebookLM has {len(items)} notebooks, at the cap of {max_notebooks()} (SOPHIE_NLM_MAX_NOTEBOOKS). "
                 "Reuse an existing notebook, or clean up first: nlm_purge lists what can go, the user picks, "
@@ -720,10 +735,10 @@ def load(ctx: PluginContext) -> Plugin | None:
         "and you check progress with `nlm_artifacts`, which copies finished files into SOPHIE's cache "
         "(the open project's notebooklm/ folder; `nlm_download` for more).\n"
         "- NotebookLM is one-time use (the user's call): for a question, `nlm_create` a temporary notebook, add the "
-        "sources, `nlm_ask`, use the answer in this turn, then `nlm_delete` that notebook. Never save NotebookLM's "
+        "sources, `nlm_ask`, and use the answer in this turn; leave the notebook (at the cap your oldest are cleared). Never save NotebookLM's "
         "answers as pages or files: what holds goes into your own write-up, in your words.\n"
         "- Notebooks used while a project is open are linked to it. `nlm_delete` deletes notebooks for good "
-        "(asks first): your temporary ones, and others only when the user wants it.\n"
+        "(asks first): only when the user wants it.\n"
         f"- The account is kept under {max_notebooks()} notebooks: `nlm_create` refuses at the cap. To clean up, "
         "`nlm_purge` lists candidates (deletes nothing); the user picks, `nlm_delete` removes them.\n"
         f"- {LOGIN_HINT if not authed else 'If a call fails on auth: ' + LOGIN_HINT}"

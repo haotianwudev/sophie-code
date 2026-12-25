@@ -3,6 +3,26 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.21: SOPHIE locks sophie-option-research 0.2.6 (sized and regime-capped campaigns)
+
+- **options_roll/2** (SOPHIE's proposal 20261225-154757, study vix-level-2010 had to use entry filters as a proxy):
+  `size`, an expression over `features` per entry day, multiplies `quantity` (`"1 - vix_rank"`; 0 or less skips;
+  fractions are notional, `size_round` "contracts" rounds); `max_open` takes an expression too (`"1 + (vix >= 15)"`).
+  Campaigns record `contracts` and `max_open`; both expressions are checked before the run.
+- **Live** (SPX 2022-23, weekly 0.20-delta puts): fixed 104 campaigns, Sharpe 0.78, max DD -60%; size 1 - vix_rank
+  avg 0.58 contracts, Sharpe 0.54, DD -49%; cap 1 + (vix >= 15) 49 campaigns, Sharpe 0.59 (VIX was rarely under 15
+  then, so it ran close to a plain cap of 2: test the rule on the longer history).
+- **Verified:** option plugin 25 green; this suite green.
+
+## 2026-12-25 — v0.28.21: temporary NotebookLM notebooks stay; the cap clears SOPHIE's oldest (papers 0.5.1)
+
+- **The user's call:** no need to delete a temporary notebook on the spot; keep it, and at the 80 cap remove the old
+  ones. `create()` (and so `nlm_create`, `paper_facts`) now deletes the oldest notebooks SOPHIE created
+  (`created.json`) when the account is at the cap, never the user's own, and refuses only when none of hers is left.
+- Paper plugin 0.5.1: `paper_facts` no longer deletes its notebook. Prompt, bundle step and project prompt say to
+  leave it. DESIGN decision and MANUAL updated.
+- **Verified:** this suite and the plugin suite green (a cap test: the oldest SOPHIE notebook goes, the user's stay).
+
 ## 2026-12-25 — v0.28.20: NotebookLM is one-time use; papers say how they can help the research (papers 0.5.0)
 
 - **The user's calls:** NotebookLM is used once and nothing of it is saved; every paper study says how the paper can

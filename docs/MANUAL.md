@@ -635,7 +635,8 @@ the evidence 25%, testable with SOPHIE's data 20%, risk spelled out 15%, novelty
 page (`synthesis/option-writing-paper-review` for options) written from the scores.
 
 **Facts from NotebookLM:** NotebookLM is used once and nothing of it is kept: for each paper SOPHIE makes a
-temporary notebook, uploads the PDF, asks the fixed question, and deletes the notebook at once. She uses the cited
+temporary notebook, uploads the PDF and asks the fixed question; the notebook stays until the account reaches
+its cap of 80, when SOPHIE's oldest notebooks are deleted first (never yours). She uses the cited
 facts in the same turn to score the paper and, when it has none, to write its page. Without NotebookLM she reads
 the PDF herself (`paper_read`).
 

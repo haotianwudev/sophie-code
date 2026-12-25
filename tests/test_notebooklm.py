@@ -173,6 +173,14 @@ def test_purge_lists_sophies_notebooks_first_and_the_cap_holds(settings, workspa
     assert not ok and "at the cap of 6" in why and "nlm_purge" in why
     tools = {t.name: t for t in notebooklm.load(PluginContext(settings, llm=None, cwd=workspace)).tools}
     assert "at the cap" in tools["nlm_create"].invoke({"title": "one more"})
+    # at the cap with notebooks SOPHIE made: the oldest of hers goes, the new one is made; the user's stay
+    notebooklm.record_created("nb-empty", "Scratch", home)
+    notebooklm.record_created("nb-dup", "dup", home)
+    made = json.loads((home / "notebooklm" / "created.json").read_text(encoding="utf-8"))
+    made["nb-dup"]["created"] = "2026-01-01T00:00:00"           # older than nb-empty
+    (home / "notebooklm" / "created.json").write_text(json.dumps(made), encoding="utf-8")
+    ok, nid = notebooklm.create("temp one")
+    assert ok and nid == "nb-created" and "nb-dup" in deleted and "nb-empty" not in deleted and "nb-keep" not in deleted
     assert "nlm_purge" in {t for t in tools} and "Candidates" in tools["nlm_purge"].invoke({})
 
     # delete several at once; the plugin's record and the created list forget them
