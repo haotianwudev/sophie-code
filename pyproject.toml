@@ -1,6 +1,6 @@
 [project]
 name = "sophie-code"
-version = "0.27.1"
+version = "0.27.2"
 description = "SOPHIE: a light, local-first terminal coding agent on LangChain deepagents, in the spirit of Deep Agents Code and Claude Code."
 readme = "README.md"
 license = "MIT"
@@ -35,7 +35,7 @@ quant = [
     "optuna>=5.1.0",
     "quantstats>=0.0.86",
 ]
-# Paper research (plugins/sophie-paper-research): a separate package, found through entry points.
+# Paper research: its own repo (github.com/haotianwudev/sophie-paper-research), found through entry points.
 papers = ["sophie-paper-research"]
 all = ["sophie-code[ollama,anthropic,deepseek,google,docs,mcp,quant,papers]"]
 dev = ["pytest>=8"]
@@ -51,7 +51,7 @@ build-backend = "hatchling.build"
 packages = ["sophie_code"]
 
 [tool.uv.sources]
-sophie-paper-research = { path = "plugins/sophie-paper-research", editable = true }
+sophie-paper-research = { git = "https://github.com/haotianwudev/sophie-paper-research" }
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "plugins/sophie-paper-research/tests"]
+testpaths = ["tests"]

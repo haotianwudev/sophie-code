@@ -11,9 +11,10 @@ related: [extensions/wikis, extensions/plugins, viewer/viewer-overview, quant/qu
 ---
 
 ## Overview
-A separate package, `plugins/sophie-paper-research/` (`sophie_paper_research`), installed as the `papers`
-extra and found through entry points: `sophie_code.plugins` gives the tools, prompt section and `/papers`;
-`sophie_code.viewer_tabs` gives the viewer's Papers tab. It is on whenever a wiki is configured.
+Its own repo, github.com/haotianwudev/sophie-paper-research (`sophie_paper_research`), installed as the
+`papers` extra (from GitHub) and found through entry points: `sophie_code.plugins` gives the tools, prompt section and `/papers`;
+`sophie_code.viewer_tabs` gives the viewer's Papers tab. It is on whenever a wiki is configured. It also
+has a command line, `sophie-papers` (status, list, show, find, candidates, import), and tests of its own.
 
 ## Where a paper lives
 - **The page** `wiki/<field>/<slug>.md` (`type: source`) is the truth: its prose, and its state in flat

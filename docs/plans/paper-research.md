@@ -1,6 +1,6 @@
 # Plan: paper research in SOPHIE (proposal, not started)
 
-Written 2026-12-24. Status: **built** as `plugins/sophie-paper-research/` (v0.27.0). Decisions taken: a separate
+Written 2026-12-24. Status: **built** (v0.27.0), now its own repo github.com/haotianwudev/sophie-paper-research (v0.27.2). Decisions taken: a separate
 package; every area, options first; state in the page frontmatter **and** a SQLite history/backlog; Semantic
 Scholar + arXiv **and** web_search; the rubric below; the old library imported, pages regenerated with the
 old pages as reference. Not done yet from §3: `pdf_info`, the bundle/NotebookLM lines, helper-model notes

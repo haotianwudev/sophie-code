@@ -3,6 +3,25 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.27.2: the paper research plugin is its own repo
+
+**What changed**
+- `sophie-paper-research` moved out of `plugins/` into its own public repo,
+  github.com/haotianwudev/sophie-paper-research (history kept with `git subtree split`), v0.2.0: its own
+  dependencies (httpx, langchain-core; SOPHIE only in its dev group, so no cycle), its own tests and a
+  `sophie-papers` command line (status, list, show, find, candidates, import). SOPHIE's `papers` extra
+  installs it from GitHub (`[tool.uv.sources]` git); DESIGN rule 12c says how to change and release it.
+- Skills: the YAML frontmatter of six SKILL.md files that did not parse (an unquoted `: ` in the
+  description) is fixed: `sophie-code-dev` here (655b1d3) and five of the user's in `~/.claude/skills` and
+  `~/.gemini/config/skills` (backups in `~/sophie-code-cache/backups/`); all 56 pass deepagents' parser.
+
+**Verified**
+- The plugin repo on its own: `uv sync && uv run pytest` 9 passed (SOPHIE from GitHub); `sophie-papers status`
+  on the real library. sophie-code: the suite with the plugin installed from GitHub.
+
+**Next**
+- As in v0.27.0: the batch regeneration of the option-writing pages is running; then the other areas.
+
 ## 2026-12-24 — v0.27.1: the factor research plugin is its own repo
 
 **What changed**

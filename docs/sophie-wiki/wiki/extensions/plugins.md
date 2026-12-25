@@ -20,7 +20,7 @@ installed), quant, and projects (when one is open). Others come from the `sophie
 `--plugin` or `SOPHIE_PLUGINS`; a broken one is reported, never fatal.
 
 ## Separate packages
-A large domain is its own package in `plugins/<name>/`, found through entry points: `sophie_code.plugins`
+A large domain is its own package (in `plugins/<name>/`, or its own repo installed from GitHub), found through entry points: `sophie_code.plugins`
 (tools, prompt, commands) and `sophie_code.viewer_tabs` (a viewer tab). The first is
 [[extensions/paper-research|paper research]].
 

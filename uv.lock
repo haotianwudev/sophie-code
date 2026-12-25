@@ -3684,7 +3684,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.27.1"
+version = "0.27.2"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -3787,15 +3787,19 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'quant'", specifier = ">=6" },
     { name = "quantstats", marker = "extra == 'quant'", specifier = ">=0.0.86" },
     { name = "sophie-code", extras = ["ollama", "anthropic", "deepseek", "google", "docs", "mcp", "quant", "papers"], marker = "extra == 'all'" },
-    { name = "sophie-paper-research", marker = "extra == 'papers'", editable = "plugins/sophie-paper-research" },
+    { name = "sophie-paper-research", marker = "extra == 'papers'", git = "https://github.com/haotianwudev/sophie-paper-research" },
     { name = "textual", specifier = ">=1.0" },
 ]
 provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "papers", "all", "dev"]
 
 [[package]]
 name = "sophie-paper-research"
-version = "0.1.0"
-source = { editable = "plugins/sophie-paper-research" }
+version = "0.2.0"
+source = { git = "https://github.com/haotianwudev/sophie-paper-research#c096907d2ba38f6ef9b79b188b15ed338ddb19ca" }
+dependencies = [
+    { name = "httpx" },
+    { name = "langchain-core" },
+]
 
 [[package]]
 name = "soupsieve"
