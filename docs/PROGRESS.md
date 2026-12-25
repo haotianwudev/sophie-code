@@ -3,6 +3,24 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — docs: sophie-pipeline is on uv; the design for a pipeline plugin SOPHIE controls
+
+**What changed** (sophie-pipeline 880b419; no code change here)
+- The pipeline moved from Poetry to uv: `[project]` pyproject, `uv.lock`, `.venv`. The deepagents pin is gone (uv
+  picks 0.7.32 under polygon's certifi cap). `sophie-data.cmd` runs `uv run --project`; both scheduled tasks
+  run `.venv\Scripts\python.exe`; the upload runner starts its steps with `sys.executable`.
+- DESIGN §2 / §3.3, wiki `how-to-develop/sophie-data-plugin` and lessons-learned, and `docs/plans/plugin-kit.md`
+  say so. The skills `sophie-agent-dev`, `sophie-develop-guide` and `investment-clock-prompt` say `uv run`.
+- Design for the next step: sophie-pipeline `docs/plans/sophie-plugin.md`, the pipeline as a plugin any SOPHIE
+  window can use. It has a job registry, a small plugin in SOPHIE's env, subprocess runs with locks and
+  approvals, `/pipeline` and a Pipeline viewer tab. Two questions in it are for the user.
+
+**Verified** (in sophie-pipeline)
+- The same 177 tests pass in the old Poetry env and the new `.venv`, plus 2 new ones for the runners.
+- The chain sync dry run works through the scheduled task's exact new command line.
+- The upload steps start (`--help`), and their ETL modules import.
+- SOPHIE through `sophie-data` called `spx_chain_status` and listed her core subagents.
+
 ## 2026-12-24 — v0.28.1: all three research plugins install with SOPHIE; their suites run in CI; a viewer fix
 
 **What changed**

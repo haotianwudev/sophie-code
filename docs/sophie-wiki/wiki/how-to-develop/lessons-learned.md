@@ -82,7 +82,7 @@ Read before changing the UI, the quant layer or the viewer. Add a row when a new
 | The viewer forgot light mode every time | it kept the theme in localStorage, which is per origin, and each viewer gets a new port | `PREFS` in `SOPHIE_HOME/viewer.json` (`GET`/`POST /api/prefs`, the POST guarded like the SQL one), applied to `<html>` as the page is served; an older localStorage choice is adopted once (`data-prefs="new"`) |
 | A refused viewer POST sometimes reached the client as `ConnectionAbortedError` instead of its 403 (a flaky test) | the server answered without reading the request body; on Windows, closing a socket with unread data sends a reset | `do_POST` reads the (capped) body before any answer |
 | The checkpoint's `messages` came back empty when reading a conversation outside the agent | langgraph stores the messages channel as deltas in `writes` | `core/transcript.py` rebuilds messages from `writes` (top-level namespace, once per id) |
-| deepagents pinned to 0.7.30 in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon blocks | this repo allows `>=0.7.30`; the pipeline env keeps its pin |
+| deepagents held below a release in sophie-pipeline | newer deepagents needs `certifi>=2026.10`, which polygon's cap blocks | this repo allows `>=0.7.30`; the pipeline (uv since 2026-12-24) lets the resolver pick the newest that fits, no hard pin |
 
 ## Related
 - [[how-to-develop/core-internals|Core internals]]

@@ -140,7 +140,7 @@ agent loop, file tools, shell, todos, subagents, summarisation, memory and skill
 | Quant data | big files stay where they are (`D:\sophie-data\…`); built folders go to `SOPHIE_QUANT_DATA` = `D:\sophie-data\qlib\`; the qlib environment is `SOPHIE_HOME/quant/envs/qlib` |
 | Local model | Qwen4-35B-A3B GGUF + `mmproj-F16.gguf` (vision) on llama.cpp :8080; `SOPHIE_SERVER_CMD` in `.env` starts it when it is down |
 | Research plugins | `F:\workspace\sophie-paper-research`, `sophie-factor-research`, `sophie-option-research`: the `papers`, `factor` and `options` extras (git sources in `uv.lock`) |
-| Data plugin | sophie-pipeline `sophie_agent/deep/plugin.py`, launched with `sophie-data` (the pipeline's Poetry env) |
+| Data plugin | sophie-pipeline `sophie_agent/deep/plugin.py`, launched with `sophie-data` (the pipeline's own uv env, `sophie-pipeline/.venv`) |
 | Where work stopped | `docs/PROGRESS.md`; plans in `docs/plans/` |
 
 ```bash
@@ -204,13 +204,15 @@ SOPHIE core (sophie-code)                         one environment: sophie-code/.
  ├─ sophie-factor-research  sophie_code.plugins + quant_engines         (factor extra)
  └─ sophie-option-research  sophie_code.plugins + quant_engines + viewer_tabs (options extra)
 
-sophie-pipeline (its own Poetry env: numpy 1.x, deepagents 0.7.30)
+sophie-pipeline (its own uv env: numpy 1.x, polygon's certifi cap)
  └─ sophie_agent/deep/plugin.py via sophie-data: core Sophie agents as task subagents, chain archive tools
     shares with SOPHIE only files: the SPX archive, sync_status.json (Dataset.status), the dataset registry
 ```
 
 Generic pieces (study records, marking, cost models, walk-forward, the viewer's shared page parts) belong in
-the core; domain pieces in the plugin; data in sophie-pipeline. The review of 2026-12-24
+the core; domain pieces in the plugin; data in sophie-pipeline. Planned: a `pipeline` plugin that lets any window
+see and, when asked, run the pipeline's jobs through its own env (sophie-pipeline `docs/plans/sophie-plugin.md`).
+The review of 2026-12-24
 (`docs/plans/plugin-kit.md`) lists what the plugins still copy and the order to move it. Detail:
 wiki `how-to-develop/plugins` and wiki `how-to-develop/research-plugins`.
 

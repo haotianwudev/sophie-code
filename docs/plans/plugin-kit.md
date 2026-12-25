@@ -59,13 +59,15 @@ entry points, AGENTS.md, docs/PLAN.md, docs/PROGRESS.md, `plugin.py` with `load(
 ## sophie-pipeline
 
 - Its data plugin (`sophie_agent/deep/plugin.py`, launched by `sophie-data`) loads only in the pipeline's
-  Poetry env (numpy 1.x, `deepagents` pinned at 0.7.30 because polygon blocks `certifi>=2026.10`), with
+  own env (numpy 1.x; polygon caps `certifi`, which keeps `deepagents` below the release needing `certifi>=2026.10`), with
   sophie-code as a path dependency. The research plugins live in sophie-code's env, so the two envs do not meet.
   That split is deliberate. Keep it.
-- **Poetry → uv** (agreed and deferred, memory `sophie-pipeline-uv-switch`): do it after this kit, without
-  stopping the scheduled jobs (`sophie-pipeline-upload`, `sophie-spx-chain-sync`) or changing what the Sophie
-  client reads. Build the uv `.venv` beside the Poetry one, run the pipeline suite and one dry run of each
-  job's script in it, and switch each scheduled task's command only once its dry run passes.
+- **Poetry → uv: done** (sophie-pipeline 880b419). `pyproject` [project] + `uv.lock` + `.venv`; the deepagents pin is
+  gone (uv resolves 0.7.32 under polygon's certifi cap); the scheduled tasks run `.venv\Scripts\python.exe`, the
+  upload runner its steps with `sys.executable`; the same tests pass in both envs and each job's command was
+  dry-run. The Poetry env is left in place (unused) for a rollback.
+- **Next: the pipeline as a plugin SOPHIE can control** (the user's ask): sophie-pipeline
+  `docs/plans/sophie-plugin.md`.
 - Nothing in the pipeline duplicates the research plugins. The equity panel already moved to
   sophie-factor-research, and `spx_chain_sync` writes the status file that the core reads.
 
