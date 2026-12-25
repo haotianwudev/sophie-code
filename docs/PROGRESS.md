@@ -3,6 +3,24 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.27.1: the factor research plugin is its own repo
+
+**What changed**
+- The factor long/short work (plan step 2 onward) lives in the standalone repo **sophie-factor-research**
+  (github.com/haotianwudev/sophie-factor-research), installed into SOPHIE's venv. Layer 1, the point-in-time
+  S&P 500 equity panel, is built there (it first went into sophie-pipeline, whose numpy 1.x environment cannot
+  hold SOPHIE's quant tools). `docs/plans/factor-ls.md` is now a pointer to the repo's plan.
+- DESIGN rule 12c notes plugins in their own repo; MANUAL says how to install it; SOPHIE's wiki has a new page
+  `extensions/factor-research`, linked from `quant/quant-research`.
+
+**Verified**
+- The plugin's offline tests pass in SOPHIE's environment; with it installed, SOPHIE's entry points list
+  `factor` and `uv run --all-extras` keeps it. Wiki lint clean. The real panel (636 symbols, 2005-2026) is
+  registered; SOPHIE built `sp500_qlib` from it.
+
+**Next**
+- In the plugin repo: plan step 3, the `qlib_ls` engine and `factor_report`.
+
 ## 2026-12-24 — v0.27.0: paper research plugin (sophie-paper-research)
 
 **What changed**

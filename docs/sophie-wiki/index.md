@@ -1,6 +1,6 @@
 # Wiki Index
 
-_19 pages across 7 categories · updated 2026-12-24_
+_20 pages across 7 categories · updated 2026-12-24_
 
 ## architecture (4)
 
@@ -9,8 +9,9 @@ _19 pages across 7 categories · updated 2026-12-24_
 - [[architecture/settings-and-home|Settings and the home folder]] — Where SOPHIE keeps settings and data (~/sophie-code-cache), and how SOPHIE changes her own settings.
 - [[architecture/overview|SOPHIE: overview and architecture]] — What SOPHIE is, the packages it is built from, and how they fit together.
 
-## extensions (5)
+## extensions (6)
 
+- [[extensions/factor-research|Factor research (sophie-factor-research)]] — The factor long/short research plugin, a standalone repo: the point-in-time S&P 500 equity panel, its tools, datasets and limits, and the layers still to build.
 - [[extensions/notebooklm|NotebookLM tools]] — The built-in NotebookLM plugin: list, use and create notebooks, add sources, ask grounded questions, generate artifacts.
 - [[extensions/paper-research|Paper research (sophie-paper-research)]] — The paper research plugin: papers as wiki pages with paper_* state, a SQLite history and backlog, 13 paper tools, scoring, strategy tests, /papers and the viewer's Papers tab.
 - [[extensions/plugins|Plugins and extension points]] — How plugins add tools, prompt sections, commands and subagents, which plugins are built in, and the other registries.

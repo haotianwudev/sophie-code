@@ -540,6 +540,12 @@ SOPHIE you are done and she checks the status.
 
 ### Paper research
 
+**Factor research** (a separate repo, sophie-factor-research): install it into SOPHIE once with
+`uv pip install -e F:\workspace\sophie-factor-research --python F:\workspace\sophie-code\.venv`. It adds
+the point-in-time S&P 500 equity panel (`equity_panel_status`, `equity_panel_sync`; datasets `sp500_bars`,
+`sp500_fund`, `sp500_membership`) and, as it grows, the factor long/short layers. For EDGAR fundamentals add
+`SEC_USER_AGENT='<name> <email>'` to `.env`. Its README has the details and limits.
+
 With a wiki set up, SOPHIE keeps your research papers in it (the `sophie-paper-research` plugin,
 installed with the `papers` extra, on by default). Each paper is a page in the wiki with its PDF in
 `raw/papers/`; its stage, score, backtests and verdict sit in the page's `paper_*` fields.

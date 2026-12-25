@@ -26,3 +26,5 @@
 ## [2026-12-24] update | Updated quant/quant-research (Quant research: datasets, engines, runs)
 ## [2026-12-24] update | option chains: root filter, own spot, lost-day warnings, dataset status
 ## [2026-12-24] ingest | extensions/paper-research: the paper research plugin
+## [2026-12-24] update | Created extensions/factor-research (Factor research (sophie-factor-research))
+## [2026-12-24] update | Updated quant/quant-research (Quant research: datasets, engines, runs)

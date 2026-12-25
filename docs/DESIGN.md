@@ -66,6 +66,9 @@ real mistake or a decision the user made; the details are in the sections named.
     SOPHIE through entry points: `sophie_code.plugins` (tools, prompt, commands) and
     `sophie_code.viewer_tabs` (a viewer tab: `ViewerTab`, page via `tab_html`). It imports SOPHIE's
     modules but does not depend on the `sophie-code` package (no cycle). First one: `sophie-paper-research`.
+    A plugin can also be **its own repo**: `sophie-factor-research` (github.com/haotianwudev/sophie-factor-research)
+    is installed into SOPHIE's venv with `uv pip install -e <repo> --python .venv`, not listed in this lock file
+    (`uv run` keeps it; a full `uv sync` removes it, so reinstall after one); SOPHIE's wiki still documents it.
 12d. **Wiki pages keep frontmatter they don't manage**: `WikiStore.write_page` keeps every key outside
     `MANAGED_FIELDS` and takes `extra=`; `set_fields` changes a few keys. A plugin's state on a page is flat
     `<plugin>_*` keys (the parser reads no nested maps), written only by that plugin's tools.
