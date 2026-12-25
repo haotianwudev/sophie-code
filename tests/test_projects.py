@@ -693,7 +693,8 @@ def test_bundle_note_prompt_and_tool(tmp_path, settings, workspace):
             notes.append(note)
 
     COMMANDS["/project"].run(FakeApp(), "bundle")
-    assert len(notes) == 1 and "bundle.md" in notes[0] and "nlm_add_source" in notes[0] and "nlm_list" in notes[0]
+    assert len(notes) == 1 and "bundle.md" in notes[0] and "nlm_add_source" in notes[0] and "nlm_create" in notes[0]
+    assert "nlm_delete" in notes[0] and "used once" in notes[0]
     assert "made for Google NotebookLM" in notes[0] and "nlm_ask for a summary" in notes[0]
     # the project prompt knows the bundle; the model can compile one itself
     prompt = project_plugin.build_prompt(store, "alpha", settings, workspace)
@@ -701,4 +702,4 @@ def test_bundle_note_prompt_and_tool(tmp_path, settings, workspace):
     assert "project_bundle" in prompt and "nlm_ask NotebookLM for a summary" in prompt
     tools = {t.name: t for t in project_plugin.make_tools(store, "alpha", settings, workspace)}
     out = tools["project_bundle"].invoke({})
-    assert out.startswith("Compiled ") and "nlm_add_source" in out and "summarize" in out
+    assert out.startswith("Compiled ") and "nlm_add_source" in out and "summary" in out

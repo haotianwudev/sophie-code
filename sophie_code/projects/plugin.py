@@ -92,7 +92,8 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
               "- Backtests and sweeps run now are tagged with this project automatically.",
               "- NotebookLM: when the user wants this research in NotebookLM, summarized or critiqued there, "
               "`project_bundle` compiles it (skills, progress, tagged runs) into bundle.md; add that as a source "
-              "(nlm_list, nlm_use, nlm_add_source), then nlm_ask NotebookLM for a summary and report it back."]
+              "to a temporary notebook (nlm_create, nlm_use, nlm_add_source), then nlm_ask NotebookLM for a summary, report it "
+              "back and nlm_delete the notebook: NotebookLM is used once, nothing of it is saved."]
     return "\n".join(lines)
 
 

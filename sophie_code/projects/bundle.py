@@ -32,13 +32,13 @@ def notebooklm_next(path: str, nlm_loaded: bool = True) -> str:
         return ("This bundle is made for Google NotebookLM, but the NotebookLM tools are not loaded (the "
                 "`notebooklm` CLI is missing): suggest the user uploads it at notebooklm.google.com and asks there "
                 "for a summary of the findings, the risks (overfitting, few trades) and open questions.")
-    return ("This bundle is made for Google NotebookLM. Next: ask the user whether to put it in NotebookLM and "
-            "have NotebookLM summarize it. If yes: nlm_list to find the project's notebook (ask which one, or "
-            "nlm_create one named after the project), nlm_use with its full id, nlm_add_source "
-            f"`{path}`, then nlm_ask for a summary: the main findings, what the backtests do and do not "
-            "support, risks (overfitting, few trades, closed-trade equity) and open questions. Report "
-            "NotebookLM's summary to the user, save it with project_research_save (topic "
-            "notebooklm-explanation: the wiki page is its only copy) and note the page in project_progress.")
+    return ("This bundle is made for Google NotebookLM, used once (nothing of NotebookLM is kept). Next: ask the user "
+            "whether to have NotebookLM explain it. If yes: nlm_create a temporary notebook (named after the project, "
+            f"'(temp)'), nlm_use it with its full id, nlm_add_source `{path}`, then nlm_ask for a summary: the main "
+            "findings, what the backtests do and do not support, risks (overfitting, few trades, closed-trade equity) "
+            "and open questions. Use the answer in this turn: report it to the user and fold what holds into the "
+            "project's own findings (project_research_save, in your words, with the run ids), never saved as "
+            "NotebookLM's own page or file. Then nlm_delete the temporary notebook.")
 
 
 def bundle_status(home: Path, slug: str) -> dict | None:

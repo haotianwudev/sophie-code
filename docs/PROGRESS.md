@@ -3,6 +3,19 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.20: NotebookLM is one-time use; papers say how they can help the research (papers 0.5.0)
+
+- **The user's calls:** NotebookLM is used once and nothing of it is saved; every paper study says how the paper can
+  help the research (not trading).
+- **Paper plugin 0.5.0:** `paper_facts` makes a temporary notebook per paper ("SOPHIE temp: <slug>"), uploads, asks,
+  deletes it (also on failure); no field notebooks, no `notebooklm.json`, no saved facts (`notebook=`, `refresh=`,
+  `area=` gone). `paper_score` requires `for_research`, written as the page's "How It Can Help Our Research".
+- **Core:** the NotebookLM prompt section and the bundle's next step (`notebooklm_next`, the project prompt) say:
+  temporary notebook, ask, use the answer in your own write-up, `nlm_delete` it; never save NotebookLM's answer as
+  its own page or file. DESIGN decision added; MANUAL paper research updated.
+- **Cleanup:** the paper-library notebooks, their uploads and the saved facts from earlier today are removed.
+- **Verified:** this suite and the plugin suite green.
+
 ## 2026-12-25 — v0.28.19: NotebookLM sign-in found again; paper_facts 0.4.2; the purge and cap documented
 
 - **Sign-in:** SOPHIE looked for `~/.notebooklm/storage_state.json`, which notebooklm-py moved to

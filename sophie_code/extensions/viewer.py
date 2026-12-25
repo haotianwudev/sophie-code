@@ -1760,7 +1760,7 @@ async function show(slug) {
       `<span class="muted">${esc(r.date)} · ${wikiLink(r)}</span></summary>` +
       (r.summary ? `<div class="muted" style="margin:6px 0">${esc(r.summary)}</div>` : "") +
       `<div style="margin-top:6px;font-size:13.5px;line-height:1.6">${md(r.body)}</div></details>`).join("")
-      : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves a project's findings and NotebookLM's explanation as wiki pages (<code>project_research_save</code>) and they show here."
+      : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves a project's findings as wiki pages (<code>project_research_save</code>) and they show here."
                                           : "No wiki is configured (SOPHIE_WIKI_DIR): research summaries are wiki pages."}</div>`) + `</div>`;
   const dangerBtn = `<span class="end"><button class="btn danger sm" id="delBtn" title="See what would be deleted, then confirm"><span class="ico">🗑</span> Delete project…</button></span>`;
   el.innerHTML =

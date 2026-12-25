@@ -634,10 +634,13 @@ the evidence 25%, testable with SOPHIE's data 20%, risk spelled out 15%, novelty
 ≥ 45). Each page's Score section shows the breakdown and the reasons. Each field gets a ranked review
 page (`synthesis/option-writing-paper-review` for options) written from the scores.
 
-**Facts from NotebookLM:** each field has one notebook ("Paper library: options-vol"); SOPHIE asks you before
-the first one is made, uploads each PDF once, and saves the cited answer in `~/sophie-code-cache/papers/facts/`
-(asked once per paper; ask her to refresh it). The notebooks and uploaded sources are listed in
-`~/sophie-code-cache/papers/notebooklm.json`. Without NotebookLM she reads the PDF herself (`paper_read`).
+**Facts from NotebookLM:** NotebookLM is used once and nothing of it is kept: for each paper SOPHIE makes a
+temporary notebook, uploads the PDF, asks the fixed question, and deletes the notebook at once. She uses the cited
+facts in the same turn to score the paper and, when it has none, to write its page. Without NotebookLM she reads
+the PDF herself (`paper_read`).
+
+**How it can help our research:** every score comes with a few lines on how the paper can help the research
+(which study or rule it informs, what to test, what data to add): the page's "How It Can Help Our Research".
 
 **Where things are:** the history, tests and backlog in `~/sophie-code-cache/papers/papers.sqlite`; a
 copy of every page before SOPHIE rewrites it in `~/sophie-code-cache/papers/history/`. The viewer's
