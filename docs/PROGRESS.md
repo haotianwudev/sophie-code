@@ -3,6 +3,19 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.14: SOPHIE locks sophie-factor-research 0.10.0 (external factors, attribution)
+
+- **Plugin 0.10.0:** the free factor files in `D:\sophie-data\external_factors` become the `us_factors` series
+  dataset (tool `factor_data_sync`: daily Fama-French 5 + momentum, AQR QMJ/BAB, the 13 JKP themes; no network).
+  Every qlib_ls backtest attributes its return to factor sets (`attribution`: capm, ff3, ff5_mom, aqr, jkp_themes;
+  default capm + ff5_mom; Newey-West t), and any set can be the optimizer's `risk_model` (time-series betas).
+- **Results:** ep-books keeps 5.8% a year (t 2.7) out of sample after FF5 + momentum; the factor-set risk models
+  under-forecast on optimized books (bias 1.23-1.28 vs the sample model's 1.07-1.12), so `sample` stays the default.
+- **Not yet:** the monthly-only files (JKP's 153 factors, AQR VME) need a `us_factors_monthly` (monthly
+  attribution, the check of our formulas against JKP). SOPHIE's wiki (trials-data-sources, trials-factor-research,
+  trials-risk-models, how-it-works/factor-research, capabilities-and-stack) updated in the sophie-wiki repo.
+- **Verified:** plugin suite (38) green; this suite green; dataset built and registered; three live qlib_ls runs.
+
 ## 2026-12-25 — v0.28.13: SOPHIE locks sophie-paper-research 0.4.1; paper_facts checked live
 
 - **Plugin 0.4.1:** `paper_facts` lists SOPHIE's datasets with what each covers (shared with `paper_ideas`), so the
@@ -14,8 +27,9 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   1996-2003 vs `spx_chain` 2010 on). With Bondarenko 2014 (94 → 70), page-only scores ran about 20 points high.
 - **State:** NotebookLM notebook "Paper library: options-vol" (`f764a6cb…`) holds 3 papers; facts in
   `SOPHIE_HOME/papers/facts/`.
-- **Next:** re-score Wysocki 2025 and Augustin et al. 2021 (scored from their pages today), then the rest of the
-  library through `paper_facts`; the factor and unsorted fields need their own notebooks (ask the user first).
+- **Later the same day:** Wysocki 2025 91 → 79 and Augustin et al. 2021 86 → 81, each in 2-6 tool calls; the
+  user's quant-wiki SCHEMA §3a and the paper-library project's `paper-summary` skill now say to score from the facts.
+- **Next:** the rest of the library through `paper_facts`; the factor and unsorted fields need their own notebooks (ask the user first).
 
 ## 2026-12-25 — v0.28.12: a NotebookLM kit for plugins; paper facts from NotebookLM (papers 0.4.0)
 
