@@ -23,10 +23,12 @@ def scripted(*replies: AIMessage) -> ScriptedModel:
 
 @pytest.fixture(autouse=True)
 def no_real_notebooklm_home(tmp_path, monkeypatch):
-    """The NotebookLM kit records the notebooks SOPHIE creates in SOPHIE_HOME: never the real one in tests."""
+    """The NotebookLM kit records the notebooks SOPHIE creates in SOPHIE_HOME and reads the CLI's sign-in from
+    ~/.notebooklm: never the real ones in tests."""
     from sophie_code.extensions import notebooklm
 
     monkeypatch.setattr(notebooklm, "_home", lambda: tmp_path / "nlm-home")
+    monkeypatch.setattr(notebooklm, "NLM_DIR", tmp_path / "dot-notebooklm")  # no real sign-in either
 
 
 @pytest.fixture(autouse=True)

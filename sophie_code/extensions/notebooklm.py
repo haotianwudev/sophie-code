@@ -37,7 +37,29 @@ DEFAULT_TIMEOUT = 120
 LOGIN_HINT = ("Not signed in to NotebookLM. Sign-in is interactive: call open_terminal(command=\"notebooklm login\") "
               "so a window opens where the user signs in with Google in the browser that appears (then presses "
               "Enter in that window if it asks); ask them to say when done, then check with nlm_status.")
-AUTH_STATE = Path.home() / ".notebooklm" / "storage_state.json"
+NLM_DIR = Path.home() / ".notebooklm"
+AUTH_STATE = NLM_DIR / "storage_state.json"  # before notebooklm-py's profiles (still read as a fallback)
+# Windows "DLL initialization failed" (0xC0000142): the process could not start at all, nothing to do with sign-in.
+DLL_INIT_FAILED = (3221225794, -1073741502)
+DLL_HINT = ("notebooklm could not start (Windows 0xC0000142, DLL initialization failed). This is not a sign-in "
+            "problem: it usually means the desktop heap ran out (too many windows or processes open) or SOPHIE runs "
+            "where no desktop is attached. Close some windows or restart the terminal, then check with nlm_status. "
+            "Meanwhile read the PDF with paper_read.")
+
+
+def auth_state() -> Path | None:
+    """The CLI's saved sign-in: ~/.notebooklm/profiles/<profile>/storage_state.json (profile from
+    NOTEBOOKLM_PROFILE or config.json's default_profile), or the older ~/.notebooklm/storage_state.json."""
+    profile = os.environ.get("NOTEBOOKLM_PROFILE") or ""
+    if not profile:
+        try:
+            profile = json.loads((NLM_DIR / "config.json").read_text(encoding="utf-8")).get("default_profile") or ""
+        except (OSError, ValueError, AttributeError):
+            profile = ""
+    for f in (NLM_DIR / "profiles" / (profile or "default") / "storage_state.json", NLM_DIR / "storage_state.json"):
+        if f.is_file():
+            return f
+    return None
 
 
 def _cli_path() -> str | None:
@@ -66,6 +88,8 @@ def _run_cli(args: list[str], *, timeout: int = DEFAULT_TIMEOUT, cwd: Path | Non
         return False, f"could not run notebooklm: {exc}"
     out = (r.stdout or "").strip()
     err = (r.stderr or "").strip()
+    if r.returncode in DLL_INIT_FAILED:
+        return False, DLL_HINT
     if r.returncode != 0:
         msg = err or out or f"exit {r.returncode}"
         if any(k in msg.lower() for k in ("auth", "login", "cookie", "storage_state", "unauthorized")):
@@ -127,6 +151,17 @@ def delete_notebook(notebook_id: str) -> tuple[bool, str]:
 def available() -> bool:
     """True when the notebooklm CLI is installed (signed in or not)."""
     return _cli_path() is not None
+
+
+def ready() -> tuple[bool, str]:
+    """(True, "") when NotebookLM can be used now: the CLI is installed, starts, and is signed in; else
+    (False, what to do). Call it before anything that would ask the user to pick or create a notebook."""
+    if not available():
+        return False, "NotebookLM is not installed (the notebooklm CLI)."
+    if auth_state() is None:
+        return False, LOGIN_HINT
+    ok, out = _run_cli(["status", "--json"], timeout=30)
+    return (True, "") if ok else (False, out)
 
 
 def _json(out: str) -> dict:
@@ -675,7 +710,7 @@ def load(ctx: PluginContext) -> Plugin | None:
     if _cli_path() is None:
         return None
     tools, ask_before = make_tools(ctx.cwd, ctx.settings)
-    authed = AUTH_STATE.is_file()
+    authed = auth_state() is not None
     prompt = (
         "## Google NotebookLM (`notebooklm-py`)\n"
         "- Always call `nlm_list` first to find an existing notebook by title and get its FULL ID "

@@ -551,11 +551,24 @@ soon as they are finished. The viewer's Projects page shows the linked notebooks
 open in the browser), what the research bundle contains and where it was sent, the full bundle, and every
 conversation, with the commands you typed in it.
 
+### Keeping NotebookLM under the cap
+
+NotebookLM is kept under 80 notebooks (`SOPHIE_NLM_MAX_NOTEBOOKS` in `.env`): at the cap SOPHIE refuses to create
+another and says to clean up. `/nlm purge` (or "clean up my NotebookLM") lists what can go, most redundant first,
+and deletes nothing: the notebooks SOPHIE made (each one she creates is recorded in
+`~/sophie-code-cache/notebooklm/created.json`, plus those linked to a project and a plugin's working notebooks such
+as the paper library), then notebooks with no sources, older near-duplicate titles, and the least recently
+modified (only as many as the cap needs, or untouched for 180 days). Tell SOPHIE which to delete: `nlm_delete`
+takes several ids and asks first. A deleted notebook is also dropped from projects and plugin records, so the
+paper plugin asks for a new one next time instead of failing.
+
 ### NotebookLM sign-in
 
 If NotebookLM is not signed in, just ask SOPHIE ("sign me in to NotebookLM"), or type `/nlm login`: a
 terminal window opens running `notebooklm login`; sign in with Google in the browser it opens, then tell
-SOPHIE you are done and she checks the status.
+SOPHIE you are done and she checks the status. She reads the sign-in from the CLI's profile
+(`~/.notebooklm/profiles/<profile>/storage_state.json`). If the CLI fails to start at all (Windows 0xC0000142), she
+says so: that is not a sign-in problem; close some windows or restart the terminal.
 
 ### Factor research
 

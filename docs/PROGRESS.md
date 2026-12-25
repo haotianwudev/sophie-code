@@ -3,6 +3,24 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.19: NotebookLM sign-in found again; paper_facts 0.4.2; the purge and cap documented
+
+- **Sign-in:** SOPHIE looked for `~/.notebooklm/storage_state.json`, which notebooklm-py moved to
+  `profiles/<profile>/storage_state.json` on 2026-12-08, so she said "not signed in" while the CLI was signed in
+  (the banner's yellow line, and the proposal below). `notebooklm.auth_state()` reads the profile
+  (`NOTEBOOKLM_PROFILE` or `config.json` `default_profile`), the old path as a fallback. New `ready()`: installed,
+  signed in, and the CLI starts. Exit 0xC0000142 (Windows DLL init failed) now says so (`DLL_HINT`), not "error".
+- **sophie-paper-research 0.4.2** (SOPHIE's proposals 20261225-154215 and -154444): `paper_facts` checks
+  `ready()` before asking for a notebook and points to `paper_read`; `area=` gives an unsorted PDF its field;
+  `unsorted` never gets a notebook.
+- **The purge (committed in 0c4fb4c, documented here):** `nlm_purge` / `/nlm purge` lists notebooks to delete,
+  SOPHIE's own first (`notebooklm/created.json`, project links, plugin records), then no sources, near-duplicate
+  titles, least recently modified; `SOPHIE_NLM_MAX_NOTEBOOKS` (80) caps `create()` / `nlm_create`; `nlm_delete`
+  takes several ids and `forget`s them in plugin records. On the account: six SOPHIE-made notebooks deleted
+  (73 → 67), at the user's request.
+- **Verified:** suite green; plugin suite 11 against the old and the new core; live: `auth_state()` finds the
+  profile file and `ready()` is true.
+
 ## 2026-12-25 — v0.28.18: SOPHIE locks sophie-option-research 0.2.5 and sophie-factor-research 0.10.1
 
 - Both plugins pass `check` to their studies (v0.28.17): option_study and factor_strategy check every variant

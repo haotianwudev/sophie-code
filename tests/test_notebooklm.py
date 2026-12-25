@@ -183,3 +183,30 @@ def test_purge_lists_sophies_notebooks_first_and_the_cap_holds(settings, workspa
     assert out.count("Deleted") == 2
     assert json.loads((home / "papers" / "notebooklm.json").read_text(encoding="utf-8")) == {"notebooks": {}, "sources": {}}
     assert "nb-created" not in notebooklm.sophie_created(home)
+
+
+def test_sign_in_is_found_in_the_cli_profile_and_ready_explains(monkeypatch, tmp_path):
+    d = tmp_path / "dot-notebooklm"
+    monkeypatch.setattr(notebooklm, "NLM_DIR", d)
+    monkeypatch.setattr(notebooklm, "_cli_path", lambda: "notebooklm")
+    assert notebooklm.auth_state() is None
+    ok, why = notebooklm.ready()
+    assert not ok and "notebooklm login" in why  # not signed in: the sign-in hint, before anything else
+    (d / "profiles" / "work").mkdir(parents=True)
+    (d / "config.json").write_text(json.dumps({"default_profile": "work"}), encoding="utf-8")
+    (d / "profiles" / "work" / "storage_state.json").write_text("{}", encoding="utf-8")
+    assert notebooklm.auth_state() == d / "profiles" / "work" / "storage_state.json"
+    monkeypatch.setattr(notebooklm, "_run_cli", lambda args, **kw: (True, "{}"))
+    assert notebooklm.ready() == (True, "")
+    monkeypatch.setattr(notebooklm, "_run_cli", lambda args, **kw: (False, notebooklm.DLL_HINT))
+    ok, why = notebooklm.ready()
+    assert not ok and "0xC0000142" in why and "not a sign-in problem" in why
+
+
+def test_windows_dll_init_failure_is_named(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(notebooklm, "_cli_path", lambda: "notebooklm")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 3221225794, "", ""))
+    ok, out = notebooklm._run_cli(["status"])
+    assert not ok and out == notebooklm.DLL_HINT
