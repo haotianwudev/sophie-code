@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — docs: the factor research plugin's engine (sophie-factor-research 0.2.0)
+
+**What changed** (docs only; no SOPHIE code changed, so no version bump)
+- sophie-factor-research 0.2.0 adds the `qlib_ls` backtest engine (through `sophie_code.quant_engines`) and a
+  `factor_report` tool. SOPHIE's wiki page `extensions/factor-research` describes both, how to read their numbers
+  (rank IC, quintiles, what the leg returns mean) and the first study; DESIGN 12c notes that a plugin repo can add
+  an engine.
+
+**Verified**
+- End to end through SOPHIE (`sophie -n`): factor report, a qlib_ls backtest with oos_start (run 0ce615659fd3);
+  every number in her summary matched the stored run; wiki lint clean.
+
 ## 2026-12-24 — v0.27.2: the paper research plugin is its own repo
 
 **What changed**

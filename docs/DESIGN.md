@@ -73,7 +73,9 @@ real mistake or a decision the user made; the details are in the sections named.
       `uv lock --upgrade-package <name>` here;
     - **installed into SOPHIE's venv by hand** (`sophie-factor-research`, github.com/haotianwudev/sophie-factor-research):
       `uv pip install -e <repo> --python .venv`, not in this lock (`uv run` keeps it; a full `uv sync`
-      removes it, so reinstall after one).
+      removes it, so reinstall after one). Besides tools it adds a backtest engine, `qlib_ls`, through
+      `sophie_code.quant_engines`: an `IsolatedEngine` whose worker lives in the plugin, so `backtest`,
+      `sweep`, `runs` and the Runs tab work on it unchanged.
     SOPHIE's wiki documents each.
 12d. **Wiki pages keep frontmatter they don't manage**: `WikiStore.write_page` keeps every key outside
     `MANAGED_FIELDS` and takes `extra=`; `set_fields` changes a few keys. A plugin's state on a page is flat
