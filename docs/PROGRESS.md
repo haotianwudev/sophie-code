@@ -12,6 +12,17 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 - **Verified:** `sophie-wiki` lint clean (41 pages, 0 broken/orphans/collisions/drift); committed
   in the wiki repo.
 
+## 2026-12-25 — v0.28.11: SOPHIE locks sophie-factor-research 0.9.0 (toraniko risk model, the bias check)
+
+- **Plugin 0.9.0:** the optimizer's risk model is a registry (`optimizer.risk_model`: `sample`, the in-house
+  shrunk covariance and still the default, or `toraniko`, a Barra-style factor model estimated from the panel), and
+  every optimizer run reports `risk_check`, the bias statistic of its model. First comparison (ep optimizer,
+  2011-2020 in sample): sample 1.12 (calibrated), toraniko 1.43 (under-forecasts risk). SOPHIE's wiki
+  (`trials-risk-models`, `how-it-works/factor-research`, `capabilities-and-stack`) updated in the sophie-wiki repo.
+- **qlib's environment:** toraniko and polars are installed there by hand (`--no-deps`: toraniko pins numpy 1.26);
+  `quant/setup.py:QLIB_PACKAGES` does not install them yet, and the worker's error names the command.
+- **Verified:** plugin suite (34) green; this suite green; two live runs of the qlib_ls engine (sample, toraniko).
+
 ## 2026-12-25 — v0.28.10: SOPHIE locks sophie-factor-research 0.8.0 (other markets; a China A-share example)
 
 - **Plugin 0.8.0:** any registered qlib folder works for factor strategies (the record and the Factors tab describe
