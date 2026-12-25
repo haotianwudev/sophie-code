@@ -28,6 +28,12 @@ real mistake or a decision the user made; the details are in the sections named.
    through `app.run_command`: its line and output are saved with the conversation (`core/transcript.py`)
    and noted for her. A command that changes something also calls `tell(app, note)` (`ui/commands.py`,
    `app.tell_model`) with what happened and the obvious next step. Notes reach her with the next message.
+3b. **She can run the commands herself** (`command_view` / `command_run`, `core/command_bridge.py`). A new
+   command gets its access level in `command_bridge.access`: `read` (lists, status: at once, no approval),
+   `run` (changes something: asks first), `after` (switches the model, conversation or project: asks, then
+   runs when her turn ends, never under a running turn) or `never` (the user's own controls: quit,
+   permission modes, Telegram, deleting). Unknown and plugin commands default to `run`. A command with a
+   dedicated tool says so in its `never` reason (`/project save` → `project_progress`).
 4. **Every artifact says what it is for and what comes next.** A tool's docstring says when to use it;
    its reply states the next step (e.g. `projects/bundle.py:notebooklm_next`: the bundle is for
    NotebookLM; add it, then ask NotebookLM for a summary). Share that text between the command's note,
@@ -79,7 +85,9 @@ real mistake or a decision the user made; the details are in the sections named.
     SOPHIE's wiki documents each.
 12d. **Wiki pages keep frontmatter they don't manage**: `WikiStore.write_page` keeps every key outside
     `MANAGED_FIELDS` and takes `extra=`; `set_fields` changes a few keys. A plugin's state on a page is flat
-    `<plugin>_*` keys (the parser reads no nested maps), written only by that plugin's tools.
+    `<plugin>_*` keys (the parser reads no nested maps), written only by that plugin's tools: the plugin
+    claims the prefix in `wiki.OWNED_PAGES`, and `wiki_write_page` refuses such pages, naming the plugin's
+    tool (a regeneration once went around `paper_save`).
 13. **The viewer remembers settings on the server** (`PREFS` in `viewer.json` via `/api/prefs`), never in
     localStorage (the port changes every launch). A new tab page gets the light-theme variables, the
     theme button and `THEME_SCRIPT` through `server.page()`.
@@ -256,6 +264,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `tools/plan.py` | `exit_plan_mode` | |
 | `tools/files.py` | `read_document`, `view_image`, `resolve_path` | a session tool in `make_file_tools` |
 | `tools/config.py` | `config_get`, `config_set` (edits `.env` in place), `mcp_add_server` / `mcp_remove_server`; locked, atomic writes; `/reload` applies | a setting in `config.ENV_TEMPLATE` |
+| `tools/commands.py` | `command_view` (read-level commands, no approval) and `command_run` (asks first; `after` commands go to `app.run_after_turn`); `app.command_from_model` runs the line on the UI thread from the agent's thread, waits for a command's `background` part, and returns what it printed | |
 | `tools/terminal.py` | `open_window(command, cwd)` (a new console on Windows via `cmd /k` + `CREATE_NEW_CONSOLE`, Terminal on macOS, the desktop terminal on Linux) and the `open_terminal` tool (asks first) for commands the user must take part in; `/terminal` and `/nlm login` use it | a platform branch in `open_window` |
 | `tools/sql.py` | `sql_query` (read-only SQLite), `describe` (schema summary) | |
 | `tools/documents.py` | readers: PDF, docx, pptx, xlsx/xls, csv/tsv, parquet, json, ipynb, SQLite | `@reader(".ext")` |
@@ -284,6 +293,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | `projects/bundle.py` | `build_bundle` (metadata, skills, PROGRESS, tagged runs without sweep trials: comparison, specs, flags, sample trades; atomic write), `bundle_status` (compiled time, stale when a progress entry or run is newer) | `MAX_DETAILED`, `MAX_COMPARED` |
 | `projects/purge.py` | `plan` (what deleting a project removes) and `purge` (project folder and trash copies, its conversations in threads.sqlite, runs only it used; shared runs untagged; NotebookLM notebooks only with `notebooklm=True`), `summary` | |
 | `core/text.py` | `clip` (cut to n characters with …) and `numbered` (the one numbered-list format); no UI imports, any layer may use them | |
+| `core/command_bridge.py` | the live window SOPHIE's command tools reach (`attach` on mount, `detach` on unmount; none in `-n` / Telegram) and `access(name, arg)` → read / run / after / never | a command's level in `access` |
 | `core/transcript.py` | a conversation as the user saw it: messages rebuilt from the checkpointer's `writes` (the messages channel is stored as deltas), plus `sophie_commands` (command, output, `pos`) | |
 | `projects/views.py` | `/project` list (numbered, `listed()` gives its order) and card (Markdown), `next_steps`, `project_runs`; `projects_payload` / `project_payload` for the viewer (titles read-only from threads.sqlite) | |
 | `ui/app.py` | `SophieApp`: layout, input, the run and streaming, approval flow, modes; public methods for commands (`open_project` / `leave_project` rebuild the agent; each new turn records the thread in the open project) | |
@@ -730,6 +740,7 @@ PROGRESS entry; DESIGN/MANUAL updated where relevant; committed and pushed.
 |---|---|
 | Agent edits files | approval in ask mode; file tools are virtual-rooted at the workspace (`..`, `~` and absolute paths are blocked) |
 | Agent runs a harmful command | approval in ask and plan modes; **not sandboxed**; auto mode is an explicit choice. `open_terminal` asks the same way: the window runs the command with the user at the keyboard |
+| SOPHIE runs a slash command | `command_view` only for read-level commands; `command_run` asks first (ask mode) and is blocked in plan mode; switching commands wait for the turn to end; `/quit`, `/mode`, `/plan`, `/remote`, `/project delete` are refused (`command_bridge.NEVER`) |
 | Non-interactive runs | `-n` rejects gated calls unless `--auto-approve` |
 | Point-in-time research | `--as-of` or a plugin's `disable_shell` swaps the shell for a plain filesystem backend |
 | Web content as instructions | search and fetch results come back as tool output, never as system prompt |

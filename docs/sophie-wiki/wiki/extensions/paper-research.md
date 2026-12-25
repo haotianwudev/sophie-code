@@ -20,7 +20,8 @@ has a command line, `sophie-papers` (status, list, show, find, candidates, impor
 - **The page** `wiki/<field>/<slug>.md` (`type: source`) is the truth: its prose, and its state in flat
   `paper_*` frontmatter keys (`paper_status`, `paper_score`, `paper_scores`, `paper_runs`, `paper_verdict`,
   `paper_holds`, `paper_authors`, `paper_year`, `paper_pdf`, `paper_note`...). `WikiStore.write_page`
-  keeps keys it does not manage, so a normal page edit never drops them.
+  keeps keys it does not manage, so a normal page edit never drops them. The plugin claims the `paper_` prefix in
+  `wiki.OWNED_PAGES`, so `wiki_write_page` refuses a paper page and names `paper_save`.
 - **The PDF** in `raw/papers/<folder>/<slug>.pdf` (options-vol uses `option-writing/`); raw stays append-only.
 - **The database** `SOPHIE_HOME/papers/papers.sqlite`: `papers` (an index rebuilt from the pages by
   `Library.sync`, plus PDFs that have no page yet), `events` (the progress trail), `scores` (history),
@@ -40,7 +41,9 @@ score, written by code (`synthesis/<field>-paper-review`; options: `synthesis/op
 ## Tools
 `papers_status`, `paper_list`, `paper_find` (library, backlog, Semantic Scholar, arXiv), `paper_fetch`
 (asks first), `paper_read`, `paper_save` (asks first), `paper_score`, `paper_ideas`, `paper_test`,
-`paper_verdict`, `paper_candidates`, `paper_candidate`, `papers_import` (asks first).
+`paper_verdict`, `paper_candidates`, `paper_candidate`, `papers_import` (asks first). `paper_save(pdf=...)` attaches a PDF already in
+`raw/` under another name (raw files are never renamed); rewriting an old page adds the code-written
+Tests and Verdict section when it is missing.
 
 ## Score
 Five criteria scored 1-5 by the model with a reason each; code computes 0-100 (`score.RUBRIC`): relevance

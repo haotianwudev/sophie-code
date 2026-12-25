@@ -188,3 +188,17 @@ def test_plugin_gates_only_write_tools_and_slash_wiki_works(settings, tmp_path):
     status_text = asyncio.run(go())
     assert "wiki w 4p/" in status_text
     assert "Wiki lint" in "\n".join(shown) and "form13f" in "\n".join(shown)
+
+
+def test_wiki_write_page_refuses_pages_a_plugin_runs(tmp_path, monkeypatch):
+    from sophie_code.extensions import wiki
+
+    (tmp_path / "wiki").mkdir()
+    store = wiki.WikiStore(tmp_path)
+    store.write_page(path="options-vol/p", title="P", body="x", extra={"paper_status": "scored"})
+    monkeypatch.setitem(wiki.OWNED_PAGES, "paper_", "paper_save")
+    tools, _ = wiki.make_wiki_tools(store)
+    write = next(t for t in tools if t.name == "wiki_write_page")
+    out = write.invoke({"path": "options-vol/p", "title": "P", "body": "overwritten"})
+    assert out.startswith("Error:") and "paper_save" in out and store.get_page("options-vol/p").body.strip() == "x"
+    assert write.invoke({"path": "options-vol/q", "title": "Q", "body": "new"}).startswith("saved")

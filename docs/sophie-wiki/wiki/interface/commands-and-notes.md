@@ -6,7 +6,7 @@ type: component
 date: 2026-12-24
 summary: "Slash commands, numbered lists you pick from by typing a number, and how commands tell SOPHIE what happened."
 labels: ["SOPHIE"]
-topics: ["slash commands", "/model", "/project", "/resume", "/skills", "skill folders", "SOPHIE_SKILL_DIRS", "Claude Code skills", "Antigravity skills", "tell_model", "notes"]
+topics: ["command_view", "command_run", "SOPHIE runs commands", "slash commands", "/model", "/project", "/resume", "/skills", "skill folders", "SOPHIE_SKILL_DIRS", "Claude Code skills", "Antigravity skills", "tell_model", "notes"]
 related: [architecture/turn-lifecycle, projects/research-bundle-notebooklm, models/choosing-a-model]
 ---
 
@@ -40,6 +40,19 @@ Every command typed goes through `app.run_command`: its line and everything it p
 background work) are saved with the conversation (`core/transcript.py`, table `sophie_commands`, placed between
 messages by `pos`), shown in the viewer's conversation view, and noted for SOPHIE ("the user ran `/x` showed: ...")
 with the next message.
+
+## SOPHIE runs commands herself
+Two tools (`tools/commands.py`) reach the live window through `core/command_bridge.py`:
+- `command_view(command)`: read-level commands (`/help`, `/model`, `/resume`, `/project`, `/project status`,
+  `/skills`, `/papers`, `/wiki`, `/quant`, `/mcp`, `/plugins`, `/agents`, `/tokens`, `/nlm status`), at once,
+  no approval; she gets what the command printed, including the part it builds in the background.
+- `command_run(command)`: the rest, after approval (blocked in plan mode). `after`-level commands (`/model <n>`,
+  `/think on|off`, `/resume <n>`, `/clear`, `/reload`, `/project <name>|off|resume`) wait for her turn to end,
+  then run with a note to her ("you asked for this after your last turn"); `run`-level ones (`/viewer`,
+  `/terminal`, `/rename`, `/project bundle|archive|viewer`, plugin commands) run at once.
+- Never: `/quit`, `/mode`, `/plan`, `/remote`, `/project delete`, and commands that have a tool of their own
+  (`/project save` → `project_progress`, `/papers import` → `papers_import`, `/init`, `/remember`, `/btw`).
+Without a window (`sophie -n`, Telegram) the tools say commands need the SOPHIE window.
 
 ## Notes to the model
 Commands run outside the conversation, so the model would not know about them. A command that changes

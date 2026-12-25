@@ -347,6 +347,15 @@ def _format_frontmatter(
 
 # Frontmatter keys write_page sets itself; any other key on a page (e.g. a plugin's `paper_status`) is kept.
 MANAGED_FIELDS = ("path", "title", "field", "type", "date", "summary", "labels", "topics", "related", "sources")
+# Pages a plugin runs: frontmatter prefix -> what to use instead. wiki_write_page refuses a page that
+# carries such keys, so the model cannot bypass the plugin's template and bookkeeping (it once did).
+# A plugin registers its prefix when it loads, e.g. OWNED_PAGES["paper_"] = "paper_save".
+OWNED_PAGES: dict[str, str] = {}
+
+
+def owner_of(meta: dict) -> str | None:
+    """What runs a page with this frontmatter (OWNED_PAGES), or None for an ordinary page."""
+    return next((use for prefix, use in OWNED_PAGES.items() if any(str(k).startswith(prefix) for k in meta)), None)
 
 
 def _yaml_value(value) -> str:
@@ -959,7 +968,13 @@ def make_wiki_tools(store: WikiStore, prefix: str = "wiki", about: str = "",
     ) -> str:
         """Create or update a wiki page under `wiki/<path>.md` with YAML frontmatter (read
         `SCHEMA.md` first for allowed fields/types), rebuild `index.md`, and append an entry to
-        `log.md`. Never touches `raw/`."""
+        `log.md`. Never touches `raw/`. Pages run by a plugin (e.g. research papers) are refused: use the
+        plugin's tool, which the refusal names."""
+        existing = store.get_page(_normalize_path(path))
+        use = owner_of(existing.raw_frontmatter) if existing else None
+        if use:
+            return (f"Error: {existing.path} is run by a plugin; write it with {use} instead (it keeps the page's "
+                    "template, score, tests and history). wiki_write_page does not change such pages.")
         target = store.write_page(
             path=path,
             title=title,

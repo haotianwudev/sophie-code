@@ -251,6 +251,14 @@ model in use marked. Type a number right after the list to switch for this sessi
 model, and Zen's free models (`free*`). A bare number picks from the list just
 shown in `/project`, `/resume` and `/skills` too; anywhere else it is an ordinary message.
 
+**SOPHIE runs commands too.** Ask in words ("which models can I switch to?", "show my projects", "open
+the viewer", "switch to deepseek-flash") and she uses the same commands: lists and status (`/model`,
+`/resume`, `/project`, `/skills`, `/papers`, `/help`) she runs at once; anything that changes something
+asks you first, like a file edit. A command that switches the model, the conversation or the project
+runs when her answer is finished. She never quits, changes the mode (ask / auto / plan), attaches
+Telegram or deletes a project: those stay yours. Her commands are saved with the conversation, marked
+"run by SOPHIE".
+
 OpenCode's free models are meant for the OpenCode app: elsewhere they answer "Free usage limit
 reached" after very little use, even with a valid key. When a provider refuses like that (a used-up
 free tier, no credit, an expired key), SOPHIE stops at once and says what to do (pick another model

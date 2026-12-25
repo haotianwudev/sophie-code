@@ -3684,7 +3684,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.27.2"
+version = "0.27.3"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -3794,8 +3794,8 @@ provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "
 
 [[package]]
 name = "sophie-paper-research"
-version = "0.2.0"
-source = { git = "https://github.com/haotianwudev/sophie-paper-research#c096907d2ba38f6ef9b79b188b15ed338ddb19ca" }
+version = "0.2.2"
+source = { git = "https://github.com/haotianwudev/sophie-paper-research#7f58a00e6b3a76dc8203834b175a4eece2c274ae" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain-core" },

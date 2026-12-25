@@ -59,7 +59,7 @@ from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, ap
 from sophie_code.ui.commands import COMMANDS, run_skill
 from sophie_code.core.messages import REMINDER, reasoning_of, text_of
 from sophie_code.tools import documents
-from sophie_code.core import titles, transcript
+from sophie_code.core import command_bridge, titles, transcript
 from sophie_code.core.errors import MAX_RECOVERY, needs_user
 from sophie_code.core.prompts import PLAN_REMINDER, command_notes
 from sophie_code.tools import IMAGE_TYPES, resolve_path
@@ -146,6 +146,8 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self.recover_tries = 0
         self.pick_command: str | None = None  # a numbered list was just shown: a bare number picks from it
         self.model_notes: list[str] = []  # what slash commands did, for the model's next turn (tell_model)
+        self.after_turn: list[str] = []   # commands SOPHIE asked to run when her turn ends (command_run)
+        self._model_pending: list | None = None   # background work of a command SOPHIE is running now
         self._cmd_out: list[str] | None = None  # what the running command prints (core/transcript.py)
         self._cmd_row: tuple | None = None       # (row id, command) of that command, for its later output
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
@@ -181,7 +183,11 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         yield PromptBox(placeholder="Ask SOPHIE…  (/help · Shift+Enter or Ctrl+J for a new line)", id="prompt")
         yield Static(id="status")
 
+    def on_unmount(self) -> None:
+        command_bridge.detach(self)
+
     def on_mount(self) -> None:
+        command_bridge.attach(self)   # SOPHIE's command_view / command_run reach this window
         prompt = self.query_one("#prompt", PromptBox)
         prompt.completer = self  # the "/" menu (MenuMixin)
         prompt.focus()
@@ -289,24 +295,71 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         if self._cmd_out is not None:
             self._cmd_out.append(str(text))
 
-    def run_command(self, line: str, run) -> None:
+    def run_command(self, line: str, run, by: str = "user") -> str:
         """Run a slash command as part of the conversation: what it printed is saved with the conversation
-        (core/transcript.py, shown in the viewer) and SOPHIE gets a note of it with the next message."""
+        (core/transcript.py, shown in the viewer) and SOPHIE gets a note of it with the next message.
+        by="model": SOPHIE ran it with a tool (the output is her tool result, no note); by="after": she
+        asked for it to run after her turn. Returns what it printed."""
         tid, start = self.thread_id, len(self.model_notes)
         try:
             pos = len(self.history(tid)) if self.agent is not None else 0
         except Exception:  # noqa: BLE001 - a conversation with no state yet
             pos = 0
-        row = transcript.record_command(self.checkpointer, tid, pos, line)
+        row = transcript.record_command(self.checkpointer, tid, pos, line if by == "user" else f"{line}  (run by SOPHIE)")
         self._cmd_out, self._cmd_row = [], (row, line)
+        out = ""
         try:
             run()
         finally:
             out, self._cmd_out = "\n".join(self._cmd_out or []), None
             self._cmd_row = None
             transcript.add_output(self.checkpointer, row, out)
-            note = f"`{line}`" + (f" showed:\n{clip(out, 800, squash=False)}" if out else " (no output)")
-            self.model_notes.insert(min(start, len(self.model_notes)), "the user ran " + note)
+            if by != "model":
+                note = f"`{line}`" + (f" showed:\n{clip(out, 800, squash=False)}" if out else " (no output)")
+                who = "the user ran " if by == "user" else "you asked for this after your last turn, and it ran: "
+                self.model_notes.insert(min(start, len(self.model_notes)), who + note)
+        return out
+
+    def command_from_model(self, line: str) -> str:
+        """For SOPHIE's command tools (tools/commands.py), from the agent's thread: run `line` in the window,
+        wait for it (and for any background part it starts), and return what it showed."""
+        pending: list = []
+        name, _, arg = line.partition(" ")
+
+        def go() -> str:
+            cmd = self.commands.get(name)
+
+            def run() -> None:
+                try:
+                    cmd.run(self, arg.strip())
+                except Exception as exc:  # noqa: BLE001 - a broken command is an answer for the model, not a crash
+                    self.info(f"{name} failed: {type(exc).__name__}: {exc}", "error")
+
+            self._model_pending = pending
+            try:
+                return self.run_command(line, run, by="model")
+            finally:
+                self._model_pending = None
+
+        outs = [self.call_from_thread(go)]
+        for fn, then in pending:   # a command's slow part (probing models, reading histories): here, off the UI
+            try:
+                result = fn()
+            except Exception as exc:  # noqa: BLE001 - reported to the model, not raised into the turn
+                outs.append(f"error: {type(exc).__name__}: {exc}")
+                continue
+            outs.append(self.call_from_thread(then, result))
+        return "\n".join(o for o in outs if o)
+
+    def run_after_turn(self, line: str) -> None:
+        """For command_run: a command that switches the model, conversation or project waits for the turn."""
+        self.after_turn.append(line)
+
+    def _run_after_turn(self) -> None:
+        lines, self.after_turn = self.after_turn, []
+        for line in lines:
+            self.info(f"  running {line} (SOPHIE asked for it)")
+            self.slash(line, by="after")
 
     def set_mode(self, mode: str) -> None:
         self.mode = mode
@@ -595,6 +648,19 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         """For commands: run `fn()` off the UI thread, then `then(result)` back on it. What `then` prints
         still belongs to the command that started it (saved with it, and noted for the model)."""
         cmd = self._cmd_row
+        if self._model_pending is not None:   # SOPHIE is running this command: she waits for the result
+            def then_out(result):
+                self._cmd_out = []
+                try:
+                    then(result)
+                finally:
+                    out, self._cmd_out = "\n".join(self._cmd_out or []), None
+                    if cmd is not None:
+                        transcript.add_output(self.checkpointer, cmd[0], out)
+                return out
+
+            self._model_pending.append((fn, then_out))
+            return
 
         def then_logged(result):
             if cmd is None:
@@ -657,23 +723,28 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
 
             self.run_command(f"{pick} {text}", go)
         elif text.startswith("/"):
-            name, _, arg = text.partition(" ")
-            cmd = self.commands.get(name)
-            if cmd is None:
-                if not run_skill(self, name[1:], arg.strip()):
-                    self.info(f"unknown command {name} — /help, or /skills", "error")
-            else:
-                def go(cmd=cmd, name=name, arg=arg) -> None:
-                    try:
-                        cmd.run(self, arg.strip())
-                    except Exception as exc:  # noqa: BLE001 - a broken command never ends the session
-                        self.report_error(exc, f"command {name}")
-
-                self.run_command(text, go)
+            self.slash(text)
         elif text.startswith("!"):
             self._shell(text[1:].strip())
         else:
             self.submit(text)
+
+    def slash(self, text: str, by: str = "user") -> None:
+        """A typed `/name arg` line (or one SOPHIE asked for after her turn): a command, else a skill."""
+        name, _, arg = text.partition(" ")
+        cmd = self.commands.get(name)
+        if cmd is None:
+            if not run_skill(self, name[1:], arg.strip()):
+                self.info(f"unknown command {name} — /help, or /skills", "error")
+            return
+
+        def go(cmd=cmd, name=name, arg=arg) -> None:
+            try:
+                cmd.run(self, arg.strip())
+            except Exception as exc:  # noqa: BLE001 - a broken command never ends the session
+                self.report_error(exc, f"command {name}")
+
+        self.run_command(text, go, by=by)
 
     def _expand_mentions(self, text: str) -> str:
         attached = []
@@ -967,6 +1038,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             self._status()
             return
         if self.cancel:
+            self.after_turn = []
             self.info("interrupted")
             self._unqueue_to_prompt()
         elif interrupt:
@@ -984,6 +1056,15 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             self._ask(interrupt)
         else:
             self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
+            if self.after_turn:  # commands SOPHIE asked for (switch model, conversation, project)
+                self.retitle()
+                self.autosave_project()
+                self._run_after_turn()
+                if self.agent is not None and len(self.agent.inbox):
+                    self._run_queued()
+                    return
+                self._status()
+                return
             if len(self.agent.inbox):  # typed after the model's last step: they start the next turn
                 self._run_queued()
                 return

@@ -32,9 +32,9 @@ from sophie_code.tools import DEFAULT_TOOLS, make_workspace_tools
 # Tools that pause for approval in "ask" mode. exit_plan_mode pauses so the user can approve a plan;
 # the config writes (tools/config.py) change SOPHIE's own settings.
 CONFIG_WRITES = ("config_set", "mcp_add_server", "mcp_remove_server")
-APPROVAL_TOOLS = ("write_file", "edit_file", "execute", "open_terminal", "exit_plan_mode", *CONFIG_WRITES)
+APPROVAL_TOOLS = ("write_file", "edit_file", "execute", "open_terminal", "command_run", "exit_plan_mode", *CONFIG_WRITES)
 # Refused without asking while plan mode is on; `execute` still asks, for read-only commands.
-PLAN_BLOCKED = ("write_file", "edit_file", *CONFIG_WRITES)
+PLAN_BLOCKED = ("write_file", "edit_file", "command_run", *CONFIG_WRITES)
 PLAN_BLOCKED_MESSAGE = ("Plan mode is on: no edits yet. Finish researching, then present your plan "
                         "with exit_plan_mode.")
 HOME_ROUTE = "/~sophie/"

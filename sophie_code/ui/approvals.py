@@ -32,6 +32,14 @@ def approval_widget(req: dict) -> Static:
         elif name == "open_terminal":
             parts.append(Text(f"open a terminal window: $ {args.get('command') or '(a shell)'}", style="bold"))
             parts.append(Text("a separate window you type in; SOPHIE does not see its output", style="dim"))
+        elif name == "command_run":
+            from sophie_code.core.command_bridge import access
+
+            cmd = " ".join(str(args.get("command", "")).split())
+            level, _ = access(*(cmd.partition(" ")[::2]))
+            parts.append(Text(f"run {cmd}", style="bold"))
+            if level == "after":
+                parts.append(Text("runs when SOPHIE's turn ends (it switches the model, conversation or project)", style="dim"))
         elif name == "config_set":
             value = str(args.get("value", ""))
             parts.append(Text(f"set {args.get('key')} = {value}" if value else f"clear {args.get('key')}", style="bold"))

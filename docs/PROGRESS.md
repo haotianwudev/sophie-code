@@ -3,6 +3,43 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.27.3: SOPHIE runs slash commands herself; paper research checked end to end
+
+**What changed**
+- **`command_view` / `command_run`** (`tools/commands.py`, `core/command_bridge.py`): SOPHIE uses the user's
+  slash commands. Read-level ones (lists, status, help) run at once with no approval and return what they
+  printed, including a command's background part (`app.command_from_model` waits for it). Others ask
+  first (`command_run` is in `APPROVAL_TOOLS`, blocked in plan mode); commands that switch the model,
+  conversation or project run when her turn ends (`app.run_after_turn`), with a note to her. Never:
+  `/quit`, `/mode`, `/plan`, `/remote`, `/project delete`, and commands with a tool of their own. Commands
+  she runs are saved with the conversation, marked "run by SOPHIE". DESIGN rule 3b: every new command
+  gets its level in `command_bridge.access`.
+- **Plugin-owned wiki pages:** `wiki.OWNED_PAGES` (prefix → tool); `wiki_write_page` refuses a page carrying
+  such keys and names the tool. The paper plugin (v0.2.2) claims `paper_`: one regeneration had gone
+  around `paper_save` with `wiki_write_page`, leaving the page without its Tests section and history.
+- Paper plugin v0.2.1-v0.2.2 (its own repo): rewriting an old page adds the code-written Tests and Verdict
+  section; `paper_save(pdf=)` attaches a PDF already in raw/ under another name.
+- The batch regeneration of all 40 option-writing pages was stopped at the user's request after three;
+  selected papers were used to check every path instead.
+
+**Verified**
+- Suite green (new `tests/test_command_tools.py`: access levels, no window, a read command's output, a
+  refused one, `/clear` approved then run after the turn, `/resume`'s background list returned; a wiki
+  test for owned pages). Plugin repo: 9 passed.
+- **End to end with the local model (Qwen), headless, on the real library:** (1) regenerate + score from
+  the PDF: Bates 2008 (71), Aït-Sahalia et al. 2015 (78), Andersen et al. 2002 (78); (2) find + fetch:
+  Semantic Scholar answered 429, SOPHIE found an open PDF of Corsi 2009 by web search, fetched, read all 23
+  pages, regenerated (correcting the old page's numbers) and scored it (79); (3) a new page for a PDF that
+  had none: Israelov et al. 2018 (69, `pdf=`); (4) `paper_ideas` → short-SPX-put backtest on `spx_chain`
+  2019-2023 with `paper_test` (run `53b29d143aec`, linked) → `paper_verdict` partly (Sharpe 0.63 vs the
+  paper's 2-6x equity; out of sample 0.16); (5) in the TUI SOPHIE answered "which models can I switch to"
+  with `command_view('/model')` and "where does the paper library stand" with `command_view('/papers')`.
+  The viewer's Papers tab shows Bates' run and verdict.
+
+**Next**
+- Score the other 36 summarized option-writing papers and give the 31 other PDFs pages when wanted (one
+  `paper_save` / `paper_score` each, as checked above); PDFs for the 7 pages still without one.
+
 ## 2026-12-24 — docs: the factor research plugin's engine (sophie-factor-research 0.2.0)
 
 **What changed** (docs only; no SOPHIE code changed, so no version bump)
