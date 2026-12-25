@@ -3924,7 +3924,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.28.16"
+version = "0.28.17"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -4049,8 +4049,8 @@ provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "
 
 [[package]]
 name = "sophie-factor-research"
-version = "0.10.0"
-source = { git = "https://github.com/haotianwudev/sophie-factor-research#fa92d553c620ecc76207ef64efa49010e3e47c7e" }
+version = "0.10.1"
+source = { git = "https://github.com/haotianwudev/sophie-factor-research#a501e61957c2cc0ae10ef317851ab787ee4596f7" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "requests" },
@@ -4059,8 +4059,8 @@ dependencies = [
 
 [[package]]
 name = "sophie-option-research"
-version = "0.2.4"
-source = { git = "https://github.com/haotianwudev/sophie-option-research#f2c1ba2be8f9db0a86adab1a9af29e05abf197bd" }
+version = "0.2.5"
+source = { git = "https://github.com/haotianwudev/sophie-option-research#00772aac7ce191bbfb02d16920f4053c515fd2eb" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain-core" },

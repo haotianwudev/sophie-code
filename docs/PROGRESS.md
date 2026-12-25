@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.18: SOPHIE locks sophie-option-research 0.2.5 and sophie-factor-research 0.10.1
+
+- Both plugins pass `check` to their studies (v0.28.17): option_study and factor_strategy check every variant
+  before writing the study and before in_sample runs any.
+- Live: spx-write-rules' a2-atm-2010, vrp-weekly-daily and a4-slots-2010 (each already finished, rejected) have every
+  variant passing `runner.check_spec` with the base's `features` on their unfiltered variants.
+- Verified: option plugin 22, factor plugin 38, this suite green. (Factor 0.10.1 was first pushed with 4 red
+  tests: `pytest | tail` hid the exit code from the `&&` chain; fixed in a501e61. Never pipe the suite in the chain.)
+
 ## 2026-12-25 — v0.28.17: `features` without `entry_filter`; studies check every variant first
 
 From SOPHIE's own proposal (improvements/20261225-153313-allow-features-param-without-entry-filter…, seen twice in
