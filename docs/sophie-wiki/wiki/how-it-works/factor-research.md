@@ -4,9 +4,9 @@ title: "Factor research (sophie-factor-research)"
 field: how-it-works
 type: component
 date: 2026-12-24
-summary: "The factor long/short research plugin: the equity panel, the qlib_ls engine, factor reports, how a study runs, first findings and what is still to build."
+summary: "The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, strategies with STRATEGY.md and the Factors tab, first findings and what is still to build."
 labels: ["SOPHIE"]
-topics: ["EDGAR", "composite", "equity panel", "equity_panel_sync", "factor research", "factor_report", "long short", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sp500_bars", "sp500_qlib", "survivorship"]
+topics: ["EDGAR", "Factors tab", "STRATEGY.md", "composite", "equity panel", "equity_panel_sync", "factor research", "factor_report", "factor_strategy", "holdout", "long short", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sp500_bars", "sp500_qlib", "survivorship"]
 related: [how-it-works/paper-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
@@ -48,8 +48,8 @@ members; reused tickers dropped; annual income-statement figures only.
   rank stability, IC by year, the most correlated pairs; cached under SOPHIE_HOME/quant/factor_reports/<id>/.
   Without factors it lists the registry. Price factors: mom_12_1, rev_1m, lowvol_60, max_21, illiq_21,
   dollar_vol; fundamental ones (bm, ep, roe, gp_a, asset_growth, accruals, size) need the EDGAR fields.
-- **Order of a study:** `equity_panel_status` -> `factor_report` -> `backtest_guide("qlib_ls")` -> `backtest` with
-  an oos_start -> read rank IC, quintiles, legs, beta, then return after costs.
+- **Order of a study:** `equity_panel_status` -> `factor_report` -> `backtest_guide("qlib_ls")` -> a `factor_strategy`
+  (or a quick `backtest` with an oos_start) -> read rank IC, quintiles, legs, beta, then return after costs.
 - **Timing check:** a deliberate look-ahead factor (next month's return) has rank IC 0.97, so research and the
   backtest measure the window the portfolio earns.
 - **Reading the legs:** `long_leg_ann` and `short_leg_ann` are each basket's own return. The book earns long minus
@@ -58,7 +58,26 @@ members; reused tickers dropped; annual income-statement figures only.
   The first end-to-end study (rev_1m + illiq_21, run 0ce615659fd3) had rank IC 0.008, CAGR 0.8% after costs,
   out-of-sample -32% from 2020: no edge from price factors; value and quality need the EDGAR fields.
 
+## Strategies: the record and the Factors tab (0.3.0)
+- **`factor_strategy`** (the only tool for a qlib_ls strategy; `option_study` refuses one): a factor strategy is
+  the core study record (`quant/study.py`) with `kind: "factor"`, in the open project's `strategies/<name>/`.
+  Actions: `create` (hypothesis, kill criteria compared with values, a qlib_ls base spec, variants, a holdout
+  start), `in_sample` (every variant to the day before the holdout, plus a factor report on the same dates),
+  `holdout` (ONE variant, once, whatever the result; the kill criteria decide accepted or rejected), `report`,
+  `list`.
+- **STRATEGY.md**, regenerated after every stage from strategy.json and the stored runs, every number with its
+  run id: summary and verdict, hypothesis, kill criteria, data (the panel's counts and cleaning), factors
+  (formulas, the in-sample single-factor table), model, filter, portfolio, costs, in-sample results per variant,
+  the holdout (whole period, out of sample, each criterion), warnings, paper trading, changelog.
+- **The viewer's Factors tab** (`/factors`): every project's factor strategies. One strategy is a strip of seven
+  layers (Data, Factors, Model, Filter, Portfolio, Backtest, Paper), each with a status light and one number; a
+  layer's panel opens with its plain-English text (`strategy.LAYERS`, the same text as the record), then its
+  numbers and charts. "Record" shows STRATEGY.md; `/factors?id=<project>/<name>&layer=<layer>` links to one layer.
+- **The first strategy** (`us-factor-ls/rev-lowvol`, made by SOPHIE end to end): reversal vs reversal plus low
+  volatility; `rev` chosen in-sample (Sharpe 0.10; the low-vol tilt made it worse); holdout from 2020: CAGR -4.1%,
+  Sharpe -0.12, max drawdown -47.4%, both kill criteria failed: rejected.
+
 ## Still to build
-LightGBM walk-forward, liquidity and price filters, sector neutralization, the cvxpy optimizer and the pass gate
-(plan step 5); the strategy record (`STRATEGY.md`) and the viewer's Strategy page (step 4); NotebookLM
-explanations (step 6); paper trading on Alpaca's paper account (step 7).
+LightGBM walk-forward (on the core `quant/walkforward.py`), liquidity and price filters, sector neutralization,
+the cvxpy optimizer and the pass gate (plan step 5); NotebookLM explanations (step 6; `/project bundle` already
+includes STRATEGY.md); paper trading on Alpaca's paper account (step 7).

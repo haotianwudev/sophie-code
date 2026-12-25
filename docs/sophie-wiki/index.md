@@ -7,7 +7,7 @@ _31 pages across 2 categories · updated 2026-12-24_
 - [[how-it-works/turn-lifecycle|A turn, start to finish (and when it fails)]] — How a typed message becomes a model turn, how approvals and modes apply, and how errors are handled.
 - [[how-it-works/choosing-a-model|Choosing a model (/model)]] — The short numbered /model list: which models it shows, where they come from, and how to switch or make one the default.
 - [[how-it-works/commands-and-notes|Commands, numbered picks and notes to the model]] — Slash commands, numbered lists you pick from by typing a number, and how commands tell SOPHIE what happened.
-- [[how-it-works/factor-research|Factor research (sophie-factor-research)]] — The factor long/short research plugin: the equity panel, the qlib_ls engine, factor reports, how a study runs, first findings and what is still to build.
+- [[how-it-works/factor-research|Factor research (sophie-factor-research)]] — The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, strategies with STRATEGY.md and the Factors tab, first findings and what is still to build.
 - [[how-it-works/overview|How SOPHIE works: overview]] — What SOPHIE is and does, and the page that explains each part: turns and modes, commands, models, projects, the viewer, quant research, the wikis, NotebookLM, Telegram and the research plugins.
 - [[how-it-works/providers-and-windows|Model providers and context windows]] — The providers SOPHIE can use (local llama.cpp, Gemini, DeepSeek, OpenCode Zen, others) and how each model's context window is known.
 - [[how-it-works/notebooklm|NotebookLM tools]] — The built-in NotebookLM plugin: list, use and create notebooks, add sources, ask grounded questions, generate artifacts.

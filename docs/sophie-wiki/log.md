@@ -40,3 +40,4 @@
 ## [2026-12-24] update | Architecture lists every developer page; changing-sophie and plugins point at the new pages
 ## [2026-12-24] update | The plugin kit (v0.28.0): research-plugins lists it; a recipe for a research plugin; a lesson about uv run and editable plugins
 ## [2026-12-24] update | v0.28.1: the options plugin is an extra; plugin suites in CI; viewer tabs under python -m and TAB_ERRORS
+## [2026-12-24] update | Updated how-it-works/factor-research (Factor research (sophie-factor-research))

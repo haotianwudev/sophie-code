@@ -779,6 +779,17 @@ by year, read through DuckDB, for market data**.
   out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
   checked in headless Chrome.
 
+## 2026-12-24 — docs: the factor research plugin's strategies and Factors tab (sophie-factor-research 0.4.0)
+
+**What changed** (docs only)
+- SOPHIE's wiki page `how-it-works/factor-research`: `factor_strategy` on the core study record, STRATEGY.md, the
+  viewer's Factors tab (a strip of seven layers, a panel each, `?layer=` links), the first strategy SOPHIE ran end
+  to end (rev-lowvol, rejected on its holdout).
+
+**Verified**
+- End to end through SOPHIE: create, in_sample with a factor report, one holdout, report; her summary matched the
+  record. The Factors tab in headless Chrome on that strategy. Wiki lint clean.
+
 ## 2026-12-24 — v0.27.5: one study record for the research plugins (`quant/study.py`)
 
 **What changed**
