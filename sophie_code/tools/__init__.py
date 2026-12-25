@@ -9,6 +9,7 @@ write_todos, and task (subagents). SOPHIE adds:
     sql.py        sql_query, read-only SQL on SQLite files  (per session)
     config.py     config_get/config_set, mcp_add_server/mcp_remove_server: SOPHIE sets herself up
     terminal.py   open_terminal: a new window for interactive commands (sign-ins)  (per session)
+    improve.py    sophie_propose: SOPHIE proposes a change to herself, opened like an error report
     documents.py  the reader registry behind read_document
 
 Add a session-independent tool to DEFAULT_TOOLS, a session tool to make_workspace_tools; plugins add
@@ -26,12 +27,13 @@ def make_workspace_tools(cwd, llm, settings=None, local_model: bool = True) -> l
     """Tools bound to this session's workspace, model and settings."""
     from sophie_code.tools.commands import make_command_tools
     from sophie_code.tools.config import make_config_tools
+    from sophie_code.tools.improve import make_improve_tools
     from sophie_code.tools.sql import make_sql_tools
     from sophie_code.tools.terminal import make_terminal_tools
 
     tools = [*make_file_tools(cwd, llm), *make_sql_tools(cwd), *make_terminal_tools(cwd), *make_command_tools()]
     if settings is not None:
-        tools += make_config_tools(settings, cwd, local_model)
+        tools += make_config_tools(settings, cwd, local_model) + make_improve_tools(settings, cwd)
     return tools
 
 

@@ -49,6 +49,11 @@ real mistake or a decision the user made; the details are in the sections named.
    are `synthesis/<project>-<topic>` pages marked `project: <slug>` (`project_research_save`,
    `projects/research.py`). No copy in a project folder or a plugin's store; every viewer tab that shows one
    renders the wiki page (the Projects tab, the Papers tab), and links open it in the Wiki tab (`/?page=`).
+5b. **She proposes her own improvements.** When her tools, engines, data or instructions hold her back (a
+   workaround, a proxy for what a tool cannot do, a missing feature, a misleading reply), she finishes the task
+   and calls `sophie_propose` (`core/improvements.py`): a text file in `SOPHIE_HOME/improvements/`, opened for the
+   user like an error report; the same gap again is added to the open proposal. The user's call (2026-12-25):
+   improvements are surfaced, never left in a log. Whoever builds one sets its `status:` to done.
 6. **She can set herself up.** A new setting goes in `Settings`, `ENV_TEMPLATE`, and, when it goes with
    others (a provider's key, provider and model), in `tools/config.py:RECIPES`, so a pasted key and a
    plain request are enough. Keys are saved with `config_set` and never repeated back.

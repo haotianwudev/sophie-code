@@ -3,6 +3,19 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.16: SOPHIE proposes her own improvements (sophie_propose)
+
+- **The user's call:** whatever SOPHIE needs improved is surfaced like an error: a text file that pops up, and
+  part of her instructions. New `core/improvements.py` + tool `sophie_propose(title, problem, proposal, evidence,
+  area)`: writes `SOPHIE_HOME/improvements/<time>-<slug>.txt` (title, status open, area, seen count, model,
+  project, what held her back, the change, evidence) and opens it with `errors.open_report`; the same title while
+  open adds a "seen again" block instead of a new file. One line in the CODING prompt section says when to use it.
+  DESIGN rule 5b; MANUAL §16; SOPHIE's wiki `how-it-works/improvement-proposals`.
+- **Why now:** the SPX write-rules studies keep hitting engine limits (fixed size: VIX-rank sizing only as a filter;
+  no margin model; no VIX9D); those should reach the user as proposals, not stay in run logs.
+- **Verified:** `tests/test_improvements.py` (written, opened once, merged, a handled one does not swallow a new one,
+  wired into the tools and the prompt); suite green.
+
 ## 2026-12-25 — v0.28.15: formulas everywhere in the viewer; research summaries live in the wiki; plugin grid
 
 - **Math:** one renderer (`wiki_viewer.MATH_JS`) for the Wiki tab and every other tab (`COMMON_JS` `mdRender`:

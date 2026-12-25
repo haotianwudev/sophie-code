@@ -678,6 +678,13 @@ SOPHIE never crashes on an error.
 Set `SOPHIE_OPEN_ERRORS=0` in `.env` to keep saving reports without opening them. Attach a report
 when you file a bug.
 
+**Improvement proposals.** When SOPHIE's own tools, engines, data or instructions hold her back (she needs a
+workaround, tests a proxy for something a tool cannot do, misses a feature or a dataset), she finishes the task
+and proposes the fix: `~/sophie-code-cache/improvements/<time>-<title>.txt`, opened like an error report, and
+named in her answer. The same gap again is added to the open proposal (its `seen:` count goes up), so you see what
+bites most often. Change a file's `status:` to `done` or `rejected` when it is handled. `SOPHIE_OPEN_ERRORS=0` keeps
+these closed too.
+
 ## 17. Skills, memory, web
 
 - **Skills.** A skill is a folder holding a `SKILL.md` that starts with frontmatter:
