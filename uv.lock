@@ -3924,7 +3924,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.28.6"
+version = "0.28.7"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -4049,8 +4049,8 @@ provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "
 
 [[package]]
 name = "sophie-factor-research"
-version = "0.5.1"
-source = { git = "https://github.com/haotianwudev/sophie-factor-research#97e980c734db705624227be0de8542bf8efb31ab" }
+version = "0.7.0"
+source = { git = "https://github.com/haotianwudev/sophie-factor-research#edf8b41fb03fb4340503cb9af6d7db784004f2e7" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "requests" },

@@ -857,6 +857,17 @@ by year, read through DuckDB, for market data**.
   out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
   checked in headless Chrome.
 
+## 2026-12-25 — v0.28.7: SOPHIE locks sophie-factor-research 0.7.0
+
+**What changed**
+- `uv.lock`: sophie-factor-research 0.7.0 (NotebookLM explanations of a strategy; what a book bets on (style
+  exposures); the selection's Deflated Sharpe; optimizer defaults; the factor-ls-protocol skill; one-command panel
+  refresh). SOPHIE's wiki page `how-it-works/factor-research` describes them and the four strategies so far.
+
+**Verified**
+- The plugin's 28 tests and CI; SOPHIE ran ep-books end to end on it and her summary matched the record. Wiki lint
+  clean; this suite green.
+
 ## 2026-12-25 — v0.28.6: `/viewer <tab>` opens a plugin's tab
 
 **What changed**

@@ -6,7 +6,7 @@ type: component
 date: 2026-12-24
 summary: "The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, strategies with STRATEGY.md and the Factors tab, first findings and what is still to build."
 labels: ["SOPHIE"]
-topics: ["EDGAR", "Factors tab", "STRATEGY.md", "composite", "earnings yield", "equity panel", "equity_panel_sync", "factor research", "factor_report", "factor_strategy", "filters", "fundamentals", "holdout", "lgbm", "long short", "optimizer", "pass gate", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sector neutral", "size", "sp500_bars", "sp500_qlib", "survivorship", "value-ep", "walk-forward"]
+topics: ["EDGAR", "Factors tab", "NotebookLM", "STRATEGY.md", "composite", "deflated sharpe", "earnings yield", "equity panel", "equity_panel_sync", "exposures", "factor research", "factor-ls-protocol", "factor_report", "factor_strategy", "filters", "fundamentals", "holdout", "lgbm", "long short", "optimizer", "pass gate", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sector neutral", "size", "sp500_bars", "sp500_qlib", "survivorship", "value-ep", "walk-forward"]
 related: [how-it-works/paper-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
@@ -112,6 +112,24 @@ members; reused tickers dropped; annual income-statement figures only.
   size 0.038), and size is what survivors-only prices flatter most: not evidence of an edge until retested on prices
   that include delisted stocks.
 
+## Reading what a result rests on (0.6.0-0.7.0)
+- **What the book bets on:** every qlib_ls backtest reports the book's exposure to six style factors (size, momentum,
+  volatility, reversal, ep, bm): the long basket's mean rank minus the short basket's, -1..1 (size below 0 = smaller
+  stocks), whole run and out of sample; a warning names the largest one when it is not among the strategy's factors.
+  It would have flagged value-ep's size bet; ep-books (ep alone, the optimizer) shows ep +0.72, bm +0.26: no hidden bet.
+- **The selection's Deflated Sharpe:** at the holdout, the chosen variant's in-sample DSR over the number of variants
+  (and walk-forward settings) tried; under 0.95 the in-sample pick is within the luck of choosing the best.
+- **Optimizer defaults:** risk aversion 200 (about 150 names, the beta limit binding 6% of months).
+- **NotebookLM** (`factor_strategy` explain / save_explanation): EXPLAIN.md (layers, a glossary of the numbers, the
+  record) as one source, three fixed questions (a PM briefing, an audio overview, a risk manager's critique), the
+  answers filed with the strategy and shown behind the Factors tab's NotebookLM button.
+- **The protocol skill** `factor-ls-protocol` (the plugin's `skills/`, copied into the us-factor-ls project): the
+  fixed order of a study and what to report; SOPHIE follows it when the project has it.
+- **Refresh:** `equity_panel_sync` (or `python -m sophie_factor_research.panel`) rebuilds the panel and then sp500_qlib.
+- **Strategies so far** (us-factor-ls): rev-lowvol and price-ml rejected; value-ep accepted but a size bet
+  (survivorship-suspect); ep-books accepted (OOS Sharpe 1.03, max DD -5.7%) with selection DSR 0.29 and IC t 1.81:
+  a fragile pass. Open them with `/viewer factors`.
+
 ## Still to build
-NotebookLM explanations of a strategy (step 6; `/project bundle` already includes STRATEGY.md); paper trading on
-Alpaca's paper account (step 7); prices with delisted stocks (a paid source) to test the size result.
+Paper trading on Alpaca's paper account (step 7, deferred by the user); prices with delisted stocks (a paid source,
+deferred) to test size and the short leg; trailing-twelve-month fundamentals; capacity and market impact.
