@@ -11,7 +11,7 @@ _20 pages across 7 categories · updated 2026-12-24_
 
 ## extensions (6)
 
-- [[extensions/factor-research|Factor research (sophie-factor-research)]] — The factor long/short research plugin, a standalone repo: the point-in-time S&P 500 equity panel, its tools, datasets and limits, and the layers still to build.
+- [[extensions/factor-research|Factor research (sophie-factor-research)]] — The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, how a study runs, first findings and what is still to build.
 - [[extensions/notebooklm|NotebookLM tools]] — The built-in NotebookLM plugin: list, use and create notebooks, add sources, ask grounded questions, generate artifacts.
 - [[extensions/paper-research|Paper research (sophie-paper-research)]] — The paper research plugin: papers as wiki pages with paper_* state, a SQLite history and backlog, 13 paper tools, scoring, strategy tests, /papers and the viewer's Papers tab.
 - [[extensions/plugins|Plugins and extension points]] — How plugins add tools, prompt sections, commands and subagents, which plugins are built in, and the other registries.

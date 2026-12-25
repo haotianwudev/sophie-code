@@ -4,9 +4,9 @@ title: "Factor research (sophie-factor-research)"
 field: extensions
 type: component
 date: 2026-12-24
-summary: "The factor long/short research plugin, a standalone repo: the point-in-time S&P 500 equity panel, its tools, datasets and limits, and the layers still to build."
+summary: "The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, how a study runs, first findings and what is still to build."
 labels: ["SOPHIE"]
-topics: ["factor research", "long short", "equity panel", "equity_panel_sync", "sp500_bars", "sp500_qlib", "EDGAR", "survivorship", "plugin repo"]
+topics: ["EDGAR", "composite", "equity panel", "equity_panel_sync", "factor research", "factor_report", "long short", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sp500_bars", "sp500_qlib", "survivorship"]
 related: [extensions/plugins, quant/quant-research, extensions/paper-research]
 ---
 
@@ -40,6 +40,30 @@ quant extra is missing. Its plan is the repo's `docs/PLAN.md`, where work stoppe
 (qlib sees 255 of ~500 members in 2006, 432 in 2020, 503 today). Every result says so. Sectors only for today's
 members; reused tickers dropped; annual income-statement figures only.
 
-## Layers still to build
-Factors and models, filters, optimizer and backtest (the `qlib_ls` engine), the strategy record
-(`STRATEGY.md` per strategy), the viewer's Strategy page, paper trading on Alpaca's paper account.
+## Layers 2-5: the qlib_ls engine (first version, 0.2.0)
+- **Engine `qlib_ls`** (entry point `sophie_code.quant_engines`, runs in qlib's environment like `qlib`): factors
+  from a registry (`FACTORS`: qlib expression, sign, fields needed), clipped at 1%/99% and ranked per day; an
+  equal-weight composite (no fitting, so `oos_start` splits the metrics); eligible = in the point-in-time market
+  on the signal date; long the top quantile, short the bottom, equal weight, 1x each side; monthly or weekly;
+  trade 1 day after the signal at the close, hold with drift; 5 bp per side, 50 bp a year borrow.
+- **Its metrics:** rank IC (mean, t, hit, IR) on the trade-to-trade window, Q1..Q5 mean returns and Q5-Q1, each
+  leg's annual return, beta to SPY, turnover, cost and borrow drag, each factor's own rank IC. Warnings: beta
+  over 0.2, rank IC under 0.02, survivors only.
+- **`factor_report(factors=[...])`:** per factor and the composite: rank IC, t, hit, IC at 1/5/21/63 days, Q5-Q1,
+  rank stability, IC by year, the most correlated pairs; cached under SOPHIE_HOME/quant/factor_reports/<id>/.
+  Without factors it lists the registry. Price factors: mom_12_1, rev_1m, lowvol_60, max_21, illiq_21,
+  dollar_vol; fundamental ones (bm, ep, roe, gp_a, asset_growth, accruals, size) need the EDGAR fields.
+- **Order of a study:** `equity_panel_status` -> `factor_report` -> `backtest_guide("qlib_ls")` -> `backtest` with
+  an oos_start -> read rank IC, quintiles, legs, beta, then return after costs.
+- **Timing check:** a deliberate look-ahead factor (next month's return) has rank IC 0.97, so research and the
+  backtest measure the window the portfolio earns.
+- **Reading the legs:** `long_leg_ann` and `short_leg_ann` are each basket's own return. The book earns long minus
+  short, so a rising short leg loses money; the short side "works" only when its stocks fall.
+- **First finding:** on the survivors-only S&P 500, 2006-2026, every price factor's rank IC is within 0.01 of 0.
+  The first end-to-end study (rev_1m + illiq_21, run 0ce615659fd3) had rank IC 0.008, CAGR 0.8% after costs,
+  out-of-sample -32% from 2020: no edge from price factors; value and quality need the EDGAR fields.
+
+## Still to build
+LightGBM walk-forward, liquidity and price filters, sector neutralization, the cvxpy optimizer and the pass gate
+(plan step 5); the strategy record (`STRATEGY.md`) and the viewer's Strategy page (step 4); NotebookLM
+explanations (step 6); paper trading on Alpaca's paper account (step 7).
