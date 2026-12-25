@@ -6,7 +6,7 @@ type: component
 date: 2026-12-24
 summary: "The factor long/short research plugin, a standalone repo: the equity panel, the qlib_ls engine, factor reports, strategies with STRATEGY.md and the Factors tab, first findings and what is still to build."
 labels: ["SOPHIE"]
-topics: ["EDGAR", "Factors tab", "STRATEGY.md", "composite", "equity panel", "equity_panel_sync", "factor research", "factor_report", "factor_strategy", "holdout", "long short", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sp500_bars", "sp500_qlib", "survivorship"]
+topics: ["EDGAR", "Factors tab", "STRATEGY.md", "composite", "equity panel", "equity_panel_sync", "factor research", "factor_report", "factor_strategy", "filters", "holdout", "lgbm", "long short", "optimizer", "pass gate", "plugin repo", "qlib_ls", "quintiles", "rank IC", "sector neutral", "sp500_bars", "sp500_qlib", "survivorship", "walk-forward"]
 related: [how-it-works/paper-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
@@ -77,7 +77,26 @@ members; reused tickers dropped; annual income-statement figures only.
   volatility; `rev` chosen in-sample (Sharpe 0.10; the low-vol tilt made it worse); holdout from 2020: CAGR -4.1%,
   Sharpe -0.12, max drawdown -47.4%, both kill criteria failed: rejected.
 
+## Step 5 (0.5.0): models, filters, neutralization, the optimizer, the pass gate
+- **Filters** (layer 3, `FILTERS`): raw price >= $5, 20-day dollar volume >= $20M, a year of history, a known sector;
+  on by default, `params.filters` overrides a threshold or turns one off; each one's exclusions are reported
+  (about 328 stocks stay eligible per month on the S&P 500 panel).
+- **Neutralization:** `neutralize: "sector"` demeans each factor's ranks within its sector; `sector_neutral: true`
+  takes the top and bottom quantile inside each sector.
+- **Models** (`model`): `composite` (equal weights), `ic_weighted` (each factor's trailing mean rank IC of finished
+  windows only), `lgbm` (LightGBM retrained each year on the `train_years` before it, overlapping labels purged; no
+  score before the first training window, so every traded score is out of sample).
+- **Optimizer** (`builder: "optimizer"`, cvxpy): maximize the z-scored score minus risk aversion x annual variance
+  minus a turnover penalty, dollar-neutral, gross <= 2, each name <= 2%, |beta| <= 0.05, each sector's net <= 5%;
+  falls back to quantile weights when a solve fails; reports how often each limit binds.
+- **Pass gate** (`metrics.gate`): rank IC t > 2, out-of-sample Sharpe > 0.5 (SOPHIE's own split, the record's
+  number), out-of-sample |beta| < 0.2, at least 3 years out of sample. A reading aid: the kill criteria decide.
+- **`factor_strategy(action="walk_forward")`**: a `grid` set at create, tuned on `train_years`, tested on the next
+  `test_years`, rolling, all before the holdout (the core's `quant/walkforward.py`).
+- **Second strategy** (`us-factor-ls/price-ml`, SOPHIE end to end): composite vs IC-weighted vs LightGBM on the six
+  price factors, sector-neutral; LightGBM was the worst in-sample; the walk-forward winner changed across windows;
+  the composite's holdout lost (CAGR -5.7%, Sharpe -0.48): rejected. Price factors carry no edge in this panel.
+
 ## Still to build
-LightGBM walk-forward (on the core `quant/walkforward.py`), liquidity and price filters, sector neutralization,
-the cvxpy optimizer and the pass gate (plan step 5); NotebookLM explanations (step 6; `/project bundle` already
-includes STRATEGY.md); paper trading on Alpaca's paper account (step 7).
+Fundamental factors on the EDGAR pass (value, quality, investment); NotebookLM explanations of a strategy (step 6;
+`/project bundle` already includes STRATEGY.md); paper trading on Alpaca's paper account (step 7).

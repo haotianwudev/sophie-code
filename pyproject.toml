@@ -1,6 +1,6 @@
 [project]
 name = "sophie-code"
-version = "0.28.1"
+version = "0.28.2"
 description = "SOPHIE: a light, local-first terminal coding agent on LangChain deepagents, in the spirit of Deep Agents Code and Claude Code."
 readme = "README.md"
 license = "MIT"
@@ -41,7 +41,9 @@ papers = ["sophie-paper-research"]
 factor = ["sophie-factor-research"]
 # SPX option research: its own repo (github.com/haotianwudev/sophie-option-research); needs quant too.
 options = ["sophie-option-research"]
-all = ["sophie-code[ollama,anthropic,deepseek,google,docs,mcp,quant,papers,factor,options]"]
+# The Sophie data pipeline's jobs (sophie-pipeline's plugin/ folder): status, logs, dry runs, approved runs.
+pipeline = ["sophie-pipeline-plugin"]
+all = ["sophie-code[ollama,anthropic,deepseek,google,docs,mcp,quant,papers,factor,options,pipeline]"]
 dev = ["pytest>=8"]
 
 [project.scripts]
@@ -58,6 +60,7 @@ packages = ["sophie_code"]
 sophie-paper-research = { git = "https://github.com/haotianwudev/sophie-paper-research" }
 sophie-factor-research = { git = "https://github.com/haotianwudev/sophie-factor-research" }
 sophie-option-research = { git = "https://github.com/haotianwudev/sophie-option-research" }
+sophie-pipeline-plugin = { git = "https://github.com/haotianwudev/sophie-pipeline", subdirectory = "plugin" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

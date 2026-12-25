@@ -803,6 +803,17 @@ by year, read through DuckDB, for market data**.
   out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
   checked in headless Chrome.
 
+## 2026-12-24 — v0.28.2: SOPHIE locks sophie-factor-research 0.5.0 (models, filters, optimizer, pass gate)
+
+**What changed**
+- `uv.lock`: sophie-factor-research 0.5.0 (plan step 5: filters, sector neutralization, ic_weighted and LightGBM
+  walk-forward models, a cvxpy optimizer, the pass gate, walk-forward tuning of a factor strategy). SOPHIE's wiki page
+  `how-it-works/factor-research` describes them and the second strategy (price-ml, rejected).
+
+**Verified**
+- The plugin's 23 offline tests; real-data runs of every new option; SOPHIE ran price-ml end to end and her summary
+  matched the record. Wiki lint clean; this suite green.
+
 ## 2026-12-24 — docs: the factor research plugin's strategies and Factors tab (sophie-factor-research 0.4.0)
 
 **What changed** (docs only)

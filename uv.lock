@@ -3924,7 +3924,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.28.1"
+version = "0.28.2"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -3959,6 +3959,7 @@ all = [
     { name = "sophie-factor-research" },
     { name = "sophie-option-research" },
     { name = "sophie-paper-research" },
+    { name = "sophie-pipeline-plugin" },
 ]
 anthropic = [
     { name = "langchain-anthropic" },
@@ -3994,6 +3995,9 @@ options = [
 ]
 papers = [
     { name = "sophie-paper-research" },
+]
+pipeline = [
+    { name = "sophie-pipeline-plugin" },
 ]
 quant = [
     { name = "duckdb" },
@@ -4034,18 +4038,19 @@ requires-dist = [
     { name = "python-pptx", marker = "extra == 'docs'", specifier = ">=1.0" },
     { name = "pyyaml", marker = "extra == 'quant'", specifier = ">=6" },
     { name = "quantstats", marker = "extra == 'quant'", specifier = ">=0.0.86" },
-    { name = "sophie-code", extras = ["ollama", "anthropic", "deepseek", "google", "docs", "mcp", "quant", "papers", "factor", "options"], marker = "extra == 'all'" },
+    { name = "sophie-code", extras = ["ollama", "anthropic", "deepseek", "google", "docs", "mcp", "quant", "papers", "factor", "options", "pipeline"], marker = "extra == 'all'" },
     { name = "sophie-factor-research", marker = "extra == 'factor'", git = "https://github.com/haotianwudev/sophie-factor-research" },
     { name = "sophie-option-research", marker = "extra == 'options'", git = "https://github.com/haotianwudev/sophie-option-research" },
     { name = "sophie-paper-research", marker = "extra == 'papers'", git = "https://github.com/haotianwudev/sophie-paper-research" },
+    { name = "sophie-pipeline-plugin", marker = "extra == 'pipeline'", git = "https://github.com/haotianwudev/sophie-pipeline?subdirectory=plugin" },
     { name = "textual", specifier = ">=1.0" },
 ]
-provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "papers", "factor", "options", "all", "dev"]
+provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "papers", "factor", "options", "pipeline", "all", "dev"]
 
 [[package]]
 name = "sophie-factor-research"
-version = "0.4.0"
-source = { git = "https://github.com/haotianwudev/sophie-factor-research#f2efe0e2c25612b8497bf5114477a2694c51cc55" }
+version = "0.5.0"
+source = { git = "https://github.com/haotianwudev/sophie-factor-research#4f99a1666bc07ccdf4f9cf370ee0ea1fb4efd880" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "requests" },
@@ -4071,6 +4076,14 @@ version = "0.3.0"
 source = { git = "https://github.com/haotianwudev/sophie-paper-research#3bcc63bd50088359b62cc9ae34b956986dbad21c" }
 dependencies = [
     { name = "httpx" },
+    { name = "langchain-core" },
+]
+
+[[package]]
+name = "sophie-pipeline-plugin"
+version = "0.1.0"
+source = { git = "https://github.com/haotianwudev/sophie-pipeline?subdirectory=plugin#a5cd7e980ed7b437b492791fde5bc54dcb92ed39" }
+dependencies = [
     { name = "langchain-core" },
 ]
 
