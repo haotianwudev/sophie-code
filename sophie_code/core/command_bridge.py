@@ -54,6 +54,8 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
         return ("read", "") if not first else ("after", "rebuilds SOPHIE")
     if name == "/papers":
         return ("never", "use papers_import (it asks first)") if first == "import" else ("read", "")
+    if name in ("/pipeline", "/options"):  # lists and cards; `status` sends SOPHIE a request, so it asks
+        return ("run", "") if first in ("status", "data") else ("read", "")
     if name == "/nlm":
         if first == "login":
             return "run", ""

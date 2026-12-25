@@ -26,7 +26,8 @@ own domain.
 The entry point groups are `sophie_code.plugins` (`load(ctx) -> Plugin | None`: tools, prompt section,
 commands), `sophie_code.quant_engines` (an `Engine` class) and `sophie_code.viewer_tabs` (a function returning a
 `ViewerTab`). The pipeline's data plugin is different: it runs in the pipeline's own environment
-([[how-to-develop/sophie-data-plugin|the Sophie data plugin]]).
+([[how-to-develop/sophie-data-plugin|the Sophie data plugin]]). Built on the same kit but not a research plugin:
+[[how-to-develop/pipeline-plugin|the pipeline plugin]] (sophie-pipeline `plugin/`, the `pipeline` extra).
 
 ## What the core gives a plugin (the kit)
 | Need | Use |

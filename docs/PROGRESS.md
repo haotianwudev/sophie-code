@@ -3,6 +3,33 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.28.2: the pipeline plugin (the `pipeline` extra); `/pipeline` and `/options` read-level
+
+**What changed**
+- The `pipeline` extra: sophie-pipeline's `plugin/` package (`sophie-pipeline-plugin` 0.1.0, a git source with
+  `subdirectory = "plugin"`). From any SOPHIE window:
+  - `pipeline_status`, `pipeline_logs`, `pipeline_dry_run` and `pipeline_ask`;
+  - `pipeline_run` (asks first; must repeat what the run overwrites; runs in the background under a per-job lock;
+    refused for Cloud Run jobs and while the scheduled task runs);
+  - `/pipeline` and the viewer's Pipeline tab.
+
+  The jobs are the pipeline's `jobs.toml`; runs use the pipeline's own python. User decisions: Postgres jobs may
+  run, behind approval; no Cloud Run logs.
+- `command_bridge.access`: `/pipeline` and `/options` (lists and cards) are read-level; their `status` asks.
+- CI's `plugins` job also runs sophie-pipeline's `plugin/tests`.
+- The lock moves to options 0.2.1, whose stale-chain step now points to the pipeline tools.
+- Wiki: new `how-it-works/pipeline` and `how-to-develop/pipeline-plugin`. Updated: `how-to-develop/sophie-data-plugin`,
+  `how-to-develop/architecture`, `how-to-develop/plugins`, `how-to-develop/research-plugins`, `how-it-works/overview`,
+  `how-it-works/commands-and-notes` and `how-it-works/option-research`. DESIGN §2/§3.3/§4 and MANUAL ("Data pipeline")
+  updated too.
+
+**Verified**
+- Plugin suite 8 (a fake checkout and schtasks; a real background run end to end). The pipeline suite is 180
+  (`test/test_jobs.py` checks the real registry).
+- `python -m sophie_pipeline_plugin.jobs status` reads the real jobs and scheduled tasks.
+- `python -m sophie_agent.ask --agent quant` answered from the DB on SOPHIE's local model.
+- Full suite green.
+
 ## 2026-12-24 — tests: CI green on Linux again
 
 - `test_open_window_launches_a_console_that_stays_open` failed on the Ubuntu runner (no terminal emulator

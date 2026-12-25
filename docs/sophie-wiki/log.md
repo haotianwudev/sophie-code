@@ -43,3 +43,6 @@
 ## [2026-12-24] update | Updated how-it-works/factor-research (Factor research (sophie-factor-research))
 ## [2026-12-24] update | sophie-pipeline is on uv; the planned pipeline plugin (sophie-pipeline docs/plans/sophie-plugin.md)
 ## [2026-12-24] update | Updated how-it-works/factor-research (Factor research (sophie-factor-research))
+## [2026-12-24] update | Created how-it-works/pipeline (The data pipeline: jobs, status, runs (/pipeline))
+## [2026-12-24] update | Created how-to-develop/pipeline-plugin (The pipeline plugin (sophie-pipeline plugin/))
+## [2026-12-24] ingest | how-it-works/pipeline and how-to-develop/pipeline-plugin: the pipeline plugin (v0.28.2)

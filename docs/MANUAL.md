@@ -569,6 +569,25 @@ month". It adds:
   `option_walk_forward`, `option_metalabel`, and `option_data_refresh` / `option_publish` (both ask first).
 Datasets: `spx_chain` (kept current by sophie-pipeline), `spx_features`, `cboe_put`, `bxm`.
 
+### Data pipeline
+
+The [sophie-pipeline](https://github.com/haotianwudev/sophie-pipeline) plugin (its `plugin/` folder; the `pipeline`
+extra) shows the data pipeline's jobs in any window: the chain sync, the weekly upload, the investment clock, quant
+trending, vol regime and the Cloud Run snapshot.
+
+| Ask / type | What happens |
+|---|---|
+| "did the chain sync work?", `/pipeline status` | each job's status, scheduled task (last run, result, next run) and whether it is running |
+| `/pipeline`, `/pipeline <n>` | the jobs, numbered; a job's card with what it overwrites and its last log lines |
+| "check the chain sync" | a dry run: the job end to end, nothing written |
+| "sync the chain now" | a real run in the background, **after you approve it**; the approval shows what it overwrites |
+| "ask the quant agent …" | one question to a core Sophie agent in the pipeline's environment |
+
+Jobs that write to Postgres (what the website and app show) run only when you ask for that run, and never while
+their scheduled task runs; Cloud Run jobs are not run from here. The scheduled tasks stay yours. The viewer's
+**Pipeline** tab shows the same, read-only. SOPHIE finds the checkout through `SOPHIE_PIPELINE_DIR` in `.env`, or a
+`sophie-pipeline` folder next to sophie-code.
+
 ### Paper research
 
 With a wiki set up, SOPHIE keeps your research papers in it (the

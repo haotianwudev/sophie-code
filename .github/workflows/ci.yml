@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [sophie-paper-research, sophie-factor-research, sophie-option-research]
+        plugin: [sophie-paper-research, sophie-factor-research, sophie-option-research, sophie-pipeline]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -49,7 +49,8 @@ jobs:
       - name: Install SOPHIE (from uv.lock), then the plugin's main editable over its locked release
         run: |
           uv sync --all-extras --locked
-          uv pip install --python .venv -e ./_plugin
+          # sophie-pipeline's plugin lives in its plugin/ folder; the research plugins at their repo root
+          if [ -d _plugin/plugin ]; then echo "PLUGIN_DIR=_plugin/plugin" >> $GITHUB_ENV; else echo "PLUGIN_DIR=_plugin" >> $GITHUB_ENV; fi
+          if [ -d _plugin/plugin ]; then uv pip install --python .venv -e ./_plugin/plugin; else uv pip install --python .venv -e ./_plugin; fi
       - name: The plugin's offline tests (the venv's python, so uv does not re-sync the lock over the checkout)
-        working-directory: _plugin
-        run: ../.venv/bin/python -m pytest -q -p no:cacheprovider
+        run: cd "$PLUGIN_DIR" && "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest -q -p no:cacheprovider

@@ -25,7 +25,8 @@ A large domain is its own package, usually in its own repo, found through three 
 `sophie_code.viewer_tabs` (a viewer tab). Three research plugins use them: papers, factors and options
 ([[how-to-develop/research-plugins|Research plugins]]: the repos, what the core gives them, how to build one).
 sophie-pipeline's data plugin runs in the pipeline's own environment
-([[how-to-develop/sophie-data-plugin|the Sophie data plugin]]).
+([[how-to-develop/sophie-data-plugin|the Sophie data plugin]]), and its `plugin/` package gives every window the
+pipeline's jobs ([[how-to-develop/pipeline-plugin|the pipeline plugin]], the `pipeline` extra).
 
 ## Other registries
 Providers (`@register`), search backends (`@search_backend`), commands (`@command`), document readers

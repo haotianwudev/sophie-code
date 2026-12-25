@@ -19,6 +19,7 @@ def test_access_levels():
     a = bridge.access
     assert a("/help")[0] == a("/model")[0] == a("/model", "all")[0] == a("/resume")[0] == "read"
     assert a("/project")[0] == a("/project", "status")[0] == a("/papers", "3")[0] == "read"
+    assert a("/pipeline")[0] == a("/pipeline", "2")[0] == a("/options", "1")[0] == "read" and a("/pipeline", "status")[0] == "run"
     assert a("/model", "3")[0] == a("/resume", "2")[0] == a("/clear")[0] == a("/project", "spx puts")[0] == "after"
     assert a("/think", "off")[0] == "after" and a("/think")[0] == "read"
     assert a("/viewer")[0] == a("/project", "bundle")[0] == a("/terminal", "gh auth login")[0] == "run"

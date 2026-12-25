@@ -40,15 +40,11 @@ Keep the public API it uses stable (`from sophie_code import Plugin, PluginConte
 to uv on 2026-12-24: `uv sync`, `uv run python <script>`, tests with `.venv/Scripts/python.exe -m pytest test`. The
 scheduled tasks run `.venv\Scripts\python.exe` directly.
 
-## Planned: SOPHIE controls the pipeline from any window
-sophie-pipeline `docs/plans/sophie-plugin.md` (design). It covers:
-- a job registry (`jobs.toml`);
-- a small `pipeline` plugin in SOPHIE's env that runs jobs through the pipeline's own python in a subprocess,
-  behind approvals and per-job locks;
-- the `pipeline_status`, `pipeline_logs`, `pipeline_run` and `pipeline_ask` tools, `/pipeline`, and a Pipeline
-  viewer tab.
-
-Writes to Postgres (what the Sophie site reads) only ever run after the user approves them.
+## SOPHIE controls the pipeline from any window
+Built 2026-12-24: [[how-to-develop/pipeline-plugin|the pipeline plugin]] (sophie-pipeline `plugin/`, SOPHIE's
+`pipeline` extra). It lets any SOPHIE window read the jobs' state and logs, dry-run them, start an approved real run,
+and ask a core agent one question (`python -m sophie_agent.ask`, which builds the agent with `core_agent` from this
+plugin). This window stays the place for long interactive work with the core agents.
 
 ## Related
 - [[how-to-develop/plugins|Plugins and extension points]]

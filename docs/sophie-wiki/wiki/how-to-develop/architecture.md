@@ -189,6 +189,7 @@ plugins such as sophie-pipeline's data plugin use. Keep it stable.
 | [[how-to-develop/plugins|Plugins and extension points]] | the plugin API, built-ins, entry point groups, registries |
 | [[how-to-develop/research-plugins|Research plugins]] | the three plugin repos, what the core gives them, the skeleton, the kit plan |
 | [[how-to-develop/sophie-data-plugin|The Sophie data plugin]] | sophie-pipeline's plugin in its own environment |
+| [[how-to-develop/pipeline-plugin|The pipeline plugin]] | the pipeline's jobs from any window: registry, subprocess runs, approvals |
 | [[how-to-develop/recipes|Recipes]] | how to add each kind of thing |
 | [[how-to-develop/testing|Testing]] | the offline suite, live checks, definition of done |
 | [[how-to-develop/lessons-learned|Lessons learned]] | every gotcha already hit and its rule |

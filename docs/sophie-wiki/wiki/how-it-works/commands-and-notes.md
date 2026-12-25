@@ -44,7 +44,7 @@ with the next message.
 ## SOPHIE runs commands herself
 Two tools (`tools/commands.py`) reach the live window through `core/command_bridge.py`:
 - `command_view(command)`: read-level commands (`/help`, `/model`, `/resume`, `/project`, `/project status`,
-  `/skills`, `/papers`, `/wiki`, `/quant`, `/mcp`, `/plugins`, `/agents`, `/tokens`, `/nlm status`), at once,
+  `/skills`, `/papers`, `/options`, `/pipeline`, `/wiki`, `/quant`, `/mcp`, `/plugins`, `/agents`, `/tokens`, `/nlm status`), at once,
   no approval; she gets what the command printed, including the part it builds in the background.
 - `command_run(command)`: the rest, after approval (blocked in plan mode). `after`-level commands (`/model <n>`,
   `/think on|off`, `/resume <n>`, `/clear`, `/reload`, `/project <name>|off|resume`) wait for her turn to end,

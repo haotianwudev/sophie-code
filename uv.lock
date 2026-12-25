@@ -4059,8 +4059,8 @@ dependencies = [
 
 [[package]]
 name = "sophie-option-research"
-version = "0.2.0"
-source = { git = "https://github.com/haotianwudev/sophie-option-research#89b17be7cb7aefcb58021b3c14637fc0ca0c4f26" }
+version = "0.2.1"
+source = { git = "https://github.com/haotianwudev/sophie-option-research#d8980dd18b870f907d16acdf2a1975b65312d1e6" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain-core" },

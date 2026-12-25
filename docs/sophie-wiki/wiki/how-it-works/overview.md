@@ -31,6 +31,7 @@ This wiki has two parts. **How SOPHIE works** (these pages) says what each part 
 | The viewer: tabs, the research panel, runs and data | [[how-it-works/viewer-overview|The viewer]], [[how-it-works/research-panel|The research panel]], [[how-it-works/runs-and-data|Runs and Data]] |
 | Quant research: datasets, engines, runs, sweeps, studies | [[how-it-works/quant-research|Quant research]] |
 | The user's wiki and SOPHIE's own; NotebookLM; Telegram | [[how-it-works/wikis|The two wikis]], [[how-it-works/notebooklm|NotebookLM]], [[how-it-works/telegram|Telegram]] |
+| The data pipeline: its jobs, status, logs, dry runs and approved runs from any window | [[how-it-works/pipeline|The data pipeline]] |
 | Research plugins: papers, factor long/short, SPX options | [[how-it-works/paper-research|Paper research]], [[how-it-works/factor-research|Factor research]], [[how-it-works/option-research|Option research]] |
 
 For more detail than a page gives: `docs/MANUAL.md` in the repo (every command, key and setting).

@@ -47,6 +47,10 @@ SPX option strategy research as **studies**: the hypothesis and kill criteria fi
 - One SPX contract is about $600k notional on $100k capital, so betas against PUT read as about 3: leverage,
   not skill. Sizing to notional is still to build.
 
+## When the chain is stale
+`option_data_status` says so and points to [[how-it-works/pipeline|the data pipeline]]: `pipeline_status`,
+`pipeline_dry_run('spx-chain-sync')`, then a real sync only with your approval.
+
 ## Related
 - [[how-it-works/quant-research|Quant research: datasets, engines, runs]]
 - [[how-it-works/factor-research|Factor research]]
