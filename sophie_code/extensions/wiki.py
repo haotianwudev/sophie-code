@@ -315,6 +315,7 @@ def _format_frontmatter(
     topics: list[str] | None = None,
     related: list[str] | None = None,
     sources: list[str] | None = None,
+    extra: dict | None = None,
 ) -> str:
     lines = [
         "---",
@@ -336,8 +337,27 @@ def _format_frontmatter(
         lines.append("related: [" + ", ".join(_normalize_path(x) for x in related) + "]")
     if sources:
         lines.append("sources: [" + ", ".join(_yaml_quote(x) for x in sources) + "]")
+    for key, value in (extra or {}).items():
+        if key in MANAGED_FIELDS or value is None or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", str(key)):
+            continue
+        lines.append(f"{key}: {_yaml_value(value)}")
     lines.append("---")
     return "\n".join(lines)
+
+
+# Frontmatter keys write_page sets itself; any other key on a page (e.g. a plugin's `paper_status`) is kept.
+MANAGED_FIELDS = ("path", "title", "field", "type", "date", "summary", "labels", "topics", "related", "sources")
+
+
+def _yaml_value(value) -> str:
+    """A scalar or a flat list, in the forms parse_frontmatter reads back (no nested maps)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_yaml_quote(str(x)) for x in value) + "]"
+    return _yaml_quote(str(value))
 
 
 # ---------------------------------------------------------------------------- WikiStore
@@ -686,10 +706,17 @@ class WikiStore:
         sources: list[str] | None = None,
         log_action: str = "update",
         log_note: str = "",
+        extra: dict | None = None,
+        batch: bool = False,
     ) -> Path:
+        """Write a page (batch=True: leave index.md and log.md to the caller, for many pages at once). Frontmatter keys this method does not manage (MANAGED_FIELDS) are kept from the
+        page on disk; `extra` adds or changes such keys (None as a value removes one)."""
         norm = _normalize_path(path)
         target = self._safe_target(path)
         existed = target.exists()
+        kept = {k: v for k, v in (parse_frontmatter(target.read_text(encoding="utf-8", errors="replace"))[0]
+                                  if existed else {}).items() if k not in MANAGED_FIELDS}
+        kept.update(extra or {})
         target.parent.mkdir(parents=True, exist_ok=True)
         fm = _format_frontmatter(
             path=norm,
@@ -702,12 +729,30 @@ class WikiStore:
             topics=topics,
             related=related,
             sources=sources,
+            extra=kept,
         )
         target.write_text(f"{fm}\n\n{body.strip()}\n", encoding="utf-8")
+        if batch:
+            return target
         self.write_index()
         note = log_note or (f"Updated {norm} ({title})" if existed else f"Created {norm} ({title})")
         self.append_log(log_action, note)
         return target
+
+    def set_fields(self, path: str, fields: dict, body: str | None = None, log_action: str = "update",
+                   log_note: str = "", batch: bool = False) -> Path:
+        """Change some frontmatter keys of an existing page (and optionally its body) without restating
+        the rest: title, summary, labels and the other managed keys stay as they are."""
+        page = self.get_page(_normalize_path(path))
+        if page is None:
+            raise FileNotFoundError(f"no wiki page {path}")
+        meta = page.raw_frontmatter
+        return self.write_page(
+            path=page.path, title=page.title, body=page.body if body is None else body,
+            page_type=page.page_type, summary=str(meta.get("summary") or ""), labels=page.labels or None,
+            topics=page.topics or None, related=page.related or None, sources=page.sources or None,
+            log_action=log_action, log_note=log_note or f"Updated {page.path} fields: {', '.join(fields)}",
+            extra=fields, batch=batch)
 
     # ------------------------------------------------------------------ lint
 

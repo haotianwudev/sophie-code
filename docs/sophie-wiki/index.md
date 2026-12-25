@@ -1,6 +1,6 @@
 # Wiki Index
 
-_18 pages across 7 categories · updated 2026-12-24_
+_19 pages across 7 categories · updated 2026-12-24_
 
 ## architecture (4)
 
@@ -9,9 +9,10 @@ _18 pages across 7 categories · updated 2026-12-24_
 - [[architecture/settings-and-home|Settings and the home folder]] — Where SOPHIE keeps settings and data (~/sophie-code-cache), and how SOPHIE changes her own settings.
 - [[architecture/overview|SOPHIE: overview and architecture]] — What SOPHIE is, the packages it is built from, and how they fit together.
 
-## extensions (4)
+## extensions (5)
 
 - [[extensions/notebooklm|NotebookLM tools]] — The built-in NotebookLM plugin: list, use and create notebooks, add sources, ask grounded questions, generate artifacts.
+- [[extensions/paper-research|Paper research (sophie-paper-research)]] — The paper research plugin: papers as wiki pages with paper_* state, a SQLite history and backlog, 13 paper tools, scoring, strategy tests, /papers and the viewer's Papers tab.
 - [[extensions/plugins|Plugins and extension points]] — How plugins add tools, prompt sections, commands and subagents, which plugins are built in, and the other registries.
 - [[extensions/telegram|Telegram: SOPHIE from the phone]] — The Telegram bridge: a standalone bot or /remote attached to the live session, with tap-button approvals and projects.
 - [[extensions/wikis|The two wikis: the user's and SOPHIE's own]] — SOPHIE reads two LLM Wikis: the user's (wiki_* tools, SOPHIE_WIKI_DIR) for their subject, and her own (sophie_wiki_*) for questions about herself.

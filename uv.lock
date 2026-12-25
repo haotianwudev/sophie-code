@@ -3684,7 +3684,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.26.0"
+version = "0.27.0"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -3716,6 +3716,7 @@ all = [
     { name = "python-pptx" },
     { name = "pyyaml" },
     { name = "quantstats" },
+    { name = "sophie-paper-research" },
 ]
 anthropic = [
     { name = "langchain-anthropic" },
@@ -3742,6 +3743,9 @@ mcp = [
 ]
 ollama = [
     { name = "langchain-ollama" },
+]
+papers = [
+    { name = "sophie-paper-research" },
 ]
 quant = [
     { name = "duckdb" },
@@ -3782,10 +3786,16 @@ requires-dist = [
     { name = "python-pptx", marker = "extra == 'docs'", specifier = ">=1.0" },
     { name = "pyyaml", marker = "extra == 'quant'", specifier = ">=6" },
     { name = "quantstats", marker = "extra == 'quant'", specifier = ">=0.0.86" },
-    { name = "sophie-code", extras = ["ollama", "anthropic", "deepseek", "google", "docs", "mcp", "quant"], marker = "extra == 'all'" },
+    { name = "sophie-code", extras = ["ollama", "anthropic", "deepseek", "google", "docs", "mcp", "quant", "papers"], marker = "extra == 'all'" },
+    { name = "sophie-paper-research", marker = "extra == 'papers'", editable = "plugins/sophie-paper-research" },
     { name = "textual", specifier = ">=1.0" },
 ]
-provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "all", "dev"]
+provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "papers", "all", "dev"]
+
+[[package]]
+name = "sophie-paper-research"
+version = "0.1.0"
+source = { editable = "plugins/sophie-paper-research" }
 
 [[package]]
 name = "soupsieve"

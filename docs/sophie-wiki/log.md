@@ -25,3 +25,4 @@
 ## [2026-12-24] update | compact numbered lists; skill folders from Claude Code and Antigravity (SOPHIE_SKILL_DIRS)
 ## [2026-12-24] update | Updated quant/quant-research (Quant research: datasets, engines, runs)
 ## [2026-12-24] update | option chains: root filter, own spot, lost-day warnings, dataset status
+## [2026-12-24] ingest | extensions/paper-research: the paper research plugin

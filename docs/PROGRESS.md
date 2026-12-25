@@ -3,6 +3,46 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.27.0: paper research plugin (sophie-paper-research)
+
+**What changed**
+- **A separate package** `plugins/sophie-paper-research/` (`sophie_paper_research`), the `papers` extra (in
+  `all`), found through entry points: `sophie_code.plugins` (13 `paper_*` tools, prompt section, `/papers`)
+  and the new `sophie_code.viewer_tabs` (the viewer's **Papers** tab). Plan: `docs/plans/paper-research.md`.
+- **The library model:** a paper is its wiki `source` page; its state is flat `paper_*` frontmatter
+  (stage, score and criteria, claim, runs, verdict); `SOPHIE_HOME/papers/papers.sqlite` holds the index
+  (rebuilt from the pages), events (the progress trail), score history, tests and the backlog. Stages
+  candidate → fetched → read → summarized → scored → tested → verdict, never back.
+- **Tools:** `papers_status`, `paper_list`, `paper_find` (library + backlog + Semantic Scholar + arXiv),
+  `paper_fetch`* (PDF into raw/, never overwrites), `paper_read`, `paper_save`* (the page template; old page
+  backed up; citations into the backlog; review page rewritten), `paper_score` (rubric: relevance 30,
+  evidence 25, replicable 20, risk 15, novelty 10), `paper_ideas`, `paper_test` (a backtest linked to the
+  paper), `paper_verdict`, `paper_candidates`, `paper_candidate`, `papers_import`*.
+- **Core changes:** `WikiStore.write_page` keeps frontmatter keys it does not manage (`MANAGED_FIELDS`,
+  `extra=`, `batch=`), `set_fields`; `tools/web.py download()` (streamed, magic bytes, size cap, temp
+  file); viewer plugin tabs (`ViewerTab`, `viewer_tabs`, `tab_html`, `nav_with_tabs`). DESIGN rules 12c
+  (separate packages) and 12d (frontmatter kept).
+- **Your library imported:** the 40 option-writing pages took their `paper_*` fields from what they said
+  (256 fields; bodies untouched), the old review table's rationale became `paper_note`, 1,183 backlog rows
+  went into the database (10 topics), `synthesis/option-writing-paper-review` is now written from the index.
+  quant-wiki `SCHEMA.md` §3a documents the fields; the paper-library `paper-summary` skill now points at the
+  tools. Backups: `~/sophie-code-cache/papers/history/` (a wiki tarball, SCHEMA and the skill before).
+
+**Verified**
+- Full suite: 212 passed (8 of them the plugin's); `ruff --select F` clean. Plugin tests: frontmatter merge, the
+  rubric, backlog rows with `|` in titles, import (idempotent) → score → regenerate → test → verdict,
+  download refusals (landing page, existing file), a search source down, the plugin and viewer tab.
+- Live: dry run then the real import on quant-wiki (wiki lint: 0 broken links). Headless Chrome: the Papers
+  tab overview and a paper's page on the real library. Pilot regeneration by SOPHIE herself (local Qwen,
+  headless, `--project paper-library`): read all 49 pages of Bates (2008), rewrote the page in the template,
+  scored it 71/100, and corrected two errors of the old page (the Jackwerth kernel claim, the writers'
+  exposure figures).
+
+**Next**
+- Regenerate and score the other 39 option-writing pages the same way (a batch run), then the 32 PDFs in
+  raw/papers with no page; PDFs for the 8 pages without one; `paper_ideas` → first `paper_test`.
+- Not built yet from the plan: `pdf_info`, research bundle / NotebookLM lines, helper-model notes for long papers.
+
 ## 2026-12-24 — v0.26.0: option chains with root and their own spot; lost days and dataset status reported
 
 **What changed**

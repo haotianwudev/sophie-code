@@ -177,3 +177,51 @@ def web_fetch(url: str, max_chars: int = 20000) -> str:
     cut = f"\n\n[cut at {max_chars} of {len(body)} chars]" if len(body) > max_chars else ""
     more = f"\n[stopped reading at {MAX_FETCH_BYTES:,} bytes]" if truncated else ""
     return f"HTTP {r.status_code} {r.url}\n\n{body[:max_chars]}{cut}{more}"
+
+
+class DownloadError(ValueError):
+    """A download that was refused: wrong content, too big, or the target already exists."""
+
+
+def download(url: str, dest, magic: bytes | None = b"%PDF", max_bytes: int = 60_000_000,
+             overwrite: bool = False) -> dict:
+    """Save an http(s) URL to `dest` (a file path), streamed, at most `max_bytes`. `magic` = the bytes the
+    file must start with (a PDF by default), checked before anything is written; written to a temporary
+    file and renamed, so a failed download leaves nothing behind. Transient failures raise
+    TransientHTTPError like web_fetch; refusals raise DownloadError. Returns {path, bytes, url}."""
+    from pathlib import Path
+
+    dest = Path(dest)
+    if not url.startswith(("http://", "https://")):
+        raise DownloadError("only http(s) URLs can be downloaded")
+    if dest.exists() and not overwrite:
+        raise DownloadError(f"{dest.name} already exists")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
+    try:
+        with httpx.stream("GET", url, follow_redirects=True, timeout=60, headers=_UA) as r:
+            try:
+                r.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                _raise_transient(exc)
+                raise DownloadError(f"HTTP {r.status_code} {r.url}: {r.reason_phrase}") from exc
+            size, head = 0, b""
+            with open(tmp, "wb") as f:
+                for chunk in r.iter_bytes():
+                    if magic and len(head) < len(magic):
+                        head += chunk[: len(magic) - len(head)]
+                        if len(head) >= len(magic) and not head.startswith(magic):
+                            kind = r.headers.get("content-type", "unknown")
+                            raise DownloadError(f"not the expected file ({kind}, starts {head[:12]!r}); "
+                                                "the link may be a landing page, not the file")
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise DownloadError(f"larger than {max_bytes:,} bytes")
+                    f.write(chunk)
+            if magic and not head.startswith(magic):
+                raise DownloadError("empty or not the expected file")
+            final = str(r.url)
+        tmp.replace(dest)
+        return {"path": dest, "bytes": size, "url": final}
+    finally:
+        tmp.unlink(missing_ok=True)

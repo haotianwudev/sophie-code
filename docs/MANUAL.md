@@ -538,6 +538,31 @@ If NotebookLM is not signed in, just ask SOPHIE ("sign me in to NotebookLM"), or
 terminal window opens running `notebooklm login`; sign in with Google in the browser it opens, then tell
 SOPHIE you are done and she checks the status.
 
+### Paper research
+
+With a wiki set up, SOPHIE keeps your research papers in it (the `sophie-paper-research` plugin,
+installed with the `papers` extra, on by default). Each paper is a page in the wiki with its PDF in
+`raw/papers/`; its stage, score, backtests and verdict sit in the page's `paper_*` fields.
+
+| Ask / type | What happens |
+|---|---|
+| "where are we with the papers?" or `/papers next` | how many papers at each stage (candidate → fetched → read → summarized → scored → tested → verdict), what to do next, the backlog |
+| `/papers`, `/papers <n>` | the papers numbered by score; a paper's card and history |
+| "find the paper on why puts are expensive" | `paper_find`: your library, the backlog (~1,200 candidates), Semantic Scholar and arXiv |
+| "add it" | `paper_fetch` saves the PDF (asks first; never replaces a file), `paper_read` reads it, `paper_save` writes the page, `paper_score` scores it |
+| "regenerate the Bates 2008 page" | SOPHIE reads the old page and the PDF, writes the page again in the template, keeping what the paper supports |
+| "which papers should we test?" | `paper_ideas`: the best scored untested papers with their testable claim; `paper_test` runs the backtest and links it to the paper; `paper_verdict` records whether the claim held |
+
+**Score:** five criteria, 1-5 each, weighted into 0-100: relevance to what you trade 30%, quality of
+the evidence 25%, testable with SOPHIE's data 20%, risk spelled out 15%, novelty 10% (High ≥ 70, Medium
+≥ 45). Each page's Score section shows the breakdown and the reasons. Each field gets a ranked review
+page (`synthesis/option-writing-paper-review` for options) written from the scores.
+
+**Where things are:** the history, tests and backlog in `~/sophie-code-cache/papers/papers.sqlite`; a
+copy of every page before SOPHIE rewrites it in `~/sophie-code-cache/papers/history/`. The viewer's
+**Papers** tab shows the library by stage and score, each paper's page, score history and runs, and the
+backlog.
+
 ### Asking SOPHIE about herself
 
 SOPHIE has her own wiki (`docs/sophie-wiki/` in the repo, separate from yours): how each part works,

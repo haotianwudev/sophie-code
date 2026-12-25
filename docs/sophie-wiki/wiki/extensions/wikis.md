@@ -18,6 +18,8 @@ Both follow the LLM Wiki layout: `wiki/<field>/<slug>.md` pages, `index.md`, `lo
 index, search, section search, outline, read, links, log, lint, and write tools that ask first. Its prompt says
 to search the wiki before the web. Browsed in the viewer's Wiki tab.
 
+Research papers in it are run by the [[extensions/paper-research|paper research plugin]].
+
 ## SOPHIE's own wiki
 `docs/sophie-wiki/` in the repo (`extensions/selfwiki.py`): pages like this one, about SOPHIE herself. Read-only
 tools `sophie_wiki_*` (made by `make_wiki_tools(prefix=..., read_only=True)`), and a prompt section that sends

@@ -33,7 +33,8 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
 from sophie_code.extensions import wiki_viewer
@@ -438,6 +439,47 @@ ADOPT_JS = """if (document.documentElement.getAttribute("data-prefs") === "new")
 
 
 # The toggle every tab page carries: flips data-theme and saves it on the server.
+# ---- tabs from plugins -------------------------------------------------------------------------
+# A package adds a viewer tab with an entry point in this group whose target returns a ViewerTab
+# (e.g. sophie-paper-research's Papers tab). The viewer loads them itself, so the tab is there whether
+# the viewer was opened from SOPHIE or on its own.
+VIEWER_TAB_GROUP = "sophie_code.viewer_tabs"
+
+
+@dataclass(frozen=True)
+class ViewerTab:
+    name: str                     # the nav label
+    path: str                     # the page, e.g. "/papers"
+    body: Callable[[], str]       # the page from <body> on; tab_html adds the shared head and stylesheet
+    api_prefix: str               # GET routes under this prefix go to `api`
+    api: Callable[[str, dict, Any, Any], tuple[int, Any]]   # (route, query, home, wiki store) -> (status, JSON)
+
+
+def viewer_tabs() -> list[ViewerTab]:
+    from importlib.metadata import entry_points
+
+    tabs = []
+    for ep in entry_points(group=VIEWER_TAB_GROUP):
+        try:
+            tab = ep.load()()
+        except Exception:  # noqa: BLE001 - one broken tab must not take the viewer down
+            continue
+        if isinstance(tab, ViewerTab):
+            tabs.append(tab)
+    return tabs
+
+
+def tab_html(title: str, body: str) -> str:
+    """A plugin tab's page: the Data tab's head (stylesheet, theme) with the tab's own body."""
+    return _SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", f"SOPHIE Viewer — {title}") + body
+
+
+def nav_with_tabs(html: str, tabs: list[ViewerTab]) -> str:
+    """Every page's nav, plus a link to each plugin tab it does not have yet."""
+    links = "".join(f'<a href="{t.path}">{t.name}</a>' for t in tabs if f'href="{t.path}"' not in html)
+    return html.replace("</nav>", links + "</nav>", 1) if links else html
+
+
 # Helpers every tab's script uses, put in place of __COMMON_JS__ by UnifiedViewerServer.page.
 COMMON_JS = r'''const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));'''
 
@@ -611,7 +653,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             # Root: Wiki if available, else SQLite explorer
             if route in ("/", "/index.html"):
                 if store is not None:
-                    self._send(200, with_prefs(_wiki_html_with_sqlite_link(server_obj.has_runs),
+                    self._send(200, with_prefs(nav_with_tabs(_wiki_html_with_sqlite_link(server_obj.has_runs), server_obj.tabs),
                                                load_prefs(server_obj.home), prefs_saved(server_obj.home)
                                                ).encode("utf-8"), "text/html; charset=utf-8")
                 else:
@@ -620,6 +662,17 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             if route in ("/sqlite", "/sqlite/"):
                 self._send(200, server_obj.page(_SQLITE_HTML), "text/html; charset=utf-8")
                 return
+            for tab in server_obj.tabs:
+                if route in (tab.path, tab.path + "/"):
+                    self._send(200, server_obj.page(tab_html(tab.name, tab.body())), "text/html; charset=utf-8")
+                    return
+                if route.startswith(tab.api_prefix):
+                    try:
+                        code, data = tab.api(route, qs, server_obj.home, server_obj.store)
+                    except Exception as exc:  # noqa: BLE001 - a plugin error is a 500, not a dead viewer
+                        code, data = 500, {"error": f"{type(exc).__name__}: {exc}"}
+                    self._json(code, data)
+                    return
             if route in ("/runs", "/runs/"):
                 if not server_obj.has_runs:
                     self._json(404, {"error": "quant runs need the quant extra"})
@@ -814,6 +867,7 @@ class UnifiedViewerServer:
         self.cwd = cwd.resolve()
         self.store = store
         self.has_runs = home is not None and quant_available()
+        self.tabs = viewer_tabs()
         self.extra_dbs: list[Path] = []
         self._dbs_lock = threading.Lock()
         self._dbs = discover_sqlite_dbs(home, self.cwd, self.extra_dbs)
@@ -827,7 +881,7 @@ class UnifiedViewerServer:
 
     def page(self, html: str) -> bytes:
         """A tab page with the nav set to what this server has and the saved theme applied."""
-        html = (with_prefs(html, load_prefs(self.home), prefs_saved(self.home))
+        html = (with_prefs(nav_with_tabs(html, self.tabs), load_prefs(self.home), prefs_saved(self.home))
                 .replace("</body>", THEME_SCRIPT.replace("__ADOPT__", ADOPT_JS) + "</body>", 1))
         return (html.replace("__COMMON_JS__", COMMON_JS).replace("__HAS_WIKI__", "true" if self.store is not None else "false")
                 .replace("__HAS_RUNS__", "true" if self.has_runs else "false").encode("utf-8"))

@@ -19,6 +19,11 @@ MCP servers, the user's wiki, SOPHIE's own wiki (`selfwiki`), the viewer, Notebo
 installed), quant, and projects (when one is open). Others come from the `sophie_code.plugins` entry point,
 `--plugin` or `SOPHIE_PLUGINS`; a broken one is reported, never fatal.
 
+## Separate packages
+A large domain is its own package in `plugins/<name>/`, found through entry points: `sophie_code.plugins`
+(tools, prompt, commands) and `sophie_code.viewer_tabs` (a viewer tab). The first is
+[[extensions/paper-research|paper research]].
+
 ## Other registries
 Providers (`@register`), search backends (`@search_backend`), commands (`@command`), document readers
 (`@reader`), backtest engines (`quant/engines`).
@@ -26,3 +31,4 @@ Providers (`@register`), search backends (`@search_backend`), commands (`@comman
 ## Related
 - [[extensions/wikis|The two wikis]]
 - [[extensions/notebooklm|NotebookLM tools]]
+- [[extensions/paper-research|Paper research]]

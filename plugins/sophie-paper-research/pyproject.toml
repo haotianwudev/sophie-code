@@ -1,0 +1,23 @@
+[project]
+name = "sophie-paper-research"
+version = "0.1.0"
+description = "Paper research for SOPHIE: find, fetch, read, summarize, score and test research papers in an LLM Wiki."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# Runs inside SOPHIE (sophie-code), which provides httpx, langchain-core and the wiki; it is installed as
+# sophie-code's `papers` extra, so it does not depend on sophie-code itself (no cycle).
+dependencies = []
+
+[project.entry-points."sophie_code.plugins"]
+papers = "sophie_paper_research.plugin:load"
+
+[project.entry-points."sophie_code.viewer_tabs"]
+papers = "sophie_paper_research.viewer:tab"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sophie_paper_research"]
