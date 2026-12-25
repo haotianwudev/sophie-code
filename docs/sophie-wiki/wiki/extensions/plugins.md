@@ -7,7 +7,7 @@ date: 2026-12-24
 summary: "How plugins add tools, prompt sections, commands and subagents, which plugins are built in, and the other registries."
 labels: ["SOPHIE"]
 topics: ["plugins", "BUILTIN", "entry points", "registries"]
-related: [architecture/overview, extensions/wikis, extensions/notebooklm]
+related: [architecture/overview, extensions/notebooklm, extensions/wikis, quant/option-research]
 ---
 
 ## Overview
@@ -22,7 +22,8 @@ installed), quant, and projects (when one is open). Others come from the `sophie
 ## Separate packages
 A large domain is its own package (in `plugins/<name>/`, or its own repo installed from GitHub), found through entry points: `sophie_code.plugins`
 (tools, prompt, commands) and `sophie_code.viewer_tabs` (a viewer tab). The first is
-[[extensions/paper-research|paper research]].
+[[extensions/paper-research|paper research]]; others are [[extensions/factor-research|factor research]] and
+[[quant/option-research|option research]] (each also adds a backtest engine through `sophie_code.quant_engines`).
 
 ## Other registries
 Providers (`@register`), search backends (`@search_backend`), commands (`@command`), document readers
@@ -32,3 +33,4 @@ Providers (`@register`), search backends (`@search_backend`), commands (`@comman
 - [[extensions/wikis|The two wikis]]
 - [[extensions/notebooklm|NotebookLM tools]]
 - [[extensions/paper-research|Paper research]]
+- [[quant/option-research|Option research]]

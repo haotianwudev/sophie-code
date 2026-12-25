@@ -7,7 +7,7 @@ date: 2026-12-24
 summary: "How SOPHIE runs backtests from specs on tested engines (optopsy, qlib), with shared metrics, red flags, sweeps and one results store."
 labels: ["SOPHIE"]
 topics: ["backtest", "dataset status", "datasets", "fundamentals", "membership", "optopsy", "point in time", "qlib", "red flags", "root", "spec", "spot", "sweep"]
-related: [extensions/factor-research, projects/projects-and-progress, viewer/runs-and-data]
+related: [extensions/factor-research, projects/projects-and-progress, quant/option-research, viewer/runs-and-data]
 ---
 
 ## Overview
@@ -32,7 +32,8 @@ metrics and red flags to every result and stores it (`quant/runner.py:run_spec`)
   prices skipped and counted (the reply says how many: a survivors-only price source lacks delisted stocks);
   a `sector` column on bars becomes `$sector`. First step of the factor long/short plan; the rest is the [[extensions/factor-research|factor research plugin]].
 - **Engines** (`quant/engines/`): `options` (optopsy, in process; closed-trade equity) and `qlib` (its own Python
-  environment, run through a worker script).
+  environment, run through a worker script). Plugins add more: `options_roll` (short-put rolls, marked daily) from the
+  [[quant/option-research|option research plugin]], `qlib_ls` from the factor research plugin.
 - **Runs** (`quant/store.py`): content-addressed run ids; `runs.sqlite` plus equity and trades Parquet; tagged
   with projects.
 - **Out of sample:** `oos_start` in the spec splits in-sample and out-of-sample metrics.

@@ -3,6 +3,29 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — docs: the option research plugin (sophie-option-research is now a plugin repo)
+
+**What changed**
+- `F:\workspace\sophie-option-research` (github.com/haotianwudev/sophie-option-research) is now a SOPHIE plugin
+  package, installed into SOPHIE's venv by hand like sophie-factor-research (no change to this repo's lock):
+  - `option_*` tools and `/options`;
+  - the `options_roll` engine, marked daily (`sophie_code.quant_engines`);
+  - the Options viewer tab (`sophie_code.viewer_tabs`).
+  The old platform is in `legacy/` there. DESIGN 12c, MANUAL §14 and SOPHIE's wiki
+  (`quant/option-research`) describe it. The plan formerly in `docs/plans/` is the plugin repo's `docs/PLAN.md`.
+
+**Verified** (in the plugin repo; see its docs/PROGRESS.md)
+- 18 offline tests.
+- Live through SOPHIE on Qwen:
+  - data status, two roll-engine runs and option_metrics, from one request;
+  - a study created and run in-sample in the `spx-option-research` project;
+  - a throwaway study taken through every stage to a holdout verdict.
+- The Options tab, served by the real viewer, screenshotted.
+- Publishing against the real Postgres, in a rolled-back transaction.
+
+**Next**
+- Daily marking for the core `options` engine and notional-aware sizing (`docs/plans/options-research.md`).
+
 ## 2026-12-24 — v0.27.3: SOPHIE runs slash commands herself; paper research checked end to end
 
 **What changed**

@@ -82,6 +82,11 @@ real mistake or a decision the user made; the details are in the sections named.
       removes it, so reinstall after one). Besides tools it adds a backtest engine, `qlib_ls`, through
       `sophie_code.quant_engines`: an `IsolatedEngine` whose worker lives in the plugin, so `backtest`,
       `sweep`, `runs` and the Runs tab work on it unchanged.
+    - the same way, **`sophie-option-research`** (github.com/haotianwudev/sophie-option-research, local
+      `F:\workspace\sophie-option-research`; a standalone platform until 2026-12-24, now in `legacy/` there):
+      the `option_*` tools and `/options`, the `options_roll` engine (short-put roll campaigns marked to market
+      daily) through `sophie_code.quant_engines`, and the viewer's Options tab through `sophie_code.viewer_tabs`.
+      Its studies use the factor plan's strategy record shape (`<project>/strategies/<name>/`).
     SOPHIE's wiki documents each.
 12d. **Wiki pages keep frontmatter they don't manage**: `WikiStore.write_page` keeps every key outside
     `MANAGED_FIELDS` and takes `extra=`; `set_fields` changes a few keys. A plugin's state on a page is flat

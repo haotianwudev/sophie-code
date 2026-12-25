@@ -1,6 +1,6 @@
 # Wiki Index
 
-_20 pages across 7 categories · updated 2026-12-24_
+_21 pages across 7 categories · updated 2026-12-24_
 
 ## architecture (4)
 
@@ -33,8 +33,9 @@ _20 pages across 7 categories · updated 2026-12-24_
 - [[projects/projects-and-progress|Projects, progress and auto-save]] — Projects keep a piece of work's skills, progress log, conversations and runs, and pick it up next session; progress is auto-saved after every turn.
 - [[projects/research-bundle-notebooklm|The research bundle and NotebookLM]] — How a project becomes one bundle.md for Google NotebookLM, and the steps to add it as a source and have NotebookLM summarize it.
 
-## quant (1)
+## quant (2)
 
+- [[quant/option-research|Option research (sophie-option-research)]] — The SPX option research plugin, a standalone repo: studies (hypothesis and kill criteria first, in-sample, walk-forward, one holdout), the daily-marked roll engine, option metrics, the Options tab, first findings.
 - [[quant/quant-research|Quant research: datasets, engines, runs]] — How SOPHIE runs backtests from specs on tested engines (optopsy, qlib), with shared metrics, red flags, sweeps and one results store.
 
 ## viewer (3)

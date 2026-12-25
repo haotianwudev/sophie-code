@@ -554,6 +554,22 @@ the point-in-time S&P 500 equity panel (`equity_panel_status`, `equity_panel_syn
 `sp500_fund`, `sp500_membership`) and, as it grows, the factor long/short layers. For EDGAR fundamentals add
 `SEC_USER_AGENT='<name> <email>'` to `.env`. Its README has the details and limits.
 
+### Option research
+
+A separate repo, [sophie-option-research](https://github.com/haotianwudev/sophie-option-research): install it into
+SOPHIE once with `uv pip install -e F:\workspace\sophie-option-research --python F:\workspace\sophie-code\.venv`
+(again after a full `uv sync`). Ask in plain words: "is the option data current?", "compare no-roll vs defensive
+rolls on SPXW short puts 2024-2026", "set up a study: selling puts only when the VRP is rich beats selling every
+month". It adds:
+- **studies**, run in a fixed order: the hypothesis and kill criteria first, then in-sample variants, an optional
+  walk-forward, and ONE holdout that decides accepted or rejected. Each study has a record, `STRATEGY.md`, in the
+  open project's `strategies/<name>/`. `/options` lists them; the viewer's **Options** tab shows them with the
+  chain's coverage and freshness.
+- the `options_roll` engine: short puts with defensive, offensive or time rolls, marked to market every day.
+- `option_metrics` (premium capture, return on margin, vs the PUT index, by regime), `option_sizing`,
+  `option_walk_forward`, `option_metalabel`, and `option_data_refresh` / `option_publish` (both ask first).
+Datasets: `spx_chain` (kept current by sophie-pipeline), `spx_features`, `cboe_put`, `bxm`.
+
 ### Paper research
 
 With a wiki set up, SOPHIE keeps your research papers in it (the
