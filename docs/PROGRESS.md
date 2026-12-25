@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.28.4: SOPHIE locks sophie-option-research 0.2.3
+
+**What changed**
+- `options_roll` can close early by delta (`close_below_delta` / `close_min_dte`, `close_above_delta`) and cap open
+  campaigns (`max_open`); `spx_features` gains rolling columns (`ret_126d`, RSI 6/12 3-day change, 5/10-day
+  max/min, `vix_max_10d`, `vix_ratio_max_10d`). Wiki `how-it-works/option-research` updated.
+
+**Verified**
+- Plugin suite (22) and SOPHIE's offline suite green.
+
 ## 2026-12-24 — v0.28.3: SOPHIE locks sophie-option-research 0.2.2 (RSI(6) and RSI(12) features)
 
 **What changed**

@@ -6,7 +6,7 @@ type: component
 date: 2026-12-24
 summary: "The SPX option research plugin: studies (hypothesis and kill criteria first, in-sample, walk-forward, one holdout), the daily-marked roll engine, option metrics, the Options tab, first findings."
 labels: ["SOPHIE"]
-topics: ["option research", "options_roll", "option_study", "holdout", "kill criteria", "premium capture", "spx_features", "cboe_put", "walk-forward", "meta-labeling", "plugin repo", "STRATEGY.md", "rsi6", "rsi12"]
+topics: ["option research", "options_roll", "option_study", "holdout", "kill criteria", "premium capture", "spx_features", "cboe_put", "walk-forward", "meta-labeling", "plugin repo", "STRATEGY.md", "rsi6", "rsi12", "max_open", "close_below_delta"]
 related: [how-it-works/factor-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
@@ -31,10 +31,10 @@ SPX option strategy research as **studies**: the hypothesis and kill criteria fi
   worst trade / average credit, return on margin, exposure, vs a benchmark, by feature quintile at entry),
   `option_sizing` (fixed / VIX-scaled / half-Kelly), `option_walk_forward`, `option_metalabel` (LightGBM, purged
   and embargoed CV, shuffled-label leakage check), `option_publish`* (* asks first).
-- **Engine `options_roll`:** short-put campaigns with defensive, offensive or time rolls; every open leg marked
+- **Engine `options_roll`:** short-put campaigns with defensive, offensive or time rolls, early closes by delta (`close_below_delta` buys back a decayed put with more than `close_min_dte` left; `close_above_delta` closes at the money) and a cap on open campaigns (`max_open`; a put in run-off frees its slot); every open leg marked
   at each close (`equity_basis` daily), fills at a share of the half-spread (`fill_ratio`), commission,
   expiry at the chain's spot. Read `backtest_guide("options_roll")`.
-- **Data:** `spx_features` (VIX rank, RSI 6/12/14 as `rsi6`/`rsi12`/`rsi14`, VRP and its z-score, term slope, trend, ATM IV and its rank from the
+- **Data:** `spx_features` (VIX rank, RSI 6/12/14 as `rsi6`/`rsi12`/`rsi14`, rolling columns for look-back signals (`ret_126d`, `rsi12_chg_3d`, `rsi12_max_5d`, `rsi12_min_10d` and the RSI(6) twins, `vix_max_10d`, `vix_ratio_max_10d`; an entry filter is a pandas query, so it cannot shift or roll), VRP and its z-score, term slope, trend, ATM IV and its rank from the
   chain's own `iv`; values known at each close), `cboe_put` / `bxm` from Cboe's history files. Caches only grow.
 - **Viewer:** the Options tab lists studies across projects with their records, and the chain's coverage by
   year and root with each source's span.
