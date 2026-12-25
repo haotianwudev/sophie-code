@@ -126,7 +126,7 @@ turns so the conversation fits.
 The full screen:
 
 ```
- SOPHIE banner · cwd · model · home · plugins
+ SOPHIE banner · cwd · model · home · plugins (a grid: name + short status; what needs you in yellow)
  > your message
  ▼ ∴ Thought for 3s                       ← the model's thinking, in lavender, shown in full
      The user wants… (click the title or press Ctrl+R to fold)
@@ -225,7 +225,7 @@ commands included):
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
 | `/remember [text]` | add to memory; with no text, SOPHIE saves what it learned |
 | `/agents` | list subagents |
-| `/plugins` | loaded plugins and load errors |
+| `/plugins` | loaded plugins as a table (status, tools, commands, subagents) and load errors |
 | `/tokens` | token usage |
 | `/quit`, `/exit` | quit |
 | `!cmd` | run a shell command yourself (no model involved) |
@@ -479,6 +479,11 @@ and its default skills are in her instructions, so “continue” is enough.
   start of every session. Personal and workspace skills can be defaults too.
 - **Runs:** every backtest and sweep made in a project is tagged with it; the viewer's Projects tab
   and `/viewer runs?project=<name>` list them.
+- **Research summaries are wiki pages, one copy each:** a study's findings or NotebookLM's explanation of the
+  bundle is saved with `project_research_save` as `synthesis/<project>-<topic>` in your wiki (marked
+  `project: <slug>`), never as a file in the project folder. The Projects tab shows those pages under
+  "Research summaries · from the wiki", rendered as the Wiki tab renders them; a link opens the page there
+  (`/?page=<field/slug>`). Paper summaries already work this way: each paper is its own wiki page.
 - **Conversations:** each one is recorded with its title; `/resume` or `/project resume` reopens them.
 - From a terminal: `sophie --project "spx puts"` (also opens the project's viewer page).
 
@@ -521,7 +526,9 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
 - **Format:** pages live at `wiki/<category>/<slug>.md` with `[[category/slug|Title]]` wikilinks
   and `related:` frontmatter. `raw/` is never modified.
 - **Web viewer:** `/viewer` (Wiki tab) opens a local read-only browser UI (`127.0.0.1`) with
-  full-text search, category filters, clickable wikilinks, KaTeX math, outline TOC,
+  full-text search, category filters, clickable wikilinks, KaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`;
+  `\$` is a dollar sign, also inside math; the Papers, Factors, Options and Projects tabs render math the same
+  way), outline TOC,
   outbound/backlink/suggested link rails, `CATALOG.md` / `catalogs/*.md` browsing, `raw/` file
   search, lint health and log history. A switch beside the wiki's name changes to SOPHIE's own wiki
   (`/?wiki=sophie`, read-only: how SOPHIE works and how she is built) and back; with no wiki of your own the
@@ -711,7 +718,9 @@ def load(ctx: PluginContext) -> Plugin:
         subagents=[{"name": "analyst", "description": "Answers questions about our sales data.",
                     "system_prompt": "...", "tools": [...]}],
         prompt="## My data\nDelegate sales questions to `analyst`.",
-        banner="mydata  analyst",
+        banner="mydata  analyst",        # one line: /plugins
+        badge="3 tables",                 # a few words beside the name in the startup grid
+        attention="",                     # what only the user can fix ("not signed in: /x login"), in yellow
     )
 ```
 

@@ -170,6 +170,18 @@ def _as_list(value) -> list[str]:
     return []
 
 
+# TeX passed through JSON unescaped turns into control characters: "\text" -> TAB + "ext", "\alpha" -> BEL,
+# "\right" -> CR, "\frac" -> FF, "\beta" -> BS, "\vec" -> VT. None belongs in a page, so write_page puts the
+# backslash back (a tab only between a non-space and a lowercase letter: indentation and tables stay).
+_CTRL_TEX = {"\a": "\\a", "\b": "\\b", "\f": "\\f", "\v": "\\v"}
+
+
+def repair_tex_escapes(text: str) -> str:
+    text = re.sub(r"[\a\b\f\v]", lambda m: _CTRL_TEX[m.group(0)], text)
+    text = re.sub(r"\r(?!\n)", r"\\r", text)
+    return re.sub(r"(?<=[^\s|])\t(?=[a-z])", r"\\t", text)
+
+
 def _first_summary(body: str, limit: int = 180) -> str:
     """First prose paragraph as a fallback one-line summary."""
     in_fence = False
@@ -740,7 +752,7 @@ class WikiStore:
             sources=sources,
             extra=kept,
         )
-        target.write_text(f"{fm}\n\n{body.strip()}\n", encoding="utf-8")
+        target.write_text(f"{fm}\n\n{repair_tex_escapes(body).strip()}\n", encoding="utf-8")
         if batch:
             return target
         self.write_index()
@@ -1111,4 +1123,5 @@ def load(ctx: PluginContext) -> Plugin | None:
         commands=[_command(store)],
         status=store.status_label,
         banner=store.banner_line(),
+        badge=f"{sum(store.categories().values())} pages",
     )

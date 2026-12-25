@@ -26,6 +26,7 @@ from __future__ import annotations
 import dataclasses
 import random
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -58,6 +59,7 @@ from sophie_code.config import Settings
 from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
 from sophie_code.ui.commands import COMMANDS, run_skill
 from sophie_code.core.messages import REMINDER, reasoning_of, text_of
+from sophie_code.core.text import columns
 from sophie_code.tools import documents
 from sophie_code.core import command_bridge, titles, transcript
 from sophie_code.core.errors import MAX_RECOVERY, needs_user
@@ -213,14 +215,25 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             f"  [b]model[/]   {s.provider}/{s.model}  [dim](thinking {'on' if s.think else 'off'})[/]",
             f"  [b]home[/]    {escape(str(s.home))}  [dim](settings: .env)[/]",
         ]
-        for p in a.plugins:
-            lines.append(f"  [b]plugin[/]  {escape(p.banner or p.name)}")
+        lines += self._plugin_lines(a.plugins)
         if a.as_of:
             lines.append(f"  [b yellow]as_of   {a.as_of}  (point-in-time, shell off)[/]")
         elif not a.shell:
             lines.append("  [b yellow]shell off[/]")
         lines.append("\n  [dim]/help for commands · Shift+Tab mode (ask/auto/plan) · Esc or Ctrl+C interrupt · Ctrl+D quit[/]")
         return "\n".join(lines)
+
+    def _plugin_lines(self, plugins) -> list[str]:
+        """The plugins as a grid of names with their badges (not one line each), then what needs the user."""
+        if not plugins:
+            return []
+        width = max(40, (self.size.width or shutil.get_terminal_size((100, 24)).columns) - 11)
+        cells = [(f"{p.name} {p.badge}".strip(),
+                  f"[b]{escape(p.name)}[/]" + (f" [dim]{escape(p.badge)}[/]" if p.badge else "")) for p in plugins]
+        grid = columns(cells, width)
+        lines = [("  [b]plugins[/] " if i == 0 else "          ") + row for i, row in enumerate(grid)]
+        lines += [f"          [yellow]! {escape(p.name)}: {escape(p.attention)}[/]" for p in plugins if p.attention]
+        return lines
 
     def _status(self) -> None:
         if not self.query("#status"):  # timers can fire while the app shuts down

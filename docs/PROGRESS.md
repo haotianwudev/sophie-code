@@ -3,6 +3,27 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.15: formulas everywhere in the viewer; research summaries live in the wiki; plugin grid
+
+- **Math:** one renderer (`wiki_viewer.MATH_JS`) for the Wiki tab and every other tab (`COMMON_JS` `mdRender`:
+  Papers, Factors, Options, Projects had no math at all). `\$` is a dollar sign, also inside math; prices like
+  "$5 and $10" and bold text stay text; `$$` blocks under list items and `|` inside formulas in tables work;
+  KaTeX (SRI-pinned) loads on first use and upgrades what was drawn before it arrived. Audit of the 174
+  quant-wiki pages with math in headless Chromium: 25 pages with problems → 0 (3,118 formulas, no KaTeX errors);
+  Papers tab 37 pages, 0. `WikiStore.write_page` repairs TeX that went through JSON unescaped (`\text` → TAB…,
+  `repair_tex_escapes`); two quant-wiki pages corrupted that way and two with typos were fixed by hand.
+- **Research summaries, one copy:** `projects/research.py` + the `project_research_save` tool write a project's
+  findings / NotebookLM explanation as a wiki `synthesis` page with `project: <slug>`; the project prompt lists
+  them, the NotebookLM next step saves there, the Projects tab shows them from the wiki (`?page=` opens one in
+  the Wiki tab). spx-write-rules' `plan/findings-rule-studies.md` and `plan/notebooklm-explanation.md` moved to
+  `synthesis/spx-write-rules-rule-studies` and `-notebooklm-explanation` (files removed). Papers were already
+  wiki-first.
+- **Plugins:** the banner shows plugins as a grid (name + `Plugin.badge`), with `Plugin.attention` in yellow,
+  instead of one line each; `/plugins` is a table. Built-ins set badges (wiki pages, quant datasets, mcp servers,
+  notebooklm ready, project name); the research plugins still show their name only.
+- **Verified:** suite green (231, `tests/test_display.py` new); the viewer audit above; banner printed at 110
+  and 70 columns.
+
 ## 2026-12-25 — v0.28.14: SOPHIE locks sophie-factor-research 0.10.0 (external factors, attribution)
 
 - **Plugin 0.10.0:** the free factor files in `D:\sophie-data\external_factors` become the `us_factors` series

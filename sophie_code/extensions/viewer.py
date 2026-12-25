@@ -565,24 +565,35 @@ def nav_with_tabs(html: str, tabs: list[ViewerTab]) -> str:
 
 
 # Helpers every tab's script uses, put in place of __COMMON_JS__ by UnifiedViewerServer.page.
-COMMON_JS = r"""const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+COMMON_JS = r"""__MATH_JS__
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // Markdown for records, pages and progress logs: # to ### headings, - / * bullets, tables, **bold**, `code`,
 // _italics_, [text](https://…) links, a 12-hex `run id` links to the Runs tab; [[path|text]] goes through
-// opts.wikilink(path, text) (default: the text). Escaped first, so page text can never inject markup.
+// opts.wikilink(path, text) (default: the text); $…$ / $$…$$ math through KaTeX (MATH_JS). Escaped first, so page
+// text can never inject markup.
 function mdRender(text, opts = {}) {
   const wl = opts.wikilink || ((path, t) => `<span class="link">${t || path}</span>`);
-  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+  const inline = s => withMath(s, inlineText);
+  const inlineText = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/`([0-9a-f]{12})`/g, `<a class="link" href="/runs?id=$1"><code>$1</code></a>`)
     .replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;:])/g, "$1<em>$2</em>")
     .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, (m, p, t) => wl(p, t)).replace(/\[\[([^\]]+)\]\]/g, (m, p) => wl(p, ""))
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, `<a class="link" href="$2" target="_blank" rel="noopener">$1</a>`);
   const out = []; let table = null;
-  for (const line of String(text ?? "").split("\n")) {
+  const lines = String(text ?? "").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const block = mathBlockOpen(line) ? mathBlock(lines, i) : null;
+    if (block) {
+      if (table) { out.push(table + "</tbody></table></div>"); table = null; }
+      out.push(`<div style="overflow-x:auto">${renderMath(block[0].trim(), true)}</div>`);
+      i = block[1] - 1; continue;
+    }
     if (/^\|/.test(line)) {
       if (/^\|[\s:|-]+\|$/.test(line.trim())) continue;
-      const cells = line.trim().replace(/^\||\|$/g, "").split("|");
-      if (!table) { table = `<div class="table-wrap"><table><thead><tr>${cells.map(c => `<th>${inline(c.trim())}</th>`).join("")}</tr></thead><tbody>`; continue; }
-      table += `<tr>${cells.map(c => `<td>${inline(c.trim())}</td>`).join("")}</tr>`; continue;
+      const cells = splitCells(line);
+      if (!table) { table = `<div class="table-wrap"><table><thead><tr>${cells.map(c => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>`; continue; }
+      table += `<tr>${cells.map(c => `<td>${inline(c)}</td>`).join("")}</tr>`; continue;
     }
     if (table) { out.push(table + "</tbody></table></div>"); table = null; }
     if (/^### /.test(line)) out.push(`<h4 style="margin:12px 0 4px">${inline(line.slice(4))}</h4>`);
@@ -598,6 +609,7 @@ function mdRender(text, opts = {}) {
 function stageStrip(stages, current) {
   return stages.map(s => `<span style="padding:2px 7px;border-radius:6px;font-size:11px;${s === current ? "background:var(--accent-soft);color:var(--accent);font-weight:700" : "color:var(--muted)"}">${esc(s)}</span>`).join("›");
 }"""
+COMMON_JS = COMMON_JS.replace("__MATH_JS__", wiki_viewer.MATH_JS)
 
 THEME_SCRIPT = r"""<script>
 (function () {
@@ -814,7 +826,8 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 from sophie_code.projects.views import project_payload
 
                 slug = qs.get("slug", [""])[0]
-                data = project_payload(server_obj.home, slug) if slug.replace("-", "").isalnum() else None
+                data = (project_payload(server_obj.home, slug, server_obj.store)
+                        if slug.replace("-", "").isalnum() else None)
                 self._json(200, data) if data is not None else self._json(404, {"error": "project not found"})
                 return
             if route in ("/projects/bundle", "/projects/file", "/api/project/delete-plan") and server_obj.home is not None:
@@ -1672,7 +1685,7 @@ if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
 __COMMON_JS__
 const pct = v => v == null ? "-" : (v * 100).toFixed(1) + "%";
 const num = v => v == null ? "-" : (Math.abs(v) >= 100 ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : v.toFixed(3));
-const md = text => mdRender(text);  // the progress log: the shared renderer (COMMON_JS)
+const md = text => mdRender(text, {wikilink: (path, t) => `<a class="link" href="/?page=${encodeURIComponent(path)}">${t || path}</a>`});  // progress and research: the shared renderer (COMMON_JS); [[links]] open the Wiki tab
 async function load(keepDetail) {
   const res = await fetch("/api/projects").then(r => r.json());
   const el = document.getElementById("projList");
@@ -1738,6 +1751,17 @@ async function show(slug) {
     (files.length ? `<table><thead><tr><th>file</th><th>kind</th><th>size</th></tr></thead><tbody>` + files.map(f =>
         `<tr><td><a class="link" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table>`
       : `<div class="muted">None yet: when NotebookLM finishes an audio overview, report, quiz…, SOPHIE copies it here (<code>nlm_artifacts</code>).</div>`) + `</div>`;
+  // Research summaries are wiki pages (projects/research.py): shown here as the wiki has them, one copy.
+  const wikiLink = r => `<a class="link" href="/?page=${encodeURIComponent(r.path)}">${esc(r.path)}</a>`;
+  const research = p.research || [];
+  const researchCard = `<div class="card"><div class="label">Research summaries (${research.length}) · from the wiki</div>` +
+    (research.length ? research.map((r, i) =>
+      `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary style="cursor:pointer"><strong>${esc(r.title)}</strong> ` +
+      `<span class="muted">${esc(r.date)} · ${wikiLink(r)}</span></summary>` +
+      (r.summary ? `<div class="muted" style="margin:6px 0">${esc(r.summary)}</div>` : "") +
+      `<div style="margin-top:6px;font-size:13.5px;line-height:1.6">${md(r.body)}</div></details>`).join("")
+      : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves a project's findings and NotebookLM's explanation as wiki pages (<code>project_research_save</code>) and they show here."
+                                          : "No wiki is configured (SOPHIE_WIKI_DIR): research summaries are wiki pages."}</div>`) + `</div>`;
   const dangerBtn = `<span class="end"><button class="btn danger sm" id="delBtn" title="See what would be deleted, then confirm"><span class="ico">🗑</span> Delete project…</button></span>`;
   el.innerHTML =
     `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.name)}</strong>${bundleBadge}${dangerBtn}</div>` +
@@ -1745,6 +1769,7 @@ async function show(slug) {
     (p.description ? `<div style="margin-top:8px;line-height:1.5">${esc(p.description)}</div>` : "") +
     `<div style="margin-top:10px" class="muted">Default skills: ${skills} · project skills: ${own}</div>` +
     `<div class="kpis">${kpi("Runs", p.runs.length - trials)}${kpi("Progress", p.progress.length)}${kpi("Threads", p.threads.length)}${kpi("Skills", p.project_skills.length)}</div></div>` +
+    researchCard +
     `<div class="card"><div class="label">Backtest runs (${p.runs.length})</div><div class="table-wrap">${runs}</div>${toggle}</div>` +
     `<div class="card"><div class="label">Progress (newest first)</div>${progress}</div>` +
     bundleCard + nlmCard +

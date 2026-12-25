@@ -361,9 +361,12 @@ def _agents(app, arg):
 @command("/plugins", "", "list loaded plugins and load errors", group="Extensions")
 def _plugins(app, arg):
     a = app.agent
-    lines = [f"- **{p.name}**: {len(p.subagents)} subagents, {len(p.tools)} tools" for p in a.plugins]
-    lines += [f"- ✗ {e}" for e in a.plugin_errors]
-    app.markdown("\n".join(lines) or "_no plugins_")
+    cell = lambda s: str(s).replace("|", "/").replace("\n", " ")  # noqa: E731
+    rows = [f"| **{p.name}** | {cell(p.attention and '⚠ ' + p.attention or p.banner or p.badge or '')} | "
+            f"{len(p.tools)} | {len(p.commands)} | {len(p.subagents)} |" for p in a.plugins]
+    table = ("| plugin | status | tools | commands | subagents |\n|---|---|--:|--:|--:|\n" + "\n".join(rows)) if rows else ""
+    errors = "\n".join(f"- ✗ {e}" for e in a.plugin_errors)
+    app.markdown("\n\n".join(x for x in (table, errors) if x) or "_no plugins_")
 
 
 @command("/mcp", "[tools|server]", "MCP servers, their tools and errors", group="Extensions")

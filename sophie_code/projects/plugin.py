@@ -7,6 +7,7 @@ how to save progress, the NotebookLM bundle's state) and four tools:
     project_update      change the description or the default skills
     project_skill_save  write a skill into the project's skills/ folder (asks first)
     project_bundle      compile bundle.md for NotebookLM; its reply says what to do next (summarize there)
+    project_research_save  write a research summary as a page in the user's wiki (the only copy; research.py)
 """
 
 from __future__ import annotations
@@ -31,6 +32,14 @@ def _skills(settings, cwd) -> dict:
     return {s.name: s for s in discover(skill_sources(settings, cwd))}
 
 
+def user_wiki(settings, cwd):
+    """The user's wiki (SOPHIE_WIKI_DIR, or wiki/ in cwd), where research summaries go; None without one."""
+    from sophie_code.extensions.wiki import WikiStore, resolve_wiki_root
+
+    root = resolve_wiki_root(getattr(settings, "wiki_dir", None), cwd)
+    return WikiStore(root) if root else None
+
+
 def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
     p = store.get(slug)
     found = _skills(settings, cwd)
@@ -53,6 +62,15 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
             lines.append("Earlier: " + "; ".join(f"{e.when[:10]} {e.summary}" for e in reversed(earlier)))
     else:
         lines.append("\nNo progress saved yet: this is the project's first session.")
+    from sophie_code.projects.research import research_pages
+
+    wiki = user_wiki(settings, cwd)
+    pages = research_pages(wiki, slug)
+    lines.append("\n**Research summaries go in the wiki, one copy each**: findings, NotebookLM's explanation, a "
+                 "study's write-up are saved with project_research_save (a `synthesis` page), never as a file in "
+                 "the project folder; the viewer's Projects tab shows the wiki page.")
+    if pages:
+        lines.append("This project's research pages: " + "; ".join(f"`{p.path}` ({p.title})" for p in pages[:12]))
     from sophie_code.projects.bundle import bundle_status
 
     b = bundle_status(settings.home, slug)
@@ -154,7 +172,28 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         return (f"Compiled {path} ({stats['runs']} runs, {stats['skills']} skills, {stats['progress_entries']} "
                 f"progress entries, {stats['bytes']:,} bytes). {notebooklm_next(str(path))}")
 
-    return [project_progress, project_update, project_skill_save, project_bundle]
+    @tool
+    def project_research_save(topic: str, title: str, summary: str, body: str, sources: list[str] | None = None,
+                              related: list[str] | None = None) -> str:
+        """Save a research summary of this project (a study's findings, NotebookLM's explanation of the
+        bundle, what was learned) as a page in the user's wiki: `synthesis/<project>-<topic>`, marked as this
+        project's. It is the only copy: don't also write it to a file in the project folder; the Projects tab
+        and the Wiki tab both show this page. Saving the same topic again rewrites the page. topic: lowercase
+        with dashes (rule-studies, notebooklm-explanation). summary: one sentence. body: the Markdown summary
+        ($...$ math is fine). sources: where it came from (run ids, notebook, files). related: wiki paths."""
+        from sophie_code.projects.research import save_research
+
+        wiki = user_wiki(settings, cwd)
+        if wiki is None:
+            return "Error: no wiki (set SOPHIE_WIKI_DIR): research summaries are saved as wiki pages."
+        try:
+            path = save_research(wiki, slug, topic, title, summary, body, sources, related)
+        except (ValueError, OSError) as exc:
+            return f"Error: {exc}"
+        return (f"Saved [[{path}|{title.strip()}]] in the wiki ({wiki.root}). It shows in the Projects tab under "
+                "Research. Note it in project_progress (the page path, not a copy).")
+
+    return [project_progress, project_update, project_skill_save, project_bundle, project_research_save]
 
 
 def load(ctx: PluginContext) -> Plugin | None:
@@ -172,6 +211,7 @@ def load(ctx: PluginContext) -> Plugin | None:
         ask_before=["project_skill_save"],
         prompt=build_prompt(store, slug, ctx.settings, ctx.cwd),
         status=lambda: f"project {p.name}",
+        badge=p.name,
         banner=f"project {p.name}: {len(entries)} progress entr{'y' if len(entries) == 1 else 'ies'}, "
                f"{len(p.skills)} default skill{'s' if len(p.skills) != 1 else ''} (/project)",
     )

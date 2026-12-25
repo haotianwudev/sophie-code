@@ -139,7 +139,7 @@ def projects_payload(home: Path) -> dict:
     return {"projects": out}
 
 
-def project_payload(home: Path, slug: str) -> dict | None:
+def project_payload(home: Path, slug: str, wiki=None) -> dict | None:
     store = ProjectStore(home)
     p = store.get(slug)
     if p is None:
@@ -170,8 +170,12 @@ def project_payload(home: Path, slug: str) -> dict | None:
                   "kind": f.parent.name, "notebook": f.parent.parent.name}
                  for f in sorted(nlm_dir.rglob("*")) if f.is_file()] if nlm_dir.is_dir() else []
     entries = [{"when": e.when, "summary": e.summary, "body": e.body} for e in reversed(store.progress(slug))]
+    from sophie_code.projects.research import research_pages
+
+    research = [{"path": r.path, "title": r.title, "summary": r.summary, "date": str(r.raw_frontmatter.get("date") or ""),
+                 "body": r.body} for r in research_pages(wiki, slug)]
     return {**asdict(p), "threads": threads, "project_skills": own, "progress": entries, "runs": runs, "bundle": bundle,
-            "notebooklm_files": nlm_files}
+            "notebooklm_files": nlm_files, "research": research, "has_wiki": wiki is not None}
 
 
 def thread_payload(home: Path, slug: str, thread_id: str) -> dict | None:

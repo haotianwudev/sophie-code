@@ -37,7 +37,8 @@ def notebooklm_next(path: str, nlm_loaded: bool = True) -> str:
             "nlm_create one named after the project), nlm_use with its full id, nlm_add_source "
             f"`{path}`, then nlm_ask for a summary: the main findings, what the backtests do and do not "
             "support, risks (overfitting, few trades, closed-trade equity) and open questions. Report "
-            "NotebookLM's summary to the user and save it with project_progress.")
+            "NotebookLM's summary to the user, save it with project_research_save (topic "
+            "notebooklm-explanation: the wiki page is its only copy) and note the page in project_progress.")
 
 
 def bundle_status(home: Path, slug: str) -> dict | None:

@@ -260,6 +260,8 @@ def load(ctx: PluginContext) -> Plugin | None:
                 if ok else ""),
         commands=[_command(hub, problems)],
         banner=banner,
+        badge=f"{len(ok)} server{'s' if len(ok) != 1 else ''}" if ok else "none up",
+        attention=f"failed: {', '.join(failed)} (/mcp)" if failed else "",
     )
 
 

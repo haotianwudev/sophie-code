@@ -81,4 +81,5 @@ def load(ctx: PluginContext) -> Plugin | None:
         name="quant", tools=tools, ask_before=list(ASK_BEFORE), prompt=PROMPT,
         commands=[_command({t.name: t for t in tools})],
         banner=f"quant: {n} dataset{'s' if n != 1 else ''} (/quant)",
+        badge=f"{n} dataset{'s' if n != 1 else ''}",
     )

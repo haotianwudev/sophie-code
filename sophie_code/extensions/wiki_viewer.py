@@ -334,6 +334,131 @@ def main(argv: list[str] | None = None) -> None:
         server.stop()
 
 
+# Math in Markdown, shared by the Wiki tab (`_HTML`) and every other viewer tab (`viewer.COMMON_JS`, `mdRender`).
+# `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` display; `\$` is a dollar sign, also inside math (`$\$3{,}125$`).
+# A `$` opens math only before a non-space and closes only after a non-space and not before a digit, so prices
+# like "$5 and $10" stay text, and a span holding Markdown bold (`** `) or, in a table row, a ` | ` is not math. A bare $
+# inside math is read as a dollar sign (`\text{+$833}`). KaTeX (pinned by SRI) loads on first use; until it arrives, or offline, the TeX
+# shows as code and is upgraded in place when it does.
+MATH_JS = r"""const KATEX_BASE = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/";
+const KATEX_SRI = {css: "sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+",
+                   js: "sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg"};
+const mathEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function mathScan(s, from, close, ok) {
+  for (let j = from; j < s.length; j++) {
+    if (s.startsWith(close, j) && (!ok || ok(j))) return j;
+    if (s[j] === "\\") j++;  // \$ \| \\ … never end math
+  }
+  return -1;
+}
+// [{text, raw}] and [{tex, display, raw}] pieces of one line or paragraph.
+function mathSegments(s, table = false) {
+  s = String(s ?? "");
+  const out = []; let text = "", raw = "", i = 0;
+  const flush = () => { if (raw) out.push({text, raw}); text = raw = ""; };
+  const math = (tex, display, end) => { flush(); out.push({tex, display, raw: s.slice(i, end)}); i = end; };
+  while (i < s.length) {
+    const c = s[i], d = s[i + 1];
+    if (c === "\\" && d === "$") { text += "$"; raw += "\\$"; i += 2; continue; }
+    if (c === "\\" && (d === "(" || d === "[")) {
+      const j = mathScan(s, i + 2, d === "(" ? "\\)" : "\\]");
+      if (j >= 0) { math(s.slice(i + 2, j), d === "[", j + 2); continue; }
+    }
+    if (c === "$" && d === "$") {
+      const j = mathScan(s, i + 2, "$$");
+      if (j > i + 2) { math(s.slice(i + 2, j), true, j + 2); continue; }
+      text += "$$"; raw += "$$"; i += 2; continue;
+    }
+    if (c === "$" && d && !/\s/.test(d)) {
+      const j = mathScan(s, i + 1, "$", k => !/\s/.test(s[k - 1]) && !/\d/.test(s[k + 1] || ""));
+      const span = j >= 0 ? s.slice(i + 1, j) : "";
+      if (j >= 0 && !/\*\*(\s|$)|(^|\s)\*\*|`/.test(span) && !(table && /\s\|\s/.test(span))) { math(s.slice(i + 1, j), false, j + 1); continue; }
+    }
+    text += c; raw += c; i++;
+  }
+  flush();
+  return out;
+}
+let katexState = "";  // "" not asked for, "loading", "ready"
+function loadKatex() {
+  if (window.katex || katexState) return;
+  katexState = "loading";
+  const css = document.createElement("link");
+  Object.assign(css, {rel: "stylesheet", href: KATEX_BASE + "katex.min.css", integrity: KATEX_SRI.css, crossOrigin: "anonymous"});
+  const js = document.createElement("script");
+  Object.assign(js, {src: KATEX_BASE + "katex.min.js", integrity: KATEX_SRI.js, crossOrigin: "anonymous"});
+  if (!document.querySelector('link[href*="katex"]')) document.head.appendChild(css);
+  const tag = document.querySelector('script[src*="katex"]');  // the Wiki page loads it itself
+  const target = tag || js;
+  target.addEventListener("load", () => { katexState = "ready"; upgradeMath(document); });
+  target.addEventListener("error", () => { katexState = "failed"; });
+  if (!tag) document.head.appendChild(js);
+}
+function upgradeMath(root) {
+  if (!window.katex) return;
+  root.querySelectorAll(".math-pending").forEach(el => { el.outerHTML = renderMath(el.dataset.tex, el.dataset.display === "1"); });
+}
+if (!document.getElementById("math-style")) {
+  document.head.insertAdjacentHTML("beforeend", `<style id="math-style">
+    .katex-display { margin: .6em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+    .katex { font-size: 1.08em; } .math-pending code { white-space: pre-wrap; }
+  </style>`);
+  // a page rendered before KaTeX arrived, and inserted after, is upgraded too
+  new MutationObserver(() => { if (window.katex && document.querySelector(".math-pending")) upgradeMath(document); })
+    .observe(document.documentElement, {childList: true, subtree: true});
+  window.addEventListener("load", () => { if (window.katex) upgradeMath(document); });
+}
+function renderMath(tex, display) {
+  tex = String(tex).replace(/(^|[^\\])\$/g, "$1\\$").replace(/(^|[^\\])\$/g, "$1\\$");  // a bare $ is a dollar sign
+  if (window.katex) {
+    try { return katex.renderToString(tex, {displayMode: display, throwOnError: false}); } catch (_) {}
+  }
+  loadKatex();
+  const tag = display ? "div" : "span";
+  return `<${tag} class="math-pending" data-display="${display ? 1 : 0}" data-tex="${mathEsc(tex)}"><code>${mathEsc(tex)}</code></${tag}>`;
+}
+// Format the text around the math with fmt (escape, bold, links…), then put the rendered math back.
+function withMath(s, fmt) {
+  const slots = [];
+  const src = mathSegments(s).map(g => g.tex === undefined ? g.text
+    : (slots.push(renderMath(g.tex, g.display)), `\u0000M${slots.length - 1}\u0000`)).join("");
+  return fmt(src).replace(/\u0000M(\d+)\u0000/g, (_, k) => slots[Number(k)]);
+}
+// A Markdown table row's cells; a | inside math or written \| does not split.
+function splitCells(row) {
+  const cells = []; let cur = "";
+  for (const g of mathSegments(String(row).trim(), true)) {
+    if (g.tex !== undefined) { cur += g.raw; continue; }
+    for (let i = 0; i < g.raw.length; i++) {
+      const c = g.raw[i];
+      if (c === "\\" && g.raw[i + 1] === "|") { cur += "|"; i++; }
+      else if (c === "|") { cells.push(cur); cur = ""; }
+      else cur += c;
+    }
+  }
+  cells.push(cur);
+  if (cells.length > 1 && !cells[0].trim()) cells.shift();
+  if (cells.length > 1 && !cells[cells.length - 1].trim()) cells.pop();
+  return cells.map(c => c.trim());
+}
+// A display block starts on this line: $$ or \[ (indented too, e.g. under a list item).
+const mathBlockOpen = line => /^\s*(\$\$|\\\[)/.test(line);
+// Lines from i that form one display block: [tex, next index] or null.
+function mathBlock(lines, i) {
+  const first = lines[i].trim(), close = first.startsWith("$$") ? "$$" : "\\]";
+  const rest = first.slice(2);
+  const end = rest.indexOf(close);
+  if (end >= 0) return rest.slice(end + 2).trim() ? null : [rest.slice(0, end), i + 1];
+  const buf = rest.trim() ? [rest] : [];
+  for (let j = i + 1; j < lines.length; j++) {
+    const k = lines[j].indexOf(close);
+    if (k >= 0) { if (lines[j].slice(0, k).trim()) buf.push(lines[j].slice(0, k)); return [buf.join("\n"), j + 1]; }
+    buf.push(lines[j]);
+  }
+  return null;
+}"""
+
+
 _HTML = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -638,7 +763,7 @@ _HTML = r"""<!doctype html>
   .md ul, .md ol { padding-left: 22px; }
   .md li { margin: 4px 0; }
   .math-block {
-    margin: 1.15em 0; overflow-x: auto; padding: 14px 16px;
+    margin: 1.15em 0; overflow-x: auto; overflow-y: hidden; padding: 14px 16px;
     background: var(--panel-2); border: 1px solid var(--border);
     border-radius: 10px; text-align: center;
   }
@@ -751,21 +876,14 @@ function toast(msg) {
   toast._t = setTimeout(() => el.classList.remove("show"), 1800);
 }
 
-function renderMathTex(tex, display) {
-  if (window.katex) {
-    try { return katex.renderToString(tex, { displayMode: display, throwOnError: false }); } catch (_) {}
-  }
-  return display ? `<pre><code>${esc(tex)}</code></pre>` : `<code>${esc(tex)}</code>`;
-}
+__MATH_JS__
 
 function renderInline(text) {
-  const mathSlots = [];
-  let s = String(text ?? "").replace(/\$([^$\n]+)\$/g, (_, m) => {
-    const idx = mathSlots.length;
-    mathSlots.push(renderMathTex(m, false));
-    return `\u0000M${idx}\u0000`;
-  });
-  s = esc(s);
+  return withMath(text, renderInlineText);
+}
+
+function renderInlineText(text) {
+  let s = esc(text);
   s = s.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`);
   s = s.replace(/\[\[([^\]|#]+)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]/g, (_, target, frag, label) => {
     const lbl = label || target.split("/").pop();
@@ -786,7 +904,6 @@ function renderInline(text) {
   });
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-  s = s.replace(/\u0000M(\d+)\u0000/g, (_, i) => mathSlots[Number(i)]);
   return s;
 }
 
@@ -803,21 +920,10 @@ function renderMarkdown(md) {
       out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`);
       continue;
     }
-    if (line.trim().startsWith("$$")) {
-      if (line.trim().endsWith("$$") && line.trim().length > 4) {
-        out.push(`<div class="math-block">${renderMathTex(line.trim().slice(2, -2).trim(), true)}</div>`);
-        i++; continue;
-      }
-      const buf = [];
-      const first = line.trim().slice(2); if (first) buf.push(first);
-      i++;
-      while (i < lines.length && !lines[i].includes("$$")) { buf.push(lines[i]); i++; }
-      if (i < lines.length) {
-        const last = lines[i].replace("$$", "").trim(); if (last) buf.push(last);
-        i++;
-      }
-      out.push(`<div class="math-block">${renderMathTex(buf.join("\n"), true)}</div>`);
-      continue;
+    const block = mathBlockOpen(line) ? mathBlock(lines, i) : null;
+    if (block) {
+      out.push(`<div class="math-block">${renderMath(block[0].trim(), true)}</div>`);
+      i = block[1]; continue;
     }
     if (/^#{1,6}\s+/.test(line)) {
       const m = line.match(/^(#{1,6})\s+(.*)$/);
@@ -837,7 +943,7 @@ function renderMarkdown(md) {
       continue;
     }
     if (line.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:\-|]+\|[\s:\-|]*$/.test(lines[i+1])) {
-      const splitRow = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      const splitRow = splitCells;
       const headers = splitRow(line);
       i += 2;
       const rows = [];
@@ -861,7 +967,7 @@ function renderMarkdown(md) {
     }
     if (line.trim() === "") { i++; continue; }
     const para = [];
-    while (i < lines.length && lines[i].trim() !== "" && !/^(#{1,6}\s|```|\$\$|>|\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) {
+    while (i < lines.length && lines[i].trim() !== "" && !mathBlockOpen(lines[i]) && !/^(#{1,6}\s|```|>|\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) {
       para.push(lines[i]); i++;
     }
     out.push(`<p>${renderInline(para.join(" "))}</p>`);
@@ -990,7 +1096,7 @@ async function openPage(path) {
         <button class="icon-btn" id="copyPathBtn" style="height:28px;font-size:11.5px">Copy link</button>
       </div>
       <h1 class="page-title">${esc(p.title)}</h1>
-      ${p.summary ? `<p class="page-summary">${esc(p.summary)}</p>` : ""}
+      ${p.summary ? `<p class="page-summary">${renderInline(p.summary)}</p>` : ""}
       <div class="badges">${badges}</div>
       <div class="md">${renderMarkdown(p.body)}</div>
       ${sourcesHtml}
@@ -1179,12 +1285,14 @@ if (document.documentElement.getAttribute("data-prefs") === "new") {  // adopt a
 (async () => {
   state.meta = await api("/api/meta");
   document.getElementById("wikiName").textContent = `${state.meta.name} · ${state.meta.total_pages}p · ${state.meta.raw_count} raw`;
-  await renderHomeTab();
+  const want = new URLSearchParams(location.search).get("page");  // a link from another tab: /?page=field/slug
+  if (want) await openPage(want); else await renderHomeTab();
 })();
 </script>
 </body>
 </html>
 """
+_HTML = _HTML.replace("__MATH_JS__", MATH_JS)
 
 if __name__ == "__main__":
     main()

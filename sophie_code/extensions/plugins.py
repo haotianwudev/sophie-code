@@ -137,8 +137,12 @@ class Plugin:
     usage: Callable[[], dict] | None = None
     # Short live status segment shown in the status bar (keep it fast / cached).
     status: Callable[[], str] | None = None
-    # One line for the startup banner.
+    # One line about the plugin: /plugins shows it (and the startup banner when there is no badge).
     banner: str = ""
+    # A few words next to its name in the startup banner's plugin grid ("14 datasets", "ready").
+    badge: str = ""
+    # Something only the user can fix ("not signed in: /nlm login"), shown in yellow under the grid.
+    attention: str = ""
 
 
 def _load_spec(spec: str) -> Callable[[PluginContext], Plugin]:

@@ -445,4 +445,6 @@ def load(ctx: PluginContext) -> Plugin | None:
         prompt=prompt,
         commands=[_command({t.name: t for t in tools})],
         banner=f"notebooklm ({'ready' if authed else 'not signed in: /nlm login'}; /nlm)",
+        badge="ready" if authed else "",
+        attention="" if authed else "not signed in: /nlm login",
     )

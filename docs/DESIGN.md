@@ -44,6 +44,11 @@ real mistake or a decision the user made; the details are in the sections named.
    through `WikiStore.write_page`, committed in the wiki repo; a new part gets a page in
    each of its two parts: `how-it-works/` (what it does, how to use it) and `how-to-develop/` (how it is built).
    The user's own wiki (SOPHIE_WIKI_DIR) is never used for SOPHIE's docs.
+5b. **A research summary lives in the user's wiki, one copy** (the user's call, 2026-12-25): a paper's summary
+   is its wiki page (sophie-paper-research); a project's findings, NotebookLM's explanation, a study's write-up
+   are `synthesis/<project>-<topic>` pages marked `project: <slug>` (`project_research_save`,
+   `projects/research.py`). No copy in a project folder or a plugin's store; every viewer tab that shows one
+   renders the wiki page (the Projects tab, the Papers tab), and links open it in the Wiki tab (`/?page=`).
 6. **She can set herself up.** A new setting goes in `Settings`, `ENV_TEMPLATE`, and, when it goes with
    others (a provider's key, provider and model), in `tools/config.py:RECIPES`, so a pasted key and a
    plain request are enough. Keys are saved with `config_set` and never repeated back.
@@ -69,7 +74,11 @@ real mistake or a decision the user made; the details are in the sections named.
     the default view to a few lines and put the rest behind `all`. Build the list with `core/text.py`
     `numbered` (one plain line per item, no table, no blank lines) and show it with `show_list`.
 12b. **Shared small helpers live once**: cut text with `core/text.py` `clip`, never `s[:n] + "…"` by hand;
-    a JS helper every viewer tab needs goes in `viewer.py` `COMMON_JS` (`__COMMON_JS__`), not a copy per page.
+    lay items out across the screen with `columns`; a JS helper every viewer tab needs goes in `viewer.py`
+    `COMMON_JS` (`__COMMON_JS__`), not a copy per page. Math is `wiki_viewer.MATH_JS`, in both the Wiki tab
+    and `COMMON_JS`: a page that shows Markdown renders `$…$` through it (`mdRender` does).
+12e. **Startup shows plugins as a grid**: a plugin sets `badge` (a few words beside its name) and `attention`
+    (what only the user can fix, in yellow); `banner` is the one line `/plugins` shows.
 12c. **A large feature that is a domain of its own is a separate package, in its own repo**, found by SOPHIE
     through entry points: `sophie_code.plugins` (tools, prompt, commands), `sophie_code.quant_engines` (an
     engine) and `sophie_code.viewer_tabs` (a viewer tab: `ViewerTab`, page via `tab_html`). It imports SOPHIE's
@@ -315,6 +324,9 @@ with `sophie_wiki_read`.
   CSV/JSON out) keeps the worker free of `sophie_code` imports.
 - **A plugin kit in the core, not a template repo** (2026-12-24 review): a template copies the shared pieces
   into every plugin, so a fix needs one commit per repo; the core owns them once (`docs/plans/plugin-kit.md`).
+- **Research summaries in the user's wiki, not in projects** (2026-12-25, the user's call): two copies drift
+  (spx-write-rules had its findings only as project files the wiki never saw). The wiki is what the user reads,
+  links and searches; projects and viewer tabs point at its pages.
 - **DESIGN.md is the entry point; the detail is in the wiki** (2026-12-24, the user's call): DESIGN holds the
   rules, the high-level design and the decisions; SOPHIE's wiki has two parts, `how-it-works/` and
   `how-to-develop/`, so SOPHIE answers users and developers from the same pages, section by section.

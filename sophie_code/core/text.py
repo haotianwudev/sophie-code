@@ -31,3 +31,19 @@ def listed_item(app, attr: str, arg: str, current=None):
 def show_list(app, text: str) -> None:
     """A numbered list, as plain text (test fakes without plain() get it through info)."""
     (app.plain if hasattr(app, "plain") else app.info)(text)
+
+
+def columns(cells: list[tuple[str, str]], width: int, style=None) -> list[str]:
+    """Cells laid out across the screen in aligned columns, row by row (like `ls`), instead of one per line.
+    Each cell is (text, markup): `text` measures it, `markup` (or the text) is what is shown. At most `width`
+    characters a row; at least one column."""
+    if not cells:
+        return []
+    w = max(len(t) for t, _ in cells) + 2
+    per_row = max(1, width // w)
+    rows = []
+    for i in range(0, len(cells), per_row):
+        part = cells[i:i + per_row]
+        rows.append("".join((m or t) + " " * (w - len(t)) if j < len(part) - 1 else (m or t)
+                            for j, (t, m) in enumerate(part)))
+    return rows
