@@ -3684,7 +3684,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.27.3"
+version = "0.27.4"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -3716,6 +3716,7 @@ all = [
     { name = "python-pptx" },
     { name = "pyyaml" },
     { name = "quantstats" },
+    { name = "sophie-factor-research" },
     { name = "sophie-paper-research" },
 ]
 anthropic = [
@@ -3734,6 +3735,9 @@ docs = [
     { name = "pypdf" },
     { name = "python-docx" },
     { name = "python-pptx" },
+]
+factor = [
+    { name = "sophie-factor-research" },
 ]
 google = [
     { name = "langchain-google-genai" },
@@ -3786,11 +3790,22 @@ requires-dist = [
     { name = "python-pptx", marker = "extra == 'docs'", specifier = ">=1.0" },
     { name = "pyyaml", marker = "extra == 'quant'", specifier = ">=6" },
     { name = "quantstats", marker = "extra == 'quant'", specifier = ">=0.0.86" },
-    { name = "sophie-code", extras = ["ollama", "anthropic", "deepseek", "google", "docs", "mcp", "quant", "papers"], marker = "extra == 'all'" },
+    { name = "sophie-code", extras = ["ollama", "anthropic", "deepseek", "google", "docs", "mcp", "quant", "papers", "factor"], marker = "extra == 'all'" },
+    { name = "sophie-factor-research", marker = "extra == 'factor'", git = "https://github.com/haotianwudev/sophie-factor-research" },
     { name = "sophie-paper-research", marker = "extra == 'papers'", git = "https://github.com/haotianwudev/sophie-paper-research" },
     { name = "textual", specifier = ">=1.0" },
 ]
-provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "papers", "all", "dev"]
+provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "papers", "factor", "all", "dev"]
+
+[[package]]
+name = "sophie-factor-research"
+version = "0.2.1"
+source = { git = "https://github.com/haotianwudev/sophie-factor-research#6a49ab56f09a9f77d67a1f7fe9ad558b72b82eb8" }
+dependencies = [
+    { name = "beautifulsoup4" },
+    { name = "requests" },
+    { name = "yfinance" },
+]
 
 [[package]]
 name = "sophie-paper-research"

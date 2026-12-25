@@ -14,8 +14,8 @@ related: [extensions/plugins, quant/quant-research, extensions/paper-research]
 A **standalone repo and package**, `sophie-factor-research` (github.com/haotianwudev/sophie-factor-research,
 F:\workspace\sophie-factor-research), for factor long/short stock research end to end: point-in-time data,
 factors and models, filters, portfolio construction, qlib backtests, paper trading. It is not part of
-sophie-code: it is installed into SOPHIE's environment (`uv pip install -e <repo> --python <sophie-code>/.venv`)
-and found through the `sophie_code.plugins` entry point as the plugin `factor-research`; it is off when the
+sophie-code: SOPHIE installs it as her `factor` extra (a git source in her lock file, like sophie-paper-research) and it is
+found through the `sophie_code.plugins` entry point as the plugin `factor-research`; it is off when the
 quant extra is missing. Its plan is the repo's `docs/PLAN.md`, where work stopped its `docs/PROGRESS.md`.
 
 ## Layer 1: the equity panel (built)

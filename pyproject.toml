@@ -1,6 +1,6 @@
 [project]
 name = "sophie-code"
-version = "0.27.3"
+version = "0.27.4"
 description = "SOPHIE: a light, local-first terminal coding agent on LangChain deepagents, in the spirit of Deep Agents Code and Claude Code."
 readme = "README.md"
 license = "MIT"
@@ -37,7 +37,9 @@ quant = [
 ]
 # Paper research: its own repo (github.com/haotianwudev/sophie-paper-research), found through entry points.
 papers = ["sophie-paper-research"]
-all = ["sophie-code[ollama,anthropic,deepseek,google,docs,mcp,quant,papers]"]
+# Factor long/short research: its own repo (github.com/haotianwudev/sophie-factor-research); needs quant too.
+factor = ["sophie-factor-research"]
+all = ["sophie-code[ollama,anthropic,deepseek,google,docs,mcp,quant,papers,factor]"]
 dev = ["pytest>=8"]
 
 [project.scripts]
@@ -52,6 +54,7 @@ packages = ["sophie_code"]
 
 [tool.uv.sources]
 sophie-paper-research = { git = "https://github.com/haotianwudev/sophie-paper-research" }
+sophie-factor-research = { git = "https://github.com/haotianwudev/sophie-factor-research" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

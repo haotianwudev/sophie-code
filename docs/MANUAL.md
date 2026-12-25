@@ -548,10 +548,10 @@ SOPHIE you are done and she checks the status.
 
 ### Factor research
 
-A separate repo, [sophie-factor-research](https://github.com/haotianwudev/sophie-factor-research): install it into SOPHIE once with
-`uv pip install -e F:\workspace\sophie-factor-research --python F:\workspace\sophie-code\.venv`. It adds
-the point-in-time S&P 500 equity panel (`equity_panel_status`, `equity_panel_sync`; datasets `sp500_bars`,
-`sp500_fund`, `sp500_membership`) and, as it grows, the factor long/short layers. For EDGAR fundamentals add
+A separate repo, [sophie-factor-research](https://github.com/haotianwudev/sophie-factor-research), installed with
+SOPHIE (the `factor` extra, part of `--all-extras`). It adds the point-in-time S&P 500 equity panel
+(`equity_panel_status`, `equity_panel_sync`; datasets `sp500_bars`, `sp500_fund`, `sp500_membership`), single-factor
+research (`factor_report`) and the `qlib_ls` long/short backtest engine; more layers as it grows. For EDGAR fundamentals add
 `SEC_USER_AGENT='<name> <email>'` to `.env`. Its README has the details and limits.
 
 ### Option research

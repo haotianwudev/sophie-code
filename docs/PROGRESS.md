@@ -692,6 +692,19 @@ by year, read through DuckDB, for market data**.
   out-of-sample, saved progress; the conversation was recorded with its title. Viewer Projects tab
   checked in headless Chrome.
 
+## 2026-12-24 — v0.27.4: the factor research plugin installs with SOPHIE (the `factor` extra)
+
+**What changed**
+- `sophie-factor-research` is a git source in this lock, the `factor` extra (in `all`), like sophie-paper-research:
+  every `uv sync --all-extras` installs it, so it no longer disappears after a sync. DESIGN 12c, MANUAL and SOPHIE's
+  wiki page `extensions/factor-research` say so.
+- DESIGN 12c also warns that a full `uv sync` removes hand-installed plugins (sophie-option-research today): whoever
+  runs it reinstalls them. This sync removed it once; it was reinstalled at once.
+
+**Verified**
+- `uv lock` + `uv sync --all-extras`: sophie-factor-research 0.2.1 from GitHub; entry points `factor`, `papers`,
+  `options`; engines options, options_roll, qlib, qlib_ls load with no errors. `uv run pytest -q` green.
+
 ## 2026-12-24 — v0.14.1: `/viewer off`
 
 - `/viewer off` closes the viewer (`stop` and `close` still work); usage, help and the MANUAL say

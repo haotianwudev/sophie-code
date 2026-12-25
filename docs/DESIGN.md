@@ -74,15 +74,15 @@ real mistake or a decision the user made; the details are in the sections named.
     modules but does not depend on the `sophie-code` package (no cycle; SOPHIE is in its dev group). A
     package that stands on its own lives in **its own repo**, in one of two ways:
     - **a git source in this lock** (the `papers` extra: `sophie-paper-research`,
-      github.com/haotianwudev/sophie-paper-research, local `F:\workspace\sophie-paper-research`): installed
-      by every `uv sync --all-extras`; change it there, test with its own `uv run pytest`, push, then
-      `uv lock --upgrade-package <name>` here;
-    - **installed into SOPHIE's venv by hand** (`sophie-factor-research`, github.com/haotianwudev/sophie-factor-research):
-      `uv pip install -e <repo> --python .venv`, not in this lock (`uv run` keeps it; a full `uv sync`
-      removes it, so reinstall after one). Besides tools it adds a backtest engine, `qlib_ls`, through
-      `sophie_code.quant_engines`: an `IsolatedEngine` whose worker lives in the plugin, so `backtest`,
-      `sweep`, `runs` and the Runs tab work on it unchanged.
-    - the same way, **`sophie-option-research`** (github.com/haotianwudev/sophie-option-research, local
+      github.com/haotianwudev/sophie-paper-research, local `F:\workspace\sophie-paper-research`; the `factor`
+      extra: `sophie-factor-research`, github.com/haotianwudev/sophie-factor-research, local
+      `F:\workspace\sophie-factor-research`): installed by every `uv sync --all-extras`; change it there, test
+      with its own `uv run pytest`, push, then `uv lock --upgrade-package <name>` here. `sophie-factor-research`
+      also adds a backtest engine, `qlib_ls`, through `sophie_code.quant_engines`: an `IsolatedEngine` whose
+      worker lives in the plugin, so `backtest`, `sweep`, `runs` and the Runs tab work on it unchanged;
+    - **installed into SOPHIE's venv by hand**: `uv pip install -e <repo> --python .venv`, not in this lock
+      (`uv run` keeps it; **a full `uv sync` removes it**, so reinstall after one, and anyone running `uv sync`
+      reinstalls the hand-installed plugins they found). So far **`sophie-option-research`** (github.com/haotianwudev/sophie-option-research, local
       `F:\workspace\sophie-option-research`; a standalone platform until 2026-12-24, now in `legacy/` there):
       the `option_*` tools and `/options`, the `options_roll` engine (short-put roll campaigns marked to market
       daily) through `sophie_code.quant_engines`, and the viewer's Options tab through `sophie_code.viewer_tabs`.
