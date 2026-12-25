@@ -3,6 +3,34 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.28.0: the plugin kit (`PLUGIN_API` 1)
+
+**What changed** (step 1 of `docs/plans/plugin-kit.md`: what the research plugins copied now lives once here)
+- `core/files.py:atomic_write` (text or bytes); `tools/config._atomic_write` and `quant/study.py` use it.
+- `extensions/plugins.py`: `PLUGIN_API` (also `sophie_code.PLUGIN_API`), `require_api`, `PluginError`, `needs`,
+  `list_command` (a numbered-list slash command). `listed_item` / `show_list` moved to `core/text.py`
+  (`ui.commands` re-exports them), so the kit does not import the UI.
+- `quant/engines/options.py`: `filter_dates` and `check_filter`, the entry-filter logic, so plugin engines
+  (options_roll) check exactly what the core engine checks.
+- `quant/walkforward.py`: walk-forward moved from sophie-option-research. It stitches daily returns as well as
+  trades, so a daily engine without trades (qlib_ls) gets an out-of-sample record. `Study.run_walk_forward`
+  takes `variant=` and records which variant was tuned.
+- Viewer: `ViewerTab.shared_header`. Such a tab sends only its content, and `tab_html(..., active=)` writes the
+  same header as the core tabs with the tab marked (`tab_header`); `nav_with_tabs` marks the active plugin tab.
+  `COMMON_JS` gains `mdRender` and `stageStrip`; the Projects tab uses `mdRender`.
+- `/project bundle` includes every study record (`strategies/*/STRATEGY.md`, as "Study Records"); a newer record
+  makes the bundle stale.
+
+**Verified**
+- `tests/test_kit.py` (8 tests: atomic writes, `needs` / `require_api` and the loader's report, `list_command`,
+  `filter_dates` / `check_filter`, walk-forward windows and stitching with and without trades, a study's
+  walk-forward on a named variant, the shared header and nav, the bundle's records); full suite 222 passed;
+  ruff F clean.
+
+**Next**
+- Plugins onto the kit (papers, options here; factor by the session working on it), then the options extra, CI
+  for plugin suites, and the pipeline's uv switch.
+
 ## 2026-12-24 — v0.27.6: DESIGN.md becomes the entry point; SOPHIE's wiki splits into how-it-works and how-to-develop
 
 **What changed** (the user's call: the wiki in two parts, the design doc as entry point + high-level design)

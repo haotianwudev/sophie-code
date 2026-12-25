@@ -34,6 +34,7 @@ Add to a registry; never branch existing code for one case (rule 1).
 | a side model call | `agent.title_llm.invoke(...)` with input cut to `agent.helper_chars(cap)`; run it off the UI thread |
 | a viewer setting | a key and its allowed values in `extensions/viewer.py:PREFS`; read it in the page through the `<html>` attribute or `/api/prefs` |
 | a page of SOPHIE's wiki | `WikiStore(selfwiki.ROOT).write_page(path="<field>/<slug>", ...)` following `docs/sophie-wiki/SCHEMA.md`; link it from a related page; `lint()` must report no broken links, orphans or index drift (`test_wiki_viewer.py` checks) |
+| a research plugin | its own repo with the skeleton in [[how-to-develop/research-plugins|Research plugins]]; `require_api`, `needs`, `list_command`, `ViewerTab(shared_header=True)`, `Study`, `walk_forward`, `atomic_write` from the kit. A piece a second plugin needs goes into the core first (bump `PLUGIN_API`) |
 | a dataset role | an entry in `quant/datasets.py:ROLES` (date column, required and optional standard columns), normalisation in `load` if engines need typed columns |
 
 ## Related

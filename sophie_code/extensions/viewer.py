@@ -453,6 +453,9 @@ class ViewerTab:
     body: Callable[[], str]       # the page from <body> on; tab_html adds the shared head and stylesheet
     api_prefix: str               # GET routes under this prefix go to `api`
     api: Callable[[str, dict, Any, Any], tuple[int, Any]]   # (route, query, home, wiki store) -> (status, JSON)
+    # True: `body` is only what goes under the header (no <body>, <header>, nav or theme button); the viewer
+    # writes the same header as every core tab (tab_header), with this tab marked active. New tabs set it.
+    shared_header: bool = False
 
 
 def viewer_tabs() -> list[ViewerTab]:
@@ -469,19 +472,82 @@ def viewer_tabs() -> list[ViewerTab]:
     return tabs
 
 
-def tab_html(title: str, body: str) -> str:
-    """A plugin tab's page: the Data tab's head (stylesheet, theme) with the tab's own body."""
-    return _SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", f"SOPHIE Viewer — {title}") + body
+CORE_TABS = (("Wiki", "/", "wikiTab"), ("Data", "/sqlite", ""), ("Runs", "/runs", "runsTab"), ("Projects", "/projects", ""))
+
+
+def tab_header(active: str) -> str:
+    """The header every tab shares: brand, the core tabs (plugin tabs are added by nav_with_tabs, `active` marked),
+    the read-only pill and the theme button; Wiki and Runs hide when this viewer has none."""
+    def link(name, path, elem_id):
+        attrs = (f' id="{elem_id}"' if elem_id else "") + (' class="active"' if path == active else "")
+        return f'<a{attrs} href="{path}">{name}</a>'
+
+    links = "".join(link(*tab) for tab in CORE_TABS)
+    return (f'<header>\n  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>\n'
+            f'  <nav class="tabs" data-active="{active}">{links}</nav>\n  <span class="pill">read-only</span>\n'
+            '  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> '
+            '<span id="themeLabel">Light</span></button>\n</header>\n'
+            '<script>if (!__HAS_WIKI__) document.getElementById("wikiTab").style.display = "none";\n'
+            'if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";</script>\n')
+
+
+def tab_html(title: str, body: str, active: str | None = None) -> str:
+    """A plugin tab's page: the Data tab's head (stylesheet, theme) with the tab's own body. With `active` (the
+    tab's path), `body` is only the content: the shared header (tab_header) goes above it."""
+    head = _SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", f"SOPHIE Viewer — {title}")
+    if active is None:
+        return head + body
+    if "</html>" not in body:
+        body += "\n</body>\n</html>\n"
+    return head + "<body>\n" + tab_header(active) + body
 
 
 def nav_with_tabs(html: str, tabs: list[ViewerTab]) -> str:
-    """Every page's nav, plus a link to each plugin tab it does not have yet."""
-    links = "".join(f'<a href="{t.path}">{t.name}</a>' for t in tabs if f'href="{t.path}"' not in html)
+    """Every page's nav, plus a link to each plugin tab it does not have yet (marked active when the nav says so)."""
+    import re
+
+    m = re.search(r'<nav class="tabs" data-active="([^"]*)"', html)
+    active = m.group(1) if m else None
+    on = ' class="active"'
+    links = "".join(f'<a{on if t.path == active else ""} href="{t.path}">{t.name}</a>'
+                    for t in tabs if f'href="{t.path}"' not in html)
     return html.replace("</nav>", links + "</nav>", 1) if links else html
 
 
 # Helpers every tab's script uses, put in place of __COMMON_JS__ by UnifiedViewerServer.page.
-COMMON_JS = r'''const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));'''
+COMMON_JS = r"""const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// Markdown for records, pages and progress logs: # to ### headings, - / * bullets, tables, **bold**, `code`,
+// _italics_, [text](https://…) links, a 12-hex `run id` links to the Runs tab; [[path|text]] goes through
+// opts.wikilink(path, text) (default: the text). Escaped first, so page text can never inject markup.
+function mdRender(text, opts = {}) {
+  const wl = opts.wikilink || ((path, t) => `<span class="link">${t || path}</span>`);
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([0-9a-f]{12})`/g, `<a class="link" href="/runs?id=$1"><code>$1</code></a>`)
+    .replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;:])/g, "$1<em>$2</em>")
+    .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, (m, p, t) => wl(p, t)).replace(/\[\[([^\]]+)\]\]/g, (m, p) => wl(p, ""))
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, `<a class="link" href="$2" target="_blank" rel="noopener">$1</a>`);
+  const out = []; let table = null;
+  for (const line of String(text ?? "").split("\n")) {
+    if (/^\|/.test(line)) {
+      if (/^\|[\s:|-]+\|$/.test(line.trim())) continue;
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|");
+      if (!table) { table = `<div class="table-wrap"><table><thead><tr>${cells.map(c => `<th>${inline(c.trim())}</th>`).join("")}</tr></thead><tbody>`; continue; }
+      table += `<tr>${cells.map(c => `<td>${inline(c.trim())}</td>`).join("")}</tr>`; continue;
+    }
+    if (table) { out.push(table + "</tbody></table></div>"); table = null; }
+    if (/^### /.test(line)) out.push(`<h4 style="margin:12px 0 4px">${inline(line.slice(4))}</h4>`);
+    else if (/^## /.test(line)) out.push(`<h3 style="margin:16px 0 6px">${inline(line.slice(3))}</h3>`);
+    else if (/^# /.test(line)) out.push(`<h2>${inline(line.slice(2))}</h2>`);
+    else if (/^\s*[-*] /.test(line)) out.push(`<div style="padding-left:14px">• ${inline(line.replace(/^\s*[-*] /, ""))}</div>`);
+    else out.push(line.trim() ? `<div>${inline(line)}</div>` : `<div style="height:6px"></div>`);
+  }
+  if (table) out.push(table + "</tbody></table></div>");
+  return out.join("");
+}
+// A record's stages in order with the current one marked: proposed › in_sample › …
+function stageStrip(stages, current) {
+  return stages.map(s => `<span style="padding:2px 7px;border-radius:6px;font-size:11px;${s === current ? "background:var(--accent-soft);color:var(--accent);font-weight:700" : "color:var(--muted)"}">${esc(s)}</span>`).join("›");
+}"""
 
 THEME_SCRIPT = r"""<script>
 (function () {
@@ -664,7 +730,8 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 return
             for tab in server_obj.tabs:
                 if route in (tab.path, tab.path + "/"):
-                    self._send(200, server_obj.page(tab_html(tab.name, tab.body())), "text/html; charset=utf-8")
+                    page = tab_html(tab.name, tab.body(), active=tab.path if tab.shared_header else None)
+                    self._send(200, server_obj.page(page), "text/html; charset=utf-8")
                     return
                 if route.startswith(tab.api_prefix):
                     try:
@@ -1535,12 +1602,7 @@ if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
 __COMMON_JS__
 const pct = v => v == null ? "-" : (v * 100).toFixed(1) + "%";
 const num = v => v == null ? "-" : (Math.abs(v) >= 100 ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : v.toFixed(3));
-function md(text) {  // the progress log's small Markdown: bold, bullets, italics, code; escaped first
-  return esc(text).split("\n").map(l => {
-    l = l.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)_(.+?)_(?=\s|$)/g, "$1<em>$2</em>");
-    return l.startsWith("- ") ? `<div style="padding-left:14px">• ${l.slice(2)}</div>` : (l.trim() ? `<div>${l}</div>` : `<div style="height:6px"></div>`);
-  }).join("");
-}
+const md = text => mdRender(text);  // the progress log: the shared renderer (COMMON_JS)
 async function load(keepDetail) {
   const res = await fetch("/api/projects").then(r => r.json());
   const el = document.getElementById("projList");

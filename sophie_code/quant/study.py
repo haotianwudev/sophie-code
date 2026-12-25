@@ -17,7 +17,6 @@ Stages, in order (none moves back):
 from __future__ import annotations
 
 import json
-import os
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -62,10 +61,9 @@ def _day_before(d: str) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    from sophie_code.core.files import atomic_write
+
+    atomic_write(path, text)
 
 
 class Study:
@@ -166,17 +164,21 @@ class Study:
         self.save()
         return out
 
-    def run_walk_forward(self, walk, train_years: int, test_years: int) -> dict:
+    def run_walk_forward(self, walk, train_years: int, test_years: int, variant: str | None = None) -> dict:
+        """Tune the study's grid window by window on the in-sample years, on `variant` (default: the first one).
+        `walk(spec, grid, train_years, test_years)` runs it, normally quant/walkforward.py:walk_forward."""
         if not self.data["grid"]:
             raise StudyError("no grid in this study: walk-forward tunes a grid (set one at create)")
         if self.data["status"] in ("holdout", "accepted", "rejected"):
             raise StudyError("the holdout has run; walk-forward now would be chosen with the answer in view")
-        spec = {**self.spec(next(iter(self.data["variants"])), end=self.in_sample_end), "oos_start": None}
+        variant = variant or next(iter(self.data["variants"]))
+        spec = {**self.spec(variant, end=self.in_sample_end), "oos_start": None}
         res = walk(spec, self.data["grid"], train_years, test_years)
         keep = {k: v for k, v in res.items() if k != "oos_trades"}
+        keep["variant"] = variant
         self.data["runs"]["walk_forward"] = keep
         self.advance("walk_forward")
-        self.log(f"walk-forward: {len(keep['windows'])} window(s), OOS {keep['oos']['trades']} trades")
+        self.log(f"walk-forward ({variant}): {len(keep['windows'])} window(s), OOS {keep['oos']['trades']} trades")
         self.save()
         return res
 

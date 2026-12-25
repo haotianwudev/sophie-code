@@ -13,7 +13,7 @@ from __future__ import annotations
 
 
 from sophie_code.core import titles
-from sophie_code.core.text import clip, numbered
+from sophie_code.core.text import clip, listed_item, numbered, show_list  # noqa: F401 - listed_item/show_list: plugins import them from here
 from sophie_code.extensions.plugins import SlashCommand
 from sophie_code.core.messages import transcript
 from sophie_code.extensions.skills import body, run_prompt
@@ -163,22 +163,6 @@ def tell(app, note: str) -> None:
     """Leave the model a note about what a command did (ui/app.py tell_model); test fakes may lack it."""
     if hasattr(app, "tell_model"):
         app.tell_model(note)
-
-
-def listed_item(app, attr: str, arg: str, current=None):
-    """What a number meant in the last list a command showed (app.<attr>, e.g. resume_listing), so the
-    numbers still mean what the user saw after things moved; `current()` gives the list when none was
-    shown yet. None when `arg` is not a number in range."""
-    if not arg.strip().isdigit():
-        return None
-    items = getattr(app, attr, None) or (current() if current else [])
-    n = int(arg)
-    return items[n - 1] if 0 < n <= len(items) else None
-
-
-def show_list(app, text: str) -> None:
-    """A numbered list, as plain text (test fakes without plain() get it through info)."""
-    (app.plain if hasattr(app, "plain") else app.info)(text)
 
 
 def _tokens_short(n: int | None) -> str:

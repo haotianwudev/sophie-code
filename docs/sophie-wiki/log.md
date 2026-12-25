@@ -38,3 +38,4 @@
 ## [2026-12-24] update | Created how-it-works/overview (How SOPHIE works: overview)
 ## [2026-12-24] update | Split into two parts: how-it-works/ (what each part does) and how-to-develop/ (how it is built; the detail that was in DESIGN.md); every page moved, links rewritten
 ## [2026-12-24] update | Architecture lists every developer page; changing-sophie and plugins point at the new pages
+## [2026-12-24] update | The plugin kit (v0.28.0): research-plugins lists it; a recipe for a research plugin; a lesson about uv run and editable plugins

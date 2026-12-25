@@ -4,6 +4,7 @@ Compiles:
 - project metadata & description
 - project skill instructions (`skills/*/SKILL.md`)
 - full `PROGRESS.md` log
+- study records (`strategies/*/STRATEGY.md`, written by the research plugins on quant/study.py)
 - tagged quant backtest runs (comparison table, specs, warnings/red flags, sample trades)
 
 Then upload `bundle.md` to NotebookLM via `nlm_add_source` (or `/nlm`) and ask it to summarize,
@@ -51,6 +52,7 @@ def bundle_status(home: Path, slug: str) -> dict | None:
     entries = store.progress(slug)
     newest = [entries[-1].when] if entries else []
     newest += [r.get("created", "") for r in project_runs(home, slug, limit=1)]
+    newest += [datetime.fromtimestamp(r.stat().st_mtime).isoformat(timespec="seconds") for r in study_records(store, slug)]
     when = compiled.replace("T", " ")
     stale = any(s and s.replace("T", " ")[:len(s)] > when[:len(s)] for s in newest)
     contents = {}
@@ -65,6 +67,12 @@ def bundle_status(home: Path, slug: str) -> dict | None:
             for n in (p.notebooks if p else []) for s in n.get("sources", []) if s.get("title") == BUNDLE]
     return {"path": str(f), "bytes": f.stat().st_size, "compiled": compiled, "stale": stale,
             "sections": contents.get("sections", []), "stats": contents.get("stats", {}), "sent": sent}
+
+
+def study_records(store: ProjectStore, slug: str) -> list[Path]:
+    """The project's study records (STRATEGY.md of each strategies/<name>/), by name."""
+    base = store.dir(slug) / "strategies"
+    return sorted(base.glob("*/STRATEGY.md")) if base.is_dir() else []
 
 
 def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, dict]:
@@ -99,6 +107,17 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
         lines += ["", "---", "", "## Progress Log"]
         for e in entries:
             lines += ["", f"### {e.when} — {e.summary}", "", e.body]
+
+    # Study records: each research question's hypothesis, kill criteria, stages and verdict, as the plugin wrote it
+    records = study_records(store, slug)
+    if records:
+        lines += ["", "---", "", f"## Study Records ({len(records)})",
+                  "", "Each study wrote its hypothesis and kill criteria before any run; its holdout runs once."]
+        for rec in records:
+            text = rec.read_text(encoding="utf-8", errors="replace").strip()
+            # the record's own headings sit one level below its title in the bundle
+            text = "\n".join(("##" + ln if ln.startswith("#") else ln) for ln in text.splitlines())
+            lines += ["", f"### Study: {rec.parent.name}", "", text]
 
     # Tagged quant backtest runs (sweep trials, "<study>#<n>", are left out: the winner run stands for them)
     runs = [r for r in project_runs(home, slug, limit=500) if "#" not in (r["spec"].get("name") or "")]
@@ -144,6 +163,7 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
         "bytes": len(text.encode("utf-8")),
         "skills": len(skill_files),
         "progress_entries": len(entries),
+        "study_records": len(records),
         "runs": len(runs),
     }
     if out is None:  # what is inside, for the viewer (transparency: what NotebookLM gets)

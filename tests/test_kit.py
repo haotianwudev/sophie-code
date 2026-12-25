@@ -1,0 +1,171 @@
+"""The plugin kit (v0.28.0): the pieces research plugins share instead of copying (docs/plans/plugin-kit.md)."""
+
+from __future__ import annotations
+
+import pytest
+
+from sophie_code.config import Settings
+
+
+def test_atomic_write_text_bytes_and_no_temp_left(tmp_path):
+    from sophie_code.core.files import atomic_write
+
+    f = atomic_write(tmp_path / "a" / "b.txt", "one\ntwo\n")
+    assert f.read_bytes() == b"one\ntwo\n"  # newlines as given, on every platform
+    atomic_write(f, b"\x00\x01")
+    assert f.read_bytes() == b"\x00\x01" and [p.name for p in f.parent.iterdir()] == ["b.txt"]
+
+
+def test_needs_require_api_and_the_loader_reports_an_old_kit(settings, workspace, monkeypatch):
+    import sophie_code
+    from sophie_code.extensions import plugins
+
+    assert plugins.needs("json", "os") and not plugins.needs("json", "no_such_module_xyz")
+    assert sophie_code.PLUGIN_API == plugins.PLUGIN_API >= 1
+    plugins.require_api(1, "x")
+    with pytest.raises(plugins.PluginError, match="needs SOPHIE's plugin kit 99"):
+        plugins.require_api(99, "x")
+
+    def too_new(ctx):
+        plugins.require_api(99, "future-plugin")
+
+    real = plugins._load_spec
+    monkeypatch.setattr(plugins, "_load_spec", lambda spec: too_new if spec == "fake:load" else real(spec))
+    found, errors = plugins.load_plugins(plugins.PluginContext(settings, None, workspace), extra=("fake:load",))
+    assert any("future-plugin needs SOPHIE's plugin kit 99" in e for e in errors)
+
+
+def test_list_command_numbers_cards_actions_and_all():
+    from sophie_code.extensions.plugins import list_command
+
+    class App:
+        pick_command = None
+
+        def __init__(self):
+            self.out = []
+
+        def plain(self, t):
+            self.out.append(t)
+
+        info = markdown = plain
+
+    rows = [(f"k{i}", f"row {i}") for i in range(20)]
+    cmd = list_command("/things", "[n | all]", "things", rows=lambda arg: [r for r in rows if arg in r[1]],
+                       card=lambda k: f"card {k}", hint="type a number", default_rows=5,
+                       actions={"status": lambda app: app.info("status!")})
+    app = App()
+    cmd.run(app, "")
+    assert app.things_listing == ["k0", "k1", "k2", "k3", "k4"] and app.pick_command == "/things"
+    assert "15 more: /things all" in app.out[-1] and app.out[-1].count("row") == 5
+    cmd.run(app, "3")
+    assert app.out[-1] == "card k2"  # the row that was shown as 3
+    cmd.run(app, "all")
+    assert len(app.things_listing) == 20
+    cmd.run(app, "status")
+    assert app.out[-1] == "status!"
+    cmd.run(app, "nothing-matches")
+    assert app.out[-1] == "nothing to list" and app.pick_command is None
+
+
+def test_filter_dates_and_check_filter(tmp_path):
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("duckdb")
+    from sophie_code.quant import datasets
+    from sophie_code.quant.engines.options import check_filter, filter_dates
+    from sophie_code.quant.home import QuantHome
+
+    home = QuantHome.from_settings(Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=(),
+                                            quant_data_dir=str(tmp_path / "big")))
+    days = pd.bdate_range("2021-01-04", "2021-03-31")
+    pd.DataFrame({"date": days, "x": range(len(days))}).to_parquet(tmp_path / "f.parquet", index=False)
+    datasets.add(home, "feats", str(tmp_path / "f.parquet"), "series")
+    pd.DataFrame({"date": days, "symbol": "A", "close": 1.0}).to_parquet(tmp_path / "b.parquet", index=False)
+    datasets.add(home, "bars", str(tmp_path / "b.parquet"), "bars")
+    got = filter_dates(home, "FEATS", "x < 3", "2021-01-01", "2021-12-31")
+    assert sorted(got) == list(days[:3])
+    assert check_filter(home, {}) == []
+    assert "go together" in check_filter(home, {"entry_filter": "x < 3"})[0]
+    assert "series dataset" in check_filter(home, {"entry_filter": "x < 3", "features": "bars"})[0]
+    assert "entry_filter" in check_filter(home, {"entry_filter": "nope > 1", "features": "feats"})[0]
+    assert "matched no dates" in check_filter(home, {"entry_filter": "x > 1e9", "features": "feats"})[0]
+    assert check_filter(home, {"entry_filter": "x > 5", "features": "feats"}, "2021-01-01", "2021-03-31") == []
+
+
+def test_walkforward_windows_and_stitching_with_and_without_trades(tmp_path):
+    pd = pytest.importorskip("pandas")
+    from sophie_code.quant import walkforward
+
+    assert walkforward.windows("2016-01-01", "2020-06-30", 3, 1) == [
+        ("2016-01-01", "2019-01-01", "2019-12-31"), ("2017-01-01", "2020-01-01", "2020-06-30")]
+    assert walkforward.windows("2016-01-01", "2019-02-15", 3, 1) == []  # a stub under MIN_TEST_DAYS is dropped
+
+    eq = {}
+
+    class Store:
+        def trades(self, rid):
+            return None if rid == "eq" else pd.DataFrame({"entry_date": ["2019-03-01", "2018-06-01"], "pnl": [5.0, 99.0]})
+
+        def equity(self, rid):
+            idx = pd.bdate_range("2018-01-01", "2020-12-31")
+            return pd.Series([100.0 * 1.001 ** i for i in range(len(idx))], index=idx, name="equity")
+
+    def sweep(home, spec, grid, oos_start, objective, study_name, project):
+        eq["objective"] = objective
+        return {"best_params": {"a": 1}, "dsr": 0.5, "final_run": {"run_id": spec["name"],
+                "metrics": {"in_sample": {"sharpe": 1.0}, "out_of_sample": {"sharpe": 0.4, "trades": 1}}}}
+
+    for rid in ("tr", "eq"):
+        res = walkforward.walk_forward(None, {"name": rid, "start": "2016-01-01", "end": "2019-12-31"}, {"a": [1, 2]},
+                                       3, 1, objective="calmar", sweep=sweep, store=Store())
+        assert eq["objective"] == "calmar" and len(res["windows"]) == 1
+        assert res["oos"]["days"] > 200 and res["oos"]["total_return"] > 0  # daily returns stitched for every engine
+        assert res["oos"]["trades"] == (1 if rid == "tr" else 0)  # only the trade that entered in the test year
+    assert res["stable"]["mean_is_minus_oos_sharpe"] == pytest.approx(0.6)
+
+
+def test_study_walk_forward_on_a_named_variant(tmp_path):
+    from sophie_code.quant.study import Study
+
+    st = Study.create(tmp_path, "wf-test", "Short puts earn the variance premium when vol is rich.",
+                      {"engine": "options", "data": "d", "start": "2016-01-01", "end": "2022-12-31"},
+                      {"a": {}, "b": {"params": {"x": 2}}}, [{"metric": "sharpe", "op": ">", "value": 0}],
+                      "2022-01-01", grid={"x": [1, 2]})
+    seen = {}
+
+    def walk(spec, grid, a, b):
+        seen.update(spec)
+        return {"windows": [{}], "oos": {"trades": 3}, "stable": {}, "oos_trades": None}
+
+    st.run_walk_forward(walk, 3, 1, variant="b")
+    assert seen["params"]["x"] == 2 and seen["end"] == "2021-12-31"
+    assert st.data["runs"]["walk_forward"]["variant"] == "b" and "oos_trades" not in st.data["runs"]["walk_forward"]
+
+
+def test_shared_tab_header_nav_and_common_js():
+    from sophie_code.extensions.viewer import COMMON_JS, ViewerTab, nav_with_tabs, tab_html
+
+    tabs = [ViewerTab("Papers", "/papers", lambda: "", "/api/papers", None, shared_header=True),
+            ViewerTab("Options", "/options", lambda: "", "/api/options", None)]
+    page = nav_with_tabs(tab_html("Papers", '<div class="layout">x</div>', active="/papers"), tabs)
+    assert page.count("<header>") == 1 and page.count("<body>") == 1 and page.rstrip().endswith("</html>")
+    assert '<a class="active" href="/papers">Papers</a><a href="/options">Options</a></nav>' in page
+    assert 'id="wikiTab"' in page and "__HAS_RUNS__" in page and 'id="themeBtn"' in page
+    old = tab_html("Old", "<body><header>mine</header></body></html>")  # a tab that brings its own header
+    assert old.count("<header>") == 1 and "mine" in old
+    assert "function mdRender(" in COMMON_JS and "function stageStrip(" in COMMON_JS and "/runs?id=$1" in COMMON_JS
+
+
+def test_bundle_includes_study_records(tmp_path):
+    from sophie_code.projects import bundle
+    from sophie_code.projects.store import ProjectStore
+
+    home = tmp_path / "home"
+    store = ProjectStore(home)
+    p = store.create("Opt study", str(tmp_path))
+    rec = store.dir(p.slug) / "strategies" / "vrp-test" / "STRATEGY.md"
+    rec.parent.mkdir(parents=True)
+    rec.write_text("# vrp-test\n\n## Verdict\nrejected\n", encoding="utf-8")
+    path, stats = bundle.build_bundle(home, p.slug)
+    text = path.read_text(encoding="utf-8")
+    assert stats["study_records"] == 1 and "## Study Records (1)" in text and "### Study: vrp-test" in text
+    assert "#### Verdict" in text  # the record's headings sit under the bundle's

@@ -119,6 +119,38 @@ def freshness_warnings(ds, chain, end) -> list[str]:
     return out
 
 
+def filter_dates(home, features: str, expr: str, start=None, end=None) -> set:
+    """Dates where `expr` (a pandas query) holds on the `series` dataset `features`, in [start, end]. Shared by every
+    option engine that takes `entry_filter` + `features` (this one and plugin engines such as options_roll)."""
+    from sophie_code.quant import datasets
+
+    if home is None:
+        raise ValueError("needs SOPHIE's quant home")
+    src = datasets.get(home, str(features).lower())
+    if src.role != "series":
+        raise ValueError(f"features must be a series dataset; {src.name} is {src.role}")
+    frame = datasets.load(src, start=start, end=end, home=home)
+    hit = frame.query(str(expr), local_dict={}, global_dict={})
+    if hit.empty:
+        raise ValueError(f"matched no dates in {src.name} for {start} .. {end}")
+    return set(hit["date"])
+
+
+def check_filter(home, params: dict, start=None, end=None) -> list[str]:
+    """Spec errors for `entry_filter` + `features`: both or neither, a series dataset, an expression that runs and
+    matches some date. An engine's check() adds these to its own."""
+    flt, feats = params.get("entry_filter"), params.get("features")
+    if bool(flt) != bool(feats):
+        return ["entry_filter and features go together: a series dataset and an expression over it"]
+    if not flt:
+        return []
+    try:
+        filter_dates(home, feats, flt, start, end)
+    except Exception as exc:  # noqa: BLE001 - shown to the model as a spec problem
+        return [f"entry_filter: {exc}"]
+    return []
+
+
 def _op():
     import optopsy
 
@@ -242,30 +274,12 @@ class OptionsEngine(Engine):
         if days is not None and (not isinstance(days, list) or not days
                                  or any(str(d).lower()[:3] not in WEEKDAYS[:5] for d in days)):
             errors.append('entry_weekdays is a non-empty list of trading days, like ["mon", "wed"]')
-        flt, feats = spec.params.get("entry_filter"), spec.params.get("features")
-        if bool(flt) != bool(feats):
-            errors.append("entry_filter and features go together: a series dataset and an expression over it")
-        elif flt:
-            try:
-                self._filter_dates(spec)
-            except Exception as exc:  # noqa: BLE001 - shown to the model as a spec problem
-                errors.append(f"entry_filter: {exc}")
+        errors += check_filter(self.home, spec.params, spec.start, spec.end)
         return errors, warns
 
     def _filter_dates(self, spec):
         """Dates (normalised) where entry_filter holds on the features series in [start, end]."""
-        from sophie_code.quant import datasets
-
-        if self.home is None:
-            raise ValueError("needs SOPHIE's quant home")
-        src = datasets.get(self.home, str(spec.params["features"]).lower())
-        if src.role != "series":
-            raise ValueError(f"features must be a series dataset; {src.name} is {src.role}")
-        frame = datasets.load(src, start=spec.start, end=spec.end)
-        hit = frame.query(str(spec.params["entry_filter"]), local_dict={}, global_dict={})
-        if hit.empty:
-            raise ValueError(f"matched no dates in {src.name} for {spec.start} .. {spec.end}")
-        return set(hit["date"])
+        return filter_dates(self.home, spec.params["features"], spec.params["entry_filter"], spec.start, spec.end)
 
     def run(self, spec, ds, workdir: Path) -> EngineResult:
         import pandas as pd

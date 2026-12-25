@@ -87,3 +87,4 @@ Read before changing the UI, the quant layer or the viewer. Add a row when a new
 ## Related
 - [[how-to-develop/core-internals|Core internals]]
 - [[how-to-develop/quant-internals|Quant internals]]
+| A plugin under development lost its editable install mid-check | `uv run` (not only `uv sync`) brings `.venv` back to `uv.lock`, which pins the plugin's last locked release | while someone develops a plugin editable, run tests with `.venv/Scripts/python.exe -m pytest`; after any `uv run`/`uv sync`, `uv pip install -e <repo> --python .venv` |

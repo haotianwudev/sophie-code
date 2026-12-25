@@ -32,11 +32,14 @@ commands), `sophie_code.quant_engines` (an `Engine` class) and `sophie_code.view
 | Need | Use |
 |---|---|
 | tools, prompt, commands, approvals | `extensions.plugins`: `Plugin`, `PluginContext` (settings, the session's `llm`, cwd), `SlashCommand`; `ask_before` for tools that change things |
-| a numbered list command | `core/text.py` `numbered`, `ui.commands.show_list` / `listed_item`, `app.<name>_listing` + `app.pick_command` (imported inside the command's `run`, never at module level) |
-| a viewer tab | `extensions.viewer`: `ViewerTab`, `tab_html`, `COMMON_JS` (`__COMMON_JS__`), `__HAS_WIKI__` / `__HAS_RUNS__`; the shared stylesheet classes (`.btn`, `.card`, `.kpi`, `.pill`) |
+| to load only where it works | `require_api(1, "<plugin>")` (refuses an older SOPHIE with a clear message; `PLUGIN_API` is the kit's version) and `needs("duckdb", …)` (return None when an optional module is missing) |
+| a numbered list command | `extensions.plugins.list_command(name, usage, help, rows=, card=, hint=, actions=)`: the list, a card per number, bare numbers after the list, `all`, words like `status` |
+| a viewer tab | `extensions.viewer`: `ViewerTab(..., shared_header=True)` (send only the content; the viewer writes the shared header with the tab marked), `COMMON_JS` (`__COMMON_JS__`): `esc`, `mdRender(text, {wikilink})` (headings, bullets, tables, bold, code, links; a 12-hex run id links to the Runs tab), `stageStrip(stages, current)`; the shared stylesheet classes (`.btn`, `.card`, `.kpi`, `.pill`) |
+| files no reader sees half of | `core/files.py:atomic_write(path, text or bytes)` |
 | data | `quant.datasets` (register, `get`, `load` with pushdown); a sync job's status file read through `Dataset.status` (`ok`, `summary`, `synced_at`) |
-| backtests | `quant.runner.run_spec` (the one way to run), `quant.store.RunStore`, `quant.sweep.run_sweep`; an engine is an `Engine` or, for another Python environment, an `IsolatedEngine` with a worker that imports nothing from `sophie_code` |
-| a research question with a holdout | `quant.study.Study` (v0.27.5): hypothesis and kill criteria first, in-sample variants, optional walk-forward, ONE holdout, a verdict. A plugin subclasses it with `KIND` and renders its own `STRATEGY.md`; `root(settings, fallback)` and `study_dirs(home, fallback, kind)` find the records |
+| backtests | `quant.runner.run_spec` (the one way to run), `quant.store.RunStore`, `quant.sweep.run_sweep`, `quant.walkforward.walk_forward` (rolling windows on sweeps; stitched out-of-sample trades and daily returns, so engines without trades get one too); an engine is an `Engine` or, for another Python environment, an `IsolatedEngine` with a worker that imports nothing from `sophie_code` |
+| option entry filters | `quant.engines.options.filter_dates(home, features, expr, start, end)` and `check_filter(home, params, start, end)` (add its errors in your engine's `check`) |
+| a research question with a holdout | `quant.study.Study` (v0.27.5): hypothesis and kill criteria first, in-sample variants, optional walk-forward (`run_walk_forward(walk, train, test, variant=)`), ONE holdout, a verdict. `/project bundle` puts every `strategies/*/STRATEGY.md` in the NotebookLM bundle. A plugin subclasses it with `KIND` and renders its own `STRATEGY.md`; `root(settings, fallback)` and `study_dirs(home, fallback, kind)` find the records |
 | state on wiki pages | flat `<plugin>_*` frontmatter keys, kept by `WikiStore.write_page`; claim the prefix in `wiki.OWNED_PAGES` so `wiki_write_page` refuses those pages |
 | a home for files | `QuantHome.from_settings(ctx.settings)` (`data_dir` = SOPHIE_QUANT_DATA), or `settings.home / <plugin>` |
 
@@ -63,20 +66,10 @@ commands), `sophie_code.quant_engines` (an `Engine` class) and `sophie_code.view
    bump and tests, before the plugin uses it.
 4. Update the plugin's `how-it-works/` page when the change makes it wrong.
 
-## Still duplicated (the plugin-kit plan)
-The review of 2026-12-24 (`docs/plans/plugin-kit.md`) lists what the plugins still copy and where each piece
-goes in the core:
-- walk-forward;
-- the `entry_filter` check (`options_roll` checks less than the core `options` engine);
-- the quant-extra guard;
-- the numbered-list command;
-- the viewer tab header and nav;
-- four Markdown renderers and the stage strip;
-- atomic writes;
-- version guards.
-
-It also lists fixes: study records missing from the NotebookLM bundle; the options plugin should be an extra
-like the other two; plugin dev environments should pin SOPHIE; entry-point names should match plugin names.
+## The kit and what is left
+The review of 2026-12-24 (`docs/plans/plugin-kit.md`) found the plugins copying the same pieces; v0.28.0 put
+each in the core (the table above, `PLUGIN_API` 1). Each plugin then moves onto it and deletes its copy. The
+Wiki tab keeps its own Markdown renderer, because it renders maths and wiki links of its own.
 
 ## Related
 - [[how-to-develop/plugins|Plugins and extension points]]

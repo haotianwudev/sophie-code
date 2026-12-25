@@ -15,3 +15,19 @@ def numbered(rows: list[str], footer: str = "") -> str:
     the numbers right-aligned, no table and no blank lines; an optional footer line with the hint."""
     width = len(str(len(rows))) + 1
     return "\n".join([f"{i:>{width}}  {r}" for i, r in enumerate(rows, 1)] + ([footer] if footer else []))
+
+
+def listed_item(app, attr: str, arg: str, current=None):
+    """What a number meant in the last list a command showed (app.<attr>, e.g. resume_listing), so the
+    numbers still mean what the user saw after things moved; `current()` gives the list when none was
+    shown yet. None when `arg` is not a number in range."""
+    if not arg.strip().isdigit():
+        return None
+    items = getattr(app, attr, None) or (current() if current else [])
+    n = int(arg)
+    return items[n - 1] if 0 < n <= len(items) else None
+
+
+def show_list(app, text: str) -> None:
+    """A numbered list, as plain text (test fakes without plain() get it through info)."""
+    (app.plain if hasattr(app, "plain") else app.info)(text)
