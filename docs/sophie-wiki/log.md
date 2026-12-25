@@ -46,3 +46,4 @@
 ## [2026-12-24] update | Created how-it-works/pipeline (The data pipeline: jobs, status, runs (/pipeline))
 ## [2026-12-24] update | Created how-to-develop/pipeline-plugin (The pipeline plugin (sophie-pipeline plugin/))
 ## [2026-12-24] ingest | how-it-works/pipeline and how-to-develop/pipeline-plugin: the pipeline plugin (v0.28.2)
+## [2026-12-24] update | spx_features: rsi6 and rsi12 (options 0.2.2)

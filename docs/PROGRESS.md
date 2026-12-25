@@ -3,6 +3,19 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-24 — v0.28.3: SOPHIE locks sophie-option-research 0.2.2 (RSI(6) and RSI(12) features)
+
+**What changed**
+- The `options` extra moves to 0.2.2: `spx_features` gains `rsi6` and `rsi12` next to `rsi14`, so entry filters
+  can use the RSI settings of the user's SPX writing rules (project `spx-write-rules`). They appear after the next
+  `option_data_refresh`. Wiki `how-it-works/option-research` updated.
+
+**Verified**
+- The plugin's suite (19) and SOPHIE's offline suite green.
+
+**Next**
+- Project `spx-write-rules`: refresh the features, then run its put studies in-sample.
+
 ## 2026-12-24 — v0.28.2: the pipeline plugin (the `pipeline` extra); `/pipeline` and `/options` read-level
 
 **What changed**

@@ -6,7 +6,7 @@ type: component
 date: 2026-12-24
 summary: "The SPX option research plugin: studies (hypothesis and kill criteria first, in-sample, walk-forward, one holdout), the daily-marked roll engine, option metrics, the Options tab, first findings."
 labels: ["SOPHIE"]
-topics: ["option research", "options_roll", "option_study", "holdout", "kill criteria", "premium capture", "spx_features", "cboe_put", "walk-forward", "meta-labeling", "plugin repo", "STRATEGY.md"]
+topics: ["option research", "options_roll", "option_study", "holdout", "kill criteria", "premium capture", "spx_features", "cboe_put", "walk-forward", "meta-labeling", "plugin repo", "STRATEGY.md", "rsi6", "rsi12"]
 related: [how-it-works/factor-research, how-it-works/quant-research, how-to-develop/plugins, how-to-develop/research-plugins]
 ---
 
@@ -34,7 +34,7 @@ SPX option strategy research as **studies**: the hypothesis and kill criteria fi
 - **Engine `options_roll`:** short-put campaigns with defensive, offensive or time rolls; every open leg marked
   at each close (`equity_basis` daily), fills at a share of the half-spread (`fill_ratio`), commission,
   expiry at the chain's spot. Read `backtest_guide("options_roll")`.
-- **Data:** `spx_features` (VIX rank, RSI14, VRP and its z-score, term slope, trend, ATM IV and its rank from the
+- **Data:** `spx_features` (VIX rank, RSI 6/12/14 as `rsi6`/`rsi12`/`rsi14`, VRP and its z-score, term slope, trend, ATM IV and its rank from the
   chain's own `iv`; values known at each close), `cboe_put` / `bxm` from Cboe's history files. Caches only grow.
 - **Viewer:** the Options tab lists studies across projects with their records, and the chain's coverage by
   year and root with each source's span.
