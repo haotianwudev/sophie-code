@@ -3,6 +3,19 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.37: robustness kit (`quant/robust.py`); locks sophie-option-research 0.6.0 (plan releases 4-6, 8)
+
+- **`quant/robust.py`:** `bootstrap_pvalue(returns, benchmark=None)`: one-sided p-value of the mean (excess) daily return
+  under a stationary block bootstrap (mean block ~ n^(1/3)); `cpcv_select(returns_by_variant, n_groups, k_test,
+  embargo, score)`: combinatorial purged CV of picking the best variant by Sortino / Sharpe / mean on the training days
+  (an embargo around each test block), scored out of sample on every C(N, k) path, with PBO (Bailey et al. 2017) and how
+  often each variant was chosen. Works on stored daily returns, so no engine reruns. Shared by research plugins.
+- **sophie-option-research 0.4.0-0.6.0:** put and call credit spreads in options_roll (options_roll/6), new
+  spx_features columns (Cboe vol indices, SPX OHLC range vols, HAR forecast VRP, triggers, VIX quintile, era), and
+  `option_evaluate` (return on peak stress loss, tails, regimes, stress periods, the gates).
+- **Verified:** `tests/test_quant_robust.py` (2: the bootstrap tells an edge from noise; CPCV's PBO is low for a real edge
+  and high for noise); full suite with the locked plugin.
+
 ## 2026-12-26 — v0.28.36: engines can save extra frames; locks sophie-option-research 0.3.0 (plan releases 2-3)
 
 - **`EngineResult.frames`** (`quant/engines/__init__.py`): named DataFrames an engine returns beside equity and trades;
