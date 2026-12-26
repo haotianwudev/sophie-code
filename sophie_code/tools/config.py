@@ -103,7 +103,9 @@ def describe(settings: Settings, key: str | None, show_secrets: bool) -> str:
 def set_value(env_path: Path, key: str, value: str) -> str:
     """Replace KEY=… in place (first occurrence), or add it under an 'Added by SOPHIE' section.
     Locked and atomic: safe when the model sets several keys in parallel."""
-    with _WRITE_LOCK:
+    from sophie_code.core.files import file_lock
+
+    with _WRITE_LOCK, file_lock(env_path):  # and against other SOPHIE windows
         return _set_value_locked(env_path, key, value)
 
 
@@ -182,7 +184,9 @@ def make_config_tools(settings: Settings, cwd: Path, local_model: bool) -> list:
         except (ValueError, KeyError) as exc:
             return f"error: invalid server config: {exc}"
         path = mcp_file(settings, cwd, scope)
-        with _WRITE_LOCK:  # see _WRITE_LOCK; _atomic_write also creates a fresh install's folder
+        from sophie_code.core.files import file_lock
+
+        with _WRITE_LOCK, file_lock(path):  # see _WRITE_LOCK; _atomic_write also creates a fresh install's folder
             data = _load_mcp(path)
             replaced = name in data["mcpServers"]
             data["mcpServers"][name] = conf
@@ -193,7 +197,9 @@ def make_config_tools(settings: Settings, cwd: Path, local_model: bool) -> list:
     def mcp_remove_server(name: str, scope: str = "personal") -> str:
         """Remove an MCP server by name from mcp.json (scope "personal") or .mcp.json ("project")."""
         path = mcp_file(settings, cwd, scope)
-        with _WRITE_LOCK:
+        from sophie_code.core.files import file_lock
+
+        with _WRITE_LOCK, file_lock(path):
             data = _load_mcp(path)
             if data["mcpServers"].pop(name, None) is None:
                 return f"no MCP server {name!r} in {path}"

@@ -13,7 +13,8 @@ def checkpointer_for(db: Path):
 
     db.parent.mkdir(parents=True, exist_ok=True)
     # The graph runs in a worker thread while the UI reads threads, hence check_same_thread=False.
-    saver = SqliteSaver(sqlite3.connect(str(db), check_same_thread=False))
+    # timeout: other SOPHIE windows write checkpoints to the same file (WAL, set by setup()); wait, never fail
+    saver = SqliteSaver(sqlite3.connect(str(db), check_same_thread=False, timeout=30))
     saver.setup()
     return saver
 

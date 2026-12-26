@@ -1,7 +1,8 @@
 # Install SOPHIE on Windows from this clone:
 #   1. sync the repo's own venv with uv (from uv.lock)
 #   2. put a `sophie` launcher on PATH (%USERPROFILE%\.local\bin\sophie.cmd) that runs
-#      `uv run --project <repo> sophie`, so the venv re-syncs from the lock on every launch
+#      `uv run --project <repo> sophie`, so the venv re-syncs from the lock on every launch (when another
+#      SOPHIE window holds the venv's files the sync is skipped and the installed version starts)
 #   3. put a SOPHIE shortcut on the Desktop: Windows Terminal -> sophie in -StartIn
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -StartIn F:\workspace
@@ -23,7 +24,9 @@ $launcher = Join-Path $bin "sophie.cmd"
 Set-Content -Path $launcher -Encoding ascii -Value @(
     "@echo off",
     "rem SOPHIE: runs in its own uv-managed venv (the repo .venv, synced from uv.lock on each launch).",
-    "uv run --project `"$repo`" --all-extras --quiet python -m sophie_code %*"
+    "rem A sync fails while another SOPHIE window holds the venv's files: then start the installed version.",
+    "uv sync --project `"$repo`" --all-extras --quiet 2>nul || echo SOPHIE: another window is using her environment, so it was not updated; close the other windows and start again to update.",
+    "uv run --project `"$repo`" --all-extras --no-sync --quiet python -m sophie_code %*"
 )
 if (-not (($env:PATH -split ";") -contains $bin)) {
     Write-Host "Add $bin to PATH to run sophie from any terminal." -ForegroundColor Yellow

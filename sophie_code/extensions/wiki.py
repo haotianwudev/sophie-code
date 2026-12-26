@@ -681,8 +681,11 @@ class WikiStore:
         return "\n".join(lines).rstrip() + "\n"
 
     def write_index(self) -> tuple[Path, int]:
-        pages = self.load_pages()
-        self.index_path.write_text(self.build_index(), encoding="utf-8")
+        from sophie_code.core.files import atomic_write, file_lock
+
+        with file_lock(self.root):  # another SOPHIE window may be writing a page
+            pages = self.load_pages()
+            atomic_write(self.index_path, self.build_index())
         self.invalidate_status()
         return self.index_path, len(pages)
 
@@ -696,11 +699,14 @@ class WikiStore:
         if act not in VALID_LOG_ACTIONS:
             act = "update"
         entry = f"## [{date.today().isoformat()}] {act} | {' '.join(summary.splitlines()).strip()}"
-        if not self.log_path.is_file():
-            self.log_path.write_text("# Wiki Log\n\n" + entry + "\n", encoding="utf-8")
-        else:
-            existing = self.log_path.read_text(encoding="utf-8", errors="replace").rstrip("\n")
-            self.log_path.write_text(existing + "\n" + entry + "\n", encoding="utf-8")
+        from sophie_code.core.files import atomic_write, file_lock
+
+        with file_lock(self.root):  # two windows logging at once both keep their line
+            if not self.log_path.is_file():
+                atomic_write(self.log_path, "# Wiki Log\n\n" + entry + "\n")
+            else:
+                existing = self.log_path.read_text(encoding="utf-8", errors="replace").rstrip("\n")
+                atomic_write(self.log_path, existing + "\n" + entry + "\n")
         self.invalidate_status()
         return entry
 
@@ -732,6 +738,16 @@ class WikiStore:
     ) -> Path:
         """Write a page (batch=True: leave index.md and log.md to the caller, for many pages at once). Frontmatter keys this method does not manage (MANAGED_FIELDS) are kept from the
         page on disk; `extra` adds or changes such keys (None as a value removes one)."""
+        from sophie_code.core.files import file_lock
+
+        with file_lock(self.root):  # the page, index.md and log.md as one step against other SOPHIE windows
+            return self._write_page_locked(path, title, body, page_type, summary, labels, topics, related, sources,
+                                           log_action, log_note, extra, batch)
+
+    def _write_page_locked(self, path, title, body, page_type, summary, labels, topics, related, sources,
+                           log_action, log_note, extra, batch) -> Path:
+        from sophie_code.core.files import atomic_write
+
         norm = _normalize_path(path)
         target = self._safe_target(path)
         existed = target.exists()
@@ -752,7 +768,7 @@ class WikiStore:
             sources=sources,
             extra=kept,
         )
-        target.write_text(f"{fm}\n\n{repair_tex_escapes(body).strip()}\n", encoding="utf-8")
+        atomic_write(target, f"{fm}\n\n{repair_tex_escapes(body).strip()}\n")
         if batch:
             return target
         self.write_index()

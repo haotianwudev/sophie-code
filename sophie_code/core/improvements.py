@@ -52,9 +52,19 @@ def proposals(home: Path, status: str = "open") -> list[tuple[Path, str, str, in
 def propose(settings, title: str, problem: str, proposal: str, evidence: str = "", area: str = "other",
             cwd: Path | None = None) -> tuple[Path, bool]:
     """Write (or add to) a proposal; (its path, True when it is new). Opening it is the caller's choice."""
+    from sophie_code.core.files import file_lock
+
     home = Path(settings.home)
     d = folder(home)
     d.mkdir(parents=True, exist_ok=True)
+    with file_lock(d):  # two windows proposing the same thing add to one file
+        return _propose_locked(settings, d, title, problem, proposal, evidence, area, cwd)
+
+
+def _propose_locked(settings, d: Path, title, problem, proposal, evidence, area, cwd) -> tuple[Path, bool]:
+    from sophie_code.core.files import atomic_write
+
+    home = Path(settings.home)
     slug = _slug(title)
     now = datetime.now()
     for f, _t, st, seen in proposals(home, status="open"):
@@ -64,7 +74,7 @@ def propose(settings, title: str, problem: str, proposal: str, evidence: str = "
             text += f"\n--- seen again {now.isoformat(timespec='seconds')}\n{problem.strip()}\n"
             if evidence.strip():
                 text += f"evidence: {evidence.strip()}\n"
-            f.write_text(text, encoding="utf-8")
+            atomic_write(f, text)
             return f, False
     path = d / f"{now:%Y%m%d-%H%M%S}-{slug}.txt"
     area = area if area in AREAS else "other"
@@ -89,5 +99,5 @@ def propose(settings, title: str, problem: str, proposal: str, evidence: str = "
     if evidence.strip():
         lines += ["", "Evidence (where it happened):", evidence.strip()]
     lines += ["", "(Change `status:` to done or rejected once it is handled.)", ""]
-    path.write_text("\n".join(lines), encoding="utf-8")
+    atomic_write(path, "\n".join(lines))
     return path, True

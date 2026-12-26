@@ -78,6 +78,11 @@ real mistake or a decision the user made; the details are in the sections named.
     `app.pick_command`, so a bare number picks from what was shown (read it back with `listed_item`); keep
     the default view to a few lines and put the rest behind `all`. Build the list with `core/text.py`
     `numbered` (one plain line per item, no table, no blank lines) and show it with `show_list`.
+12f. **Several SOPHIE windows run at once** on one `SOPHIE_HOME`: a read-modify-write of a shared file (a
+    registry, `.env`, `project.json`, `PROGRESS.md`, the wiki's page + index + log, a proposal) holds
+    `core/files.py:file_lock(path)` (an OS lock in the temp folder, released if the process dies, re-entrant)
+    around the read and the `atomic_write`; a thread lock alone covers one process. SQLite files get a busy
+    timeout; `run_spec` locks the run's folder. `tests/test_parallel.py` races real processes.
 12b. **Shared small helpers live once**: cut text with `core/text.py` `clip`, never `s[:n] + "…"` by hand;
     lay items out across the screen with `columns`; a JS helper every viewer tab needs goes in `viewer.py`
     `COMMON_JS` (`__COMMON_JS__`), not a copy per page. Math is `wiki_viewer.MATH_JS`, in both the Wiki tab
@@ -149,7 +154,7 @@ agent loop, file tools, shell, todos, subagents, summarisation, memory and skill
 |---|---|
 | Repo | `F:\workspace\sophie-code` → github.com/haotianwudev/sophie-code (public) |
 | Python env | the repo's own `.venv`, managed by **uv** from `uv.lock` (Python from `.python-version`) |
-| `sophie` command | `~/.local/bin/sophie.cmd` → `uv run --project <repo> python -m sophie_code` (written by `scripts/install-windows.ps1` / `install.sh`); uv re-syncs `.venv` from the lock on every launch |
+| `sophie` command | `~/.local/bin/sophie.cmd` → `uv sync` then `uv run --no-sync --project <repo> python -m sophie_code` (written by `scripts/install-windows.ps1` / `install.sh`); `.venv` re-syncs from the lock on every launch, and a sync blocked by another open window is skipped with a note |
 | Desktop shortcut | `scripts/install-shortcut.ps1`: Windows Terminal → `sophie` in a chosen folder |
 | User data | `~/sophie-code-cache/` (`SOPHIE_HOME`): `.env`, `threads.sqlite`, `plans/`, `AGENTS.md`, `skills/`, `quant/`, `projects/`, `papers/`, `options/`, `viewer.json`, `errors/` |
 | Quant data | big files stay where they are (`D:\sophie-data\…`); built folders go to `SOPHIE_QUANT_DATA` = `D:\sophie-data\qlib\`; the qlib environment is `SOPHIE_HOME/quant/envs/qlib` |

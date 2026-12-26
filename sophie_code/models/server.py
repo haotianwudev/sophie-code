@@ -10,10 +10,6 @@ from sophie_code.models.registry import resolve
 def ensure_server(s: Settings, wait: int = 300, say=print) -> bool:
     """For an OpenAI-compatible local server (llamacpp): True if it answers. If it does not and
     SOPHIE_SERVER_CMD is set, start that command in its own window and wait for the model to load."""
-    import os
-    import subprocess
-    import time
-
     import httpx
 
     provider = resolve(s.provider)
@@ -26,6 +22,24 @@ def ensure_server(s: Settings, wait: int = 300, say=print) -> bool:
             return httpx.get(f"{base}/models", timeout=2).status_code == 200
         except httpx.HTTPError:
             return False
+
+    if up():
+        return True
+    from sophie_code.core.files import file_lock
+
+    # Two SOPHIE windows opened together both find it down: the first starts it, the other waits here and then
+    # finds it up instead of starting a second server on the same port.
+    try:
+        with file_lock(f"model-server {base}", timeout=wait + 30):
+            return _start(base, up, wait, say)
+    except TimeoutError:
+        return up()
+
+
+def _start(base: str, up, wait: int, say) -> bool:
+    import os
+    import subprocess
+    import time
 
     if up():
         return True

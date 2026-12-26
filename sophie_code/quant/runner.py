@@ -54,6 +54,18 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None
     spec, engine, ds, warns = _validated(home, raw_spec)
     run_id = spec.run_id(engine.version(), ds.fingerprint())
     store = RunStore(home)
+    from sophie_code.core.files import file_lock
+
+    # Another SOPHIE window running the same spec would share (and clear) this run's folder: wait for it, then
+    # its result is in the store.
+    with file_lock(store.folder(run_id), timeout=RUN_LOCK_TIMEOUT):
+        return _run_locked(spec, engine, ds, warns, run_id, store, force, project)
+
+
+RUN_LOCK_TIMEOUT = 4 * 3600.0
+
+
+def _run_locked(spec, engine, ds, warns, run_id, store, force, project) -> dict:
     if not force:
         hit = store.get(run_id)
         if hit and hit["run_id"] == run_id:

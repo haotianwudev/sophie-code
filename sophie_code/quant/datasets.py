@@ -210,7 +210,9 @@ def add(home: QuantHome, name: str, path: str, role: str, table: str | None = No
             raise DatasetError(
                 f"a {role} dataset needs columns {missing}; map them with columns={{standard: source}} "
                 f"(source columns: {', '.join(cols)})")
-    with _LOCK:
+    from sophie_code.core.files import file_lock
+
+    with _LOCK, file_lock(home.datasets_file):  # two SOPHIE windows may register at once
         data = _read(home)
         data[name] = {k: v for k, v in asdict(ds).items() if k != "name"}
         _write(home, data)
@@ -218,7 +220,9 @@ def add(home: QuantHome, name: str, path: str, role: str, table: str | None = No
 
 
 def remove(home: QuantHome, name: str) -> bool:
-    with _LOCK:
+    from sophie_code.core.files import file_lock
+
+    with _LOCK, file_lock(home.datasets_file):
         data = _read(home)
         if data.pop(name, None) is None:
             return False

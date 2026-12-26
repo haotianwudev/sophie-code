@@ -3,6 +3,30 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.28: several SOPHIE windows at once, without conflicts
+
+The user's ask: make sure SOPHIE can run several sessions in parallel. An audit of everything two windows share
+(`SOPHIE_HOME`, the wiki, the venv, the model server) found read-modify-writes guarded only by thread locks, so two
+windows could drop each other's change, and a launcher that could not start a second window after a lock update.
+- **`core/files.py:file_lock(path)`**: a cross-process lock (msvcrt / fcntl on a file in `%TEMP%/sophie-locks/`,
+  never beside the target), re-entrant per thread, released when a process dies, `TimeoutError` after 60 s.
+  `atomic_write` retries `os.replace` while another window has the file open (Windows refuses it then).
+- **Held around every shared read-modify-write:** `.env` and `mcp.json` (`tools/config.py`), the dataset registry
+  (`quant/datasets.py` register / remove), viewer prefs, the project store (`project.json`, `PROGRESS.md`, threads,
+  notebooks), the wiki (page + `index.md` + `log.md` as one step, now atomic), proposals (two windows on one gap
+  share one file), NotebookLM's created / plugin records.
+- **Run store:** `run_spec` locks the run's folder: a second window on the same spec waits, then gets the cached run
+  instead of clearing the first one's folder mid-run.
+- **SQLite:** `threads.sqlite` gets a 30 s busy timeout (WAL already on). **Error reports** claim their file name
+  atomically. **Model server:** two windows that find llama.cpp down start it once; the other waits.
+- **Launcher** (`install-windows.ps1`, `install.sh`, the installed `sophie.cmd`): `uv sync`, and if another window
+  holds the venv's files, a note and `uv run --no-sync` (it used to fail to start).
+- Left as is: Telegram already had its own PID lock; a study's `strategy.json` is saved whole (one window per
+  study); the viewer picks a free port per window.
+- Verified: `tests/test_parallel.py` (8 tests, 4 processes racing on a counter, project progress + threads, wiki
+  pages + log, one proposal, `.env`, error names; lock timeout and dead-holder release). On the old call sites the
+  store races fail. Suite 249 passed.
+
 ## 2026-12-25 — v0.28.27: SOPHIE locks sophie-option-research 0.2.8 (options_roll counts fallback marks)
 
 - **sophie-option-research 0.2.8** (`9dca347`, options_roll/4): an open leg is marked at the mid; with no quote or a

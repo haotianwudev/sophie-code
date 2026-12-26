@@ -250,16 +250,18 @@ def _created_file(home: Path | None = None) -> Path:
 
 def record_created(notebook_id: str, title: str, home: Path | None = None) -> None:
     """Note that SOPHIE created this notebook (nlm_purge lists SOPHIE's notebooks first)."""
+    from sophie_code.core.files import atomic_write, file_lock
+
     f = _created_file(home)
     try:
-        data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
-    except (OSError, ValueError):
-        data = {}
-    data[notebook_id] = {"title": title, "created": datetime.now().isoformat(timespec="seconds")}
-    try:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    except OSError:
+        with file_lock(f):  # another SOPHIE window may record one at the same time
+            try:
+                data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+            except (OSError, ValueError):
+                data = {}
+            data[notebook_id] = {"title": title, "created": datetime.now().isoformat(timespec="seconds")}
+            atomic_write(f, json.dumps(data, indent=1, ensure_ascii=False))
+    except (OSError, TimeoutError):
         pass
 
 
@@ -283,23 +285,32 @@ def forget(home: Path | None, notebook_id: str) -> None:
     sources) and from the created record. Projects are unlinked by the caller (ProjectStore.unlink_notebook)."""
     if not home:
         return
+    from sophie_code.core.files import file_lock
+
     for f in [*Path(home).glob("*/notebooklm.json"), _created_file(home)]:
-        try:
-            data = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        changed = False
-        if f.name == "created.json":
-            changed = data.pop(notebook_id, None) is not None
-        else:
-            nbs = data.get("notebooks") or {}
-            for k in [k for k, v in nbs.items() if v == notebook_id]:
-                nbs.pop(k); changed = True
-            srcs = data.get("sources") or {}
-            for k in [k for k, v in srcs.items() if str(v).startswith(notebook_id + "/")]:
-                srcs.pop(k); changed = True
-        if changed:
-            f.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        with file_lock(f):  # a plugin in another window may be saving its record
+            _forget_in(f, notebook_id)
+
+
+def _forget_in(f: Path, notebook_id: str) -> None:
+    from sophie_code.core.files import atomic_write
+
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    changed = False
+    if f.name == "created.json":
+        changed = data.pop(notebook_id, None) is not None
+    else:
+        nbs = data.get("notebooks") or {}
+        for k in [k for k, v in nbs.items() if v == notebook_id]:
+            nbs.pop(k); changed = True
+        srcs = data.get("sources") or {}
+        for k in [k for k, v in srcs.items() if str(v).startswith(notebook_id + "/")]:
+            srcs.pop(k); changed = True
+    if changed:
+        atomic_write(f, json.dumps(data, indent=1, ensure_ascii=False))
 
 
 def research_notebooks(home: Path | None) -> dict[str, str]:

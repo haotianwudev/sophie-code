@@ -449,7 +449,11 @@ def save_prefs(home: Path | None, changes: dict) -> dict[str, str]:
     """Apply the known keys with allowed values; anything else is ignored. Atomic, locked."""
     from sophie_code.tools.config import _atomic_write
 
-    with _PREFS_LOCK:
+    from contextlib import nullcontext
+
+    from sophie_code.core.files import file_lock
+
+    with _PREFS_LOCK, (file_lock(Path(home) / PREFS_FILE) if home is not None else nullcontext()):
         prefs = load_prefs(home)
         prefs.update({k: v for k, v in (changes or {}).items() if k in PREFS and v in PREFS[k]})
         if home is not None:

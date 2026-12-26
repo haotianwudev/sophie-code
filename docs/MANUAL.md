@@ -15,8 +15,14 @@ sh scripts/install.sh                                                           
 The installer does three things:
 
 1. Syncs the repo's own `.venv` from `uv.lock`.
-2. Puts a `sophie` launcher in `~/.local/bin`. It runs `uv run --project <repo> python -m sophie_code`,
-   so the venv re-syncs from the lock on every launch, even while another SOPHIE window is open.
+2. Puts a `sophie` launcher in `~/.local/bin`. It syncs the venv from the lock, then runs
+   `uv run --no-sync --project <repo> python -m sophie_code`. When another SOPHIE window holds the venv's files
+   the sync fails; the launcher says so and starts the installed version (close the other windows to update).
+
+**Several windows at once** are fine: conversations, projects, the run store, datasets, settings, the wiki and
+proposals are shared, and every change to a shared file is made under a lock all windows honour, so no window
+loses another's change. Two windows running the same backtest spec: the second waits and reuses the first's
+result. Telegram stays with one window. One study is best driven from one window (its state is saved whole).
 3. On Windows, adds a **SOPHIE shortcut to the Desktop**, which opens SOPHIE in Windows Terminal in
    the `-StartIn` folder.
 

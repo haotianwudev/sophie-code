@@ -8,7 +8,8 @@ uv sync --project "$repo" --all-extras --quiet
 mkdir -p "$HOME/.local/bin"
 cat > "$HOME/.local/bin/sophie" <<SH
 #!/usr/bin/env sh
-exec uv run --project "$repo" --all-extras --quiet python -m sophie_code "\$@"
+uv sync --project "$repo" --all-extras --quiet 2>/dev/null || echo "SOPHIE: her environment was not updated (another window?); starting the installed version."
+exec uv run --project "$repo" --all-extras --no-sync --quiet python -m sophie_code "\$@"
 SH
 chmod +x "$HOME/.local/bin/sophie" scripts/llama-qwen4.sh 2>/dev/null || true
 echo "Launcher: $HOME/.local/bin/sophie"

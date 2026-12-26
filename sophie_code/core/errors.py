@@ -94,9 +94,13 @@ class Reporter:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]  # milliseconds
         path = self.folder / f"{stamp}-{type(exc).__name__}.txt"
         n = 1
-        while path.exists():  # two of the same error in one millisecond still get two reports
-            path = self.folder / f"{stamp}-{type(exc).__name__}-{n}.txt"
-            n += 1
+        while True:  # two of the same error in one millisecond (in one window or two) still get two reports
+            try:
+                path.open("x").close()  # claim the name atomically
+                break
+            except FileExistsError:
+                path = self.folder / f"{stamp}-{type(exc).__name__}-{n}.txt"
+                n += 1
         s = self.settings
         lines = [
             f"SOPHIE error report — {datetime.now().isoformat(timespec='seconds')}",

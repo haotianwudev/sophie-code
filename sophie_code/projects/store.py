@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -63,6 +64,15 @@ class ProjectStore:
     def __init__(self, home: Path):
         self.root = Path(home) / "projects"
 
+    @contextmanager
+    def _lock(self):
+        """This process's lock plus one shared by every SOPHIE window (on the projects folder): two windows
+        stamping the same project.json or PROGRESS.md never lose each other's change."""
+        from sophie_code.core.files import file_lock
+
+        with _LOCK, file_lock(self.root):
+            yield
+
     # ---- paths -----------------------------------------------------------------------------
     def dir(self, slug: str) -> Path:
         """The project's folder. Only a valid slug: a name from the browser or the model can never
@@ -100,7 +110,7 @@ class ProjectStore:
         slug = slugify(name)
         if slug.isdigit():
             raise ProjectError(f"{slug!r} would read as a number in /project's list; add a letter")
-        with _LOCK:
+        with self._lock():
             if self._read(slug):
                 raise ProjectError(f"project {slug!r} already exists")
             p = Project(slug=slug, name=name.strip(), folder=str(Path(folder).resolve()) if folder else "",
@@ -113,7 +123,7 @@ class ProjectStore:
         return p
 
     def update(self, slug: str, **changes) -> Project:
-        with _LOCK:
+        with self._lock():
             return self._update_locked(slug, **changes)
 
     def _update_locked(self, slug: str, **changes) -> Project:
@@ -133,7 +143,7 @@ class ProjectStore:
         import shutil
         from datetime import datetime as _dt
 
-        with _LOCK:
+        with self._lock():
             src = self.dir(slug)
             if not (src / "project.json").is_file():
                 raise ProjectError(f"no project {slug!r}")
@@ -151,7 +161,7 @@ class ProjectStore:
         added to it). Quietly does nothing for an unknown project or an empty id."""
         if not notebook_id:
             return
-        with _LOCK:
+        with self._lock():
             p = self._read(slug)
             if p is None:
                 return
@@ -168,7 +178,7 @@ class ProjectStore:
     def unlink_notebook(self, notebook_id: str) -> list[str]:
         """Forget a deleted notebook in every project; the slugs it was linked to."""
         hit = []
-        with _LOCK:
+        with self._lock():
             for p in self.list():
                 if any(n.get("id") == notebook_id for n in p.notebooks):
                     self._update_locked(p.slug, notebooks=[n for n in p.notebooks if n.get("id") != notebook_id])
@@ -177,7 +187,7 @@ class ProjectStore:
 
     def touch_thread(self, slug: str, thread_id: str) -> None:
         """Record that a conversation of this project had a turn now."""
-        with _LOCK:
+        with self._lock():
             p = self._read(slug)
             if p is None:
                 return
@@ -222,7 +232,7 @@ class ProjectStore:
             parts.append(f"_thread {thread_id}_")
         body = "\n\n".join(parts)
         text = f"\n## {when} — {' '.join(summary.split())}\n\n{body}\n"
-        with _LOCK:  # append (or replace) and stamp `updated` under one lock
+        with self._lock():  # append (or replace) and stamp `updated` under one lock
             if self._read(slug) is None:
                 raise ProjectError(f"no project {slug!r}")
             f = self.progress_file(slug)

@@ -3924,7 +3924,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.28.27"
+version = "0.28.28"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
