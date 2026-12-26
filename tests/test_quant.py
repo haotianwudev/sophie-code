@@ -228,13 +228,13 @@ def test_tools_and_plugin(chain_home, tmp_path):
     from sophie_code.quant.tools import ASK_BEFORE, make_tools
 
     tools = {t.name: t for t in make_tools(chain_home)}
-    assert set(tools) == {"datasets", "dataset_add", "backtest_guide", "backtest", "sweep", "runs", "quant_setup"}
+    assert set(tools) == {"datasets", "dataset_add", "backtest_guide", "backtest", "sweep", "runs", "quant_setup", "trials", "trials_freeze"}
     assert "toy" in tools["datasets"].invoke({"action": "list"})
     assert "rows" in tools["datasets"].invoke({"action": "describe", "name": "toy"})
     assert "options" in tools["backtest_guide"].invoke({}) and "qlib" in tools["backtest_guide"].invoke({})
     assert tools["backtest"].invoke({"spec": {"engine": "options", "data": "missing"}}).startswith("Error")
     assert "No runs" in tools["runs"].invoke({"action": "list"})
-    assert set(ASK_BEFORE) == {"dataset_add", "quant_setup"}
+    assert set(ASK_BEFORE) == {"dataset_add", "quant_setup", "trials_freeze"}
     s = Settings(home=chain_home.root.parent, entry_point_plugins=False, plugins=())
     p = plugin.load(PluginContext(s, llm=None, cwd=tmp_path))
     assert p.name == "quant" and p.commands[0].name == "/quant" and "backtest" in p.prompt

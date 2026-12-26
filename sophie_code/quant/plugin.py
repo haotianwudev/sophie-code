@@ -17,6 +17,8 @@ For any backtest or strategy test, use the quant tools; do NOT write your own ba
    `runs` to list / show / compare / tearsheet.
 4. Before calling anything an edge, hold out the latest period: tune on the dates before
    `oos_start`, then judge the out-of-sample column only.
+Inside a project every run is a trial in its ledger (`trials`): judge a chosen result with the deflated
+Sharpe at that count, not the sweep's alone; a frozen project refuses runs past its freeze date.
 Report numbers exactly as the tools return them, always with their warnings. A result is in-sample
 unless it was tested on dates the choices were not tuned on; say so. Few trades or PSR < 0.95 means
 the edge is not established."""

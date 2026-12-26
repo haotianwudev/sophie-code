@@ -421,6 +421,14 @@ the best of N tries would reach by luck. The same sweep again resumes; a changed
 sweep. (qlib is not swept: its test period is in its own settings.) From the command line:
 `python -m sophie_code.quant sweep spec.json grid.json --oos 2021-10-01`.
 
+**Every run in a project is a trial.** With a project open, each backtest, sweep trial and study run is logged in
+the project's trial ledger (`SOPHIE_HOME/quant/trials.sqlite`): "how many trials in this project?" (`trials`) gives the
+number of distinct designs tried (the same params over other dates count once; failed runs count). Each run's report
+and each sweep's Deflated Sharpe use that count, so a result picked after many tries is judged as one of many.
+**Freeze** a project ("freeze the research at 2026-12-31, forward-test runs a1b2 and c3d4"; `trials_freeze`, asks
+first): from then on a run that ends after the date is refused unless its design was registered, and those runs are
+marked as forward tests. A freeze date can move earlier, never later.
+
 **Tearsheets and charts.** `/quant tearsheet <id>` builds a QuantStats report (Sortino, Calmar,
 monthly returns, drawdown periods…) and opens it; for options runs it warns that most days are
 flat. `/viewer runs` shows every stored run with its equity curve (out-of-sample shaded),

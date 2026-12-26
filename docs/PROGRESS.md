@@ -3,6 +3,24 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.35: trial ledger and program freeze (release 1 of the option research plan)
+
+- **`quant/trials.py`** (new): `TrialLedger` on `SOPHIE_HOME/quant/trials.sqlite`: `trials` (program = the open
+  project, run id, `Spec.design_hash()` = engine + data + params without dates, status ok / cached / failed, kind
+  selection / forward, error, spec) and `programs` (freeze date, registered designs). `count(program)` = distinct
+  designs tried, failed ones included. `freeze(program, date, designs)`: a later date is refused (it would unblind);
+  `check` raises `FreezeError` for a run ending past the date (or open-ended) whose design was not registered.
+- **`runner.run_spec`**: inside a project it checks the freeze (a `RunError` with how to fix it), logs every attempt
+  (an engine exception is logged as failed, then re-raised), and returns `program_trials` and `trial_kind`;
+  `format_run` adds the ledger line with the run's deflated Sharpe at that count (out-of-sample part when split).
+  `sweep`'s DSR uses max(its distinct trials, the project's count). Plugins' studies go through `run_spec`, so
+  `option_study` and `factor_strategy` runs are counted with no plugin change.
+- **Tools:** `trials` (status / list) and `trials_freeze` (asks first; designs from stored run ids). Prompt: one
+  sentence on judging with the ledger count.
+- **Verified:** `tests/test_quant_trials.py` (5: design hash, counting once per design and per project, a failed run
+  counts, the freeze guard with forward designs and the no-later rule, the tools); full suite 254 passed.
+- **Next:** release 2 in sophie-option-research (T-bill interest on collateral, fees, stressed fills).
+
 ## 2026-12-26 — docs: SPX option research reset and the new program (no code change here)
 
 - **Removed** (the user's call; backup `D:\sophie-data\backups\option-research-reset-2026-12-26.tgz`, manifest beside

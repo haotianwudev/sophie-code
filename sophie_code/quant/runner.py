@@ -55,11 +55,27 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None
     run_id = spec.run_id(engine.version(), ds.fingerprint())
     store = RunStore(home)
     from sophie_code.core.files import file_lock
+    from sophie_code.quant.trials import FreezeError, TrialLedger
 
+    ledger = TrialLedger(home) if project else None
+    try:
+        kind = ledger.check(project, spec) if ledger else "selection"
+    except FreezeError as exc:
+        raise RunError(str(exc)) from None
     # Another SOPHIE window running the same spec would share (and clear) this run's folder: wait for it, then
     # its result is in the store.
-    with file_lock(store.folder(run_id), timeout=RUN_LOCK_TIMEOUT):
-        return _run_locked(spec, engine, ds, warns, run_id, store, force, project)
+    try:
+        with file_lock(store.folder(run_id), timeout=RUN_LOCK_TIMEOUT):
+            run = _run_locked(spec, engine, ds, warns, run_id, store, force, project)
+    except Exception as exc:  # an engine failure is a trial too: its spec was tried and looked at
+        if ledger:
+            ledger.record(project, spec, run_id, "failed", kind, f"{type(exc).__name__}: {exc}")
+        raise
+    if ledger:
+        ledger.record(project, spec, run_id, "cached" if run.get("cached") else "ok", kind)
+        run["program_trials"] = ledger.count(project)
+        run["trial_kind"] = kind
+    return run
 
 
 RUN_LOCK_TIMEOUT = 4 * 3600.0
@@ -119,6 +135,22 @@ def split_metrics(equity, trades, oos_start: str) -> tuple[dict, dict]:
     return is_m, oos_m
 
 
+def program_line(run: dict, home: QuantHome | None) -> str:
+    """The project's trial count and this run's deflated Sharpe against it (out-of-sample part when split)."""
+    n = int(run["program_trials"])
+    text = f"Trial ledger: {n} distinct designs tried in this project"
+    if run.get("trial_kind") == "forward":
+        text += "; this is a registered forward-test run (after the freeze: blind)"
+    eq = RunStore(home).equity(run["run_id"]) if home is not None else None
+    if eq is not None and len(eq) > 10:
+        oos = run.get("spec", {}).get("oos_start")
+        part = eq[eq.index >= oos] if oos else eq
+        d = metrics.dsr(part.pct_change().dropna(), n_trials=max(n, 1))
+        if d is not None:
+            text += f"; deflated Sharpe given {n} trials{' (out-of-sample part)' if oos else ''}: {d:.2f}"
+    return text + "."
+
+
 KEY_METRICS = ("total_return", "cagr", "sharpe", "psr", "max_drawdown", "ann_vol", "trades", "win_rate",
                "profit_factor", "avg_win", "avg_loss", "worst_trade", "ic", "rank_ic", "icir",
                "excess_return_with_cost", "information_ratio")
@@ -150,6 +182,8 @@ def format_run(run: dict, home: QuantHome | None = None) -> str:
         for k in KEY_METRICS:
             if is_m.get(k) is not None or oos_m.get(k) is not None:
                 lines.append(f"| {k} | {metrics.fmt(is_m.get(k), k)} | {metrics.fmt(oos_m.get(k), k)} |")
+    if run.get("program_trials"):
+        lines += ["", program_line(run, home)]
     if run.get("warnings"):
         lines += ["", "**Warnings**"] + [f"- {w}" for w in run["warnings"]]
     if run.get("notes"):

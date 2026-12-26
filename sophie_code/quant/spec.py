@@ -79,6 +79,12 @@ class Spec:
         blob = json.dumps(blob, sort_keys=True, default=str)
         return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
+    def design_hash(self) -> str:
+        """The strategy without its dates (engine, dataset, params): one trial in the ledger however many periods
+        it is run over, and what a program freeze registers for the forward test."""
+        blob = json.dumps({"engine": self.engine, "data": self.data, "params": self.params}, sort_keys=True, default=str)
+        return hashlib.sha256(blob.encode()).hexdigest()[:12]
+
 
 def _date(value) -> str | None:
     if value in (None, ""):

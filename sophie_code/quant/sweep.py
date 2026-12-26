@@ -226,7 +226,13 @@ def run_sweep(home: QuantHome, base_spec: dict | str, grid: dict[str, Any], *, o
 
                 eq = eq[eq.index < pd.Timestamp(oos)]
             sr_std = float(_std(srs)) if len(srs) >= 3 else None
-            out["dsr"] = metrics.dsr(eq.pct_change().dropna(), n_trials=max(1, len(distinct)), sr_std=sr_std)
+            n_eff = len(distinct)
+            if project:  # the project's ledger counts every design tried there, this sweep's included
+                from sophie_code.quant.trials import TrialLedger
+
+                n_eff = max(n_eff, TrialLedger(home).count(project))
+            out["trials_ledger"] = n_eff
+            out["dsr"] = metrics.dsr(eq.pct_change().dropna(), n_trials=max(1, n_eff), sr_std=sr_std)
             out["dsr_sr_std"] = "trials" if sr_std else "standard error"
 
     final = {**spec.to_dict(), "name": f"{base} best", "oos_start": oos, "params": {**spec.params, **best_params}}
@@ -236,7 +242,7 @@ def run_sweep(home: QuantHome, base_spec: dict | str, grid: dict[str, Any], *, o
                                "use them to rank trials, not as absolute numbers")
     if out["dsr"] is not None and out["dsr"] < 0.95:
         out["warnings"].append(f"DSR {out['dsr']:.2f} < 0.95: the best trial's Sharpe may be selection luck "
-                               f"among {len(distinct)} tried")
+                               f"among {out.get('trials_ledger') or len(distinct)} tried")
     if not oos:
         out["warnings"].append("no oos_start: the winner was chosen and judged on the same data (in-sample only)")
     if len(distinct) == 1:
@@ -272,7 +278,7 @@ def format_sweep(res: dict, home: QuantHome | None = None) -> str:
     lines += ["", f"Best params (chosen on in-sample {res['objective']} {metrics.fmt(res['best_value'], res['objective'])}, "
                   f"scored {cut} on trades closed by then): `{json.dumps(res['best_params'], sort_keys=True)}`"]
     if res.get("dsr") is not None:
-        lines.append(f"Deflated Sharpe (N = {res['trials_distinct']}, dispersion from {res.get('dsr_sr_std')}): "
+        lines.append(f"Deflated Sharpe (N = {res.get('trials_ledger') or res['trials_distinct']}, dispersion from {res.get('dsr_sr_std')}): "
                      f"{res['dsr']:.3f}")
     if res.get("final_run"):
         lines += ["", "The winner over the whole period:", "", runner.format_run(res["final_run"], home)]

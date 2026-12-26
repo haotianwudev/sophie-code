@@ -20,7 +20,7 @@ from sophie_code.quant.home import QuantHome
 from sophie_code.quant.spec import SpecError
 from sophie_code.quant.store import RunStore
 
-ASK_BEFORE = ["dataset_add", "quant_setup"]
+ASK_BEFORE = ["dataset_add", "quant_setup", "trials_freeze"]
 EXPECTED = (datasets.DatasetError, SpecError, runner.RunError, FileExistsError)
 
 
@@ -265,4 +265,52 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
         except RuntimeError as exc:
             return f"Failed: {exc}"
 
-    return [datasets_tool, dataset_add, backtest_guide, backtest, sweep, runs, quant_setup]
+    @tool
+    def trials(action: str = "status", limit: int = 30) -> str:
+        """The open project's trial ledger: every backtest, sweep trial and study run in the project counts.
+        action "status": distinct designs tried (the n_trials the deflated Sharpe must use), attempts by status,
+        and the freeze; "list": the latest attempts. Use the count when judging any result chosen in the project."""
+        from sophie_code.quant.trials import TrialLedger, format_summary
+
+        if not project:
+            return "No project open: the ledger counts trials per project. Open one with /project."
+        led = TrialLedger(home)
+        if action == "list":
+            rows = led.rows(project, limit)
+            if not rows:
+                return "No trials logged in this project yet."
+            lines = ["| when | run | design | status | kind | name |", "|---|---|---|---|---|---|"]
+            for r in rows:
+                name = json.loads(r["spec"]).get("name", "") if r["spec"] else ""
+                lines.append(f"| {r['created']} | `{r['run_id']}` | `{r['design']}` | {r['status']} | {r['kind']} | {name} |")
+            return "\n".join(lines)
+        return format_summary(led.summary(project))
+
+    @tool
+    def trials_freeze(freeze_date: str, forward_run_ids: list[str], note: str = "") -> str:
+        """Freeze the open project's research at `freeze_date` (YYYY-MM-DD, usually the last date selection used):
+        from then on a run ending after it is refused unless its design is one of `forward_run_ids` (stored runs whose
+        engine, data and params are the strategies to forward-test). Asks first; a freeze cannot move later."""
+        from sophie_code.quant.spec import Spec, _date
+        from sophie_code.quant.trials import FreezeError, TrialLedger, format_summary
+
+        if not project:
+            return "No project open: a freeze belongs to a project."
+        try:
+            day = _date(freeze_date)
+            designs = []
+            for rid in forward_run_ids or []:
+                run = store.get(rid)
+                if not run:
+                    return f"Error: no single run matches {rid!r}"
+                raw = {k: v for k, v in run["spec"].items() if k != "engine_version"}
+                designs.append(Spec.parse(raw).design_hash())
+            led = TrialLedger(home)
+            led.freeze(project, day, designs, note)
+        except (EXPECTED + (FreezeError,)) as exc:
+            return f"Error: {exc}"
+        return format_summary(led.summary(project)) + ("\nNext: run each registered design over dates after the "
+                                                       "freeze (its forward test); every other run must end by "
+                                                       f"{day}.")
+
+    return [datasets_tool, dataset_add, backtest_guide, backtest, sweep, runs, quant_setup, trials, trials_freeze]

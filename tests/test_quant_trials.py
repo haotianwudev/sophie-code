@@ -1,0 +1,90 @@
+"""The trial ledger and the program freeze (quant/trials.py) through run_spec, the one path every run takes."""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("pandas")
+pytest.importorskip("duckdb")
+
+from sophie_code.quant import runner  # noqa: E402
+from sophie_code.quant.spec import Spec  # noqa: E402
+from sophie_code.quant.trials import FreezeError, TrialLedger  # noqa: E402
+from tests.test_quant import SPEC, chain_home  # noqa: E402,F401
+
+
+def test_design_hash_ignores_dates_and_name():
+    a = Spec.parse(SPEC)
+    b = Spec.parse({**SPEC, "name": "other", "start": "2021-02-01", "end": "2021-04-30", "oos_start": "2021-03-01"})
+    c = Spec.parse({**SPEC, "params": {**SPEC["params"], "exit_dte": 5}})
+    assert a.design_hash() == b.design_hash() != c.design_hash()
+    assert a.run_id("v", "fp") != b.run_id("v", "fp")
+
+
+def test_runs_in_a_project_are_counted_once_per_design(chain_home):
+    pytest.importorskip("optopsy")
+    led = TrialLedger(chain_home)
+    runner.run_spec(chain_home, SPEC)  # outside a project: not logged
+    assert led.count("p1") == 0
+    r1 = runner.run_spec(chain_home, SPEC, project="p1")
+    assert r1["program_trials"] == 1 and r1["trial_kind"] == "selection"
+    runner.run_spec(chain_home, {**SPEC, "end": "2021-04-30"}, project="p1")  # same design, other dates
+    r3 = runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "exit_dte": 5}}, project="p1")
+    assert r3["program_trials"] == 2 and led.count("p2") == 0
+    s = led.summary("p1")
+    assert s["attempts"].get("cached") == 1 and s["attempts"].get("ok") == 2 and s["freeze"] is None
+    assert "Trial ledger: 2 distinct designs" in runner.format_run(r3, chain_home)
+
+
+def test_failed_engine_run_still_counts(chain_home, monkeypatch):
+    from sophie_code.quant import engines
+
+    eng = engines.get("options", chain_home)
+
+    def boom(*a, **k):
+        raise RuntimeError("engine fell over")
+
+    monkeypatch.setattr(type(eng), "run", boom)
+    with pytest.raises(RuntimeError):
+        runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "exit_dte": 7}}, project="pf")
+    led = TrialLedger(chain_home)
+    assert led.count("pf") == 1 and led.rows("pf")[0]["status"] == "failed"
+    assert "engine fell over" in led.rows("pf")[0]["error"]
+
+
+def test_freeze_refuses_runs_past_it_except_registered_designs(chain_home):
+    pytest.importorskip("optopsy")
+    led = TrialLedger(chain_home)
+    keep = Spec.parse(SPEC)
+    led.freeze("fz", "2021-04-30", [keep.design_hash()], note="test")
+    with pytest.raises(runner.RunError, match="frozen at 2021-04-30"):
+        runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "exit_dte": 5}}, project="fz")
+    with pytest.raises(runner.RunError, match="open, to the latest data"):
+        runner.run_spec(chain_home, {**SPEC, "end": None, "params": {**SPEC["params"], "exit_dte": 5}}, project="fz")
+    ok = runner.run_spec(chain_home, {**SPEC, "end": "2021-04-30", "params": {**SPEC["params"], "exit_dte": 5}},
+                         project="fz")
+    assert ok["trial_kind"] == "selection"
+    fwd = runner.run_spec(chain_home, SPEC, project="fz")  # registered design, past the freeze
+    assert fwd["trial_kind"] == "forward" and "forward-test run" in runner.format_run(fwd, chain_home)
+    assert led.count("fz") == 1 and led.count("fz", "forward") == 1
+    with pytest.raises(FreezeError, match="would unblind"):
+        led.freeze("fz", "2021-05-31", [])
+    assert led.freeze("fz", "2021-03-31", [])["freeze_date"] == "2021-03-31"  # earlier is allowed
+    assert keep.design_hash() in led.frozen("fz")["designs"]  # registered designs are kept
+
+
+def test_tools_report_and_freeze(chain_home):
+    pytest.importorskip("optopsy")
+    from sophie_code.quant.tools import ASK_BEFORE, make_tools
+
+    tools = {t.name: t for t in make_tools(chain_home, project="pt")}
+    assert "trials_freeze" in ASK_BEFORE
+    assert "No trials logged" in tools["trials"].invoke({"action": "list"})
+    out = tools["backtest"].invoke({"spec": SPEC})
+    assert "Trial ledger: 1 distinct designs" in out
+    run_id = TrialLedger(chain_home).rows("pt")[0]["run_id"]
+    frozen = tools["trials_freeze"].invoke({"freeze_date": "2021-04-30", "forward_run_ids": [run_id]})
+    assert "Frozen at 2021-04-30" in frozen and "1 designs registered" in frozen
+    assert "1 distinct designs" in tools["trials"].invoke({"action": "status"})
+    none = {t.name: t for t in make_tools(chain_home)}
+    assert "No project open" in none["trials"].invoke({})
