@@ -3,6 +3,19 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.40: diagnostic trials, effective trial count; locks sophie-option-research 0.9.0
+
+- **`run_spec(trial_kind="diagnostic")`:** a run made to check another (stressed-fill or baseline twin, fill check) is
+  logged in the trial ledger as `diagnostic` and not counted in the deflated Sharpe's trials; the freeze still applies.
+- **`TrialLedger.stats(program)`:** `n` designs, `n_eff` (Li-Ji effective number of independent trials, from the
+  eigenvalues of the trials' daily-P&L correlation matrix) and `sr_std` (dispersion of their daily Sharpe ratios), the
+  inputs the DSR needs; `relabel(program, run_ids, kind)`; `robust.effective_trials`. The summary counts diagnostics.
+- **sophie-option-research 0.9.0:** stress-budget sizing, untested gates do not pass, effective-trial DSR, books netted
+  per scenario, layer increments, `option_grid` / `option_book` / `option_library` (its PROGRESS has the review behind
+  them). The program's studies are rerun under them (v2).
+- **Verified:** full suite; 2 new tests (`test_effective_trials_counts_near_copies_once`,
+  `test_diagnostic_runs_are_logged_but_not_counted`).
+
 ## 2026-12-26 — v0.28.39: locks sophie-option-research 0.8.1; first results of the option research program
 
 - **0.8.1:** the regime gate groups campaigns by their entry day, as the program registered it.

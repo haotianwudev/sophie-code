@@ -33,3 +33,15 @@ def test_cpcv_pbo_low_for_a_real_edge_high_for_pure_noise():
     assert r_noise["pbo"] > 0.3                # choosing among noise is overfitting
     with pytest.raises(ValueError):
         cpcv_select(noise[["v0"]])
+
+
+def test_effective_trials_counts_near_copies_once():
+    from sophie_code.quant.robust import effective_trials
+
+    rng = np.random.default_rng(1)
+    base = rng.standard_normal(1000)
+    copies = pd.DataFrame({f"c{i}": base + 0.01 * rng.standard_normal(1000) for i in range(20)})
+    indep = pd.DataFrame({f"i{i}": rng.standard_normal(1000) for i in range(20)})
+    assert effective_trials(copies) < 3
+    assert 15 < effective_trials(indep) < 20.5
+    assert 15 < effective_trials(pd.concat([copies, indep], axis=1)) < 24

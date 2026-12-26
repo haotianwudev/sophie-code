@@ -4,6 +4,7 @@ backtest overfitting (PBO).
 
 Both work on daily return series already stored with the runs, so no engine is rerun:
 
+    effective_trials(returns_by_trial)              Li-Ji effective number of independent trials, for the DSR
     bootstrap_pvalue(returns, benchmark=None)      P(mean (excess) daily return <= 0) under a stationary bootstrap
                                                     (Politis-Romano, mean block length ~ n^(1/3)): keeps volatility
                                                     clustering and the crash days together, unlike an i.i.d. resample
@@ -44,6 +45,21 @@ def _sharpe(r) -> float:
 
 
 SCORES = {"sortino": _sortino, "sharpe": _sharpe, "mean": lambda r: float(__import__("numpy").nanmean(r) * 252)}
+
+
+def effective_trials(returns_by_trial) -> float:
+    """Effective number of independent trials among correlated ones (Li & Ji 2005): from the eigenvalues lambda of the
+    trials' correlation matrix, M_eff = sum over lambda of [lambda >= 1] + (lambda - floor(lambda)). Identical trials
+    give 1, uncorrelated ones give their count. `returns_by_trial`: a DataFrame, one column of daily returns per trial."""
+    import numpy as np
+    import pandas as pd
+
+    df = pd.DataFrame(returns_by_trial).fillna(0.0)
+    df = df.loc[:, df.std() > 0]
+    if df.shape[1] < 2:
+        return float(df.shape[1])
+    lam = np.clip(np.linalg.eigvalsh(np.corrcoef(df.to_numpy().T)), 0.0, None)
+    return float(max(1.0, ((lam >= 1).astype(float) + (lam - np.floor(lam))).sum()))
 
 
 def bootstrap_pvalue(returns, benchmark=None, n_boot: int = 2000, block: float | None = None, seed: int = 7) -> dict:

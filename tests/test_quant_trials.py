@@ -113,3 +113,17 @@ def test_engine_frames_are_saved_and_read_back(chain_home, monkeypatch):
     assert list(store.frame(run["run_id"], "marks")["mark"]) == [0.5, 0.4] and store.frame(run["run_id"], "x") is None
     with pytest.raises(ValueError, match="frame name"):
         store.save("zz", {"engine": "e", "data": "d"}, {}, [], [], frames={"../bad": pd.DataFrame({"a": [1]})})
+
+
+def test_diagnostic_runs_are_logged_but_not_counted(chain_home):
+    pytest.importorskip("optopsy")
+    led = TrialLedger(chain_home)
+    runner.run_spec(chain_home, SPEC, project="p1")
+    d = runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "exit_dte": 5}}, project="p1",
+                        trial_kind="diagnostic")
+    assert d["trial_kind"] == "diagnostic" and led.count("p1") == 1 and led.count("p1", "diagnostic") == 1
+    s = led.stats("p1")
+    assert s["n"] == 1 and s["n_eff"] == 1.0
+    r = runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "exit_dte": 3}}, project="p1")
+    assert led.count("p1") == 2
+    assert led.relabel("p1", [r["run_id"]], "diagnostic") == 1 and led.count("p1") == 1

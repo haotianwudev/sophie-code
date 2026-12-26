@@ -47,10 +47,13 @@ def _validated(home: QuantHome, raw_spec):
     return spec, engine, ds, warns
 
 
-def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None = None) -> dict:
+def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None = None,
+             trial_kind: str | None = None) -> dict:
     """Validate, run (or fetch from the store) and save one spec. Returns the stored run record plus
     `cached` and `seconds`. Raises RunError / SpecError / DatasetError with a message for the model.
-    `project`: the open project; the run (new or from the store) is tagged with it."""
+    `project`: the open project; the run (new or from the store) is tagged with it. `trial_kind` "diagnostic": a run
+    made to check another (a stressed-fill or baseline twin, a P&L breakdown), not a candidate: logged in the ledger
+    but not counted in the deflated Sharpe's trials. The freeze guard applies to it all the same."""
     spec, engine, ds, warns = _validated(home, raw_spec)
     run_id = spec.run_id(engine.version(), ds.fingerprint())
     store = RunStore(home)
@@ -60,6 +63,8 @@ def run_spec(home: QuantHome, raw_spec, force: bool = False, project: str | None
     ledger = TrialLedger(home) if project else None
     try:
         kind = ledger.check(project, spec) if ledger else "selection"
+        if kind == "selection" and trial_kind == "diagnostic":
+            kind = "diagnostic"
     except FreezeError as exc:
         raise RunError(str(exc)) from None
     # Another SOPHIE window running the same spec would share (and clear) this run's folder: wait for it, then
