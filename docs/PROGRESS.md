@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — docs: SPX option research reset and the new program (no code change here)
+
+- **Removed** (the user's call; backup `D:\sophie-data\backups\option-research-reset-2026-12-26.tgz`, manifest beside
+  it, all 10 checks passed before any removal): 381 option runs (`RunStore.delete`) and 21 option sweep studies
+  (`optuna.delete_study`) from the quant store, factor runs and sweeps kept; 15 study records; the four old option
+  projects archived; the Postgres `option_research_*` rows (tables kept; sophie-pipeline f81bf85 answers "no option
+  research published yet" and unmarks the iron condor preset); sophie-option-research `legacy/` and `results/`
+  (af14ff4); quant-wiki `synthesis/spx-write-rules-strategy` and `-rule-studies`.
+- **Planned:** SOPHIE wiki `how-to-develop/spx-option-writing-research-plan` rewritten as one page (evidence by topic
+  with checked flags; releases 1-10, of which 1 trial ledger + freeze guard, 3 saved marks (`EngineResult.frames`), 8
+  CPCV kit are core work here). Quant-wiki hub `synthesis/spx-option-research-program`; 61 paper and 31 book pages
+  rewritten onto study lines L1-L9 (`wiki_lint`: no broken links). New project `spx-option-research-program`.
+- **Next:** evidence pass 1 (PDFs of the key papers), then release 1 in `sophie_code/quant/`.
+
 ## 2026-12-25 — v0.28.34: SOPHIE locks sophie-paper-research 0.7.5 (books for quant research in general)
 
 - **Scope (the user's call):** SPX option research is a starting point; book research covers any quant strategy

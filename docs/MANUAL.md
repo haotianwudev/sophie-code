@@ -599,6 +599,11 @@ month". It adds:
   `option_walk_forward`, `option_metalabel`, and `option_data_refresh` / `option_publish` (both ask first).
 Datasets: `spx_chain` (kept current by sophie-pipeline), `spx_features`, `cboe_put`, `bxm`.
 
+The SPX option-writing research restarted clean on 2026-12-26 (all earlier studies, runs and published rows removed;
+backup in `D:\sophie-data\backups\`). The program, its gates and the engine work it needs first are planned in SOPHIE's
+wiki, `how-to-develop/spx-option-writing-research-plan`; its studies go in project `spx-option-research-program`, and
+the quant wiki's `synthesis/spx-option-research-program` keeps the idea register and the strategy library.
+
 ### Data pipeline
 
 The [sophie-pipeline](https://github.com/haotianwudev/sophie-pipeline) plugin (its `plugin/` folder; the `pipeline`
