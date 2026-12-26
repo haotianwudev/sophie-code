@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.39: locks sophie-option-research 0.8.1; first results of the option research program
+
+- **0.8.1:** the regime gate groups campaigns by their entry day, as the program registered it.
+- **Research (project `spx-option-research-program`, 365 designs in its trial ledger):** nine studies on SPX 2010-2026;
+  no strategy passes every fixed gate (DSR at the trial count and return on stress vs SPY bind). Five candidates and an
+  equal-stress book are kept for a registered forward test. Details: SOPHIE wiki `how-to-develop/spx-option-writing-
+  research-plan` (Results so far) and the quant-wiki hub (register, library). The trial ledger, saved marks, the
+  evaluation and the robustness kit were used end to end, run by script through `run_spec` inside the project.
+- **Verified:** full suite with the locked plugin.
+
 ## 2026-12-26 — v0.28.38: locks sophie-option-research 0.8.0 (plan releases 7 and 9)
 
 - **0.7.0** (options_roll/7): `take_profit`, `stop_multiple`, `buyback_price` / `buyback_price_per_day` + `buyback_cap`,
