@@ -127,3 +127,17 @@ def test_diagnostic_runs_are_logged_but_not_counted(chain_home):
     r = runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "exit_dte": 3}}, project="p1")
     assert led.count("p1") == 2
     assert led.relabel("p1", [r["run_id"]], "diagnostic") == 1 and led.count("p1") == 1
+
+
+def test_stats_measures_sharpe_dispersion_within_groups(chain_home):
+    pytest.importorskip("optopsy")
+    led = TrialLedger(chain_home)
+    for dte in (None, 5, 3):
+        p = SPEC["params"] if dte is None else {**SPEC["params"], "exit_dte": dte}
+        runner.run_spec(chain_home, {**SPEC, "params": p}, project="p1")
+    s = led.stats("p1", group=lambda spec: "a" if spec.get("params", {}).get("exit_dte") == 5 else "b")
+    if s["sr_std_pooled"] is None:
+        pytest.skip("runs too short for a Sharpe")
+    assert sum(s["groups"].values()) == s["runs"] and set(s["groups"]) <= {"a", "b"}
+    assert s["sr_std"] == max(s["sr_std_within"], s["sr_std_null"]) and s["sr_std_null"] > 0
+    assert "groups" not in led.stats("p1")

@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.41: trial dispersion within groups; locks sophie-option-research 0.9.1
+
+- **`TrialLedger.stats(program, group=fn)`:** with `group(spec) -> label` the Sharpe dispersion the deflated Sharpe uses
+  (sigma_SR) is measured within groups, floored at the no-skill sampling error 1/sqrt(T-1); `sr_std_pooled`,
+  `sr_std_within`, `sr_std_null` and `groups` are returned beside it. Why: in the SPX option program the pooled
+  dispersion (0.033 daily) was mostly the known gap between families (puts +0.65 a year, call spreads -0.64), which set
+  the no-skill bar at Sharpe 1.31 a year; within families it is 0.011, so the floor (0.0156, bar 0.61) applies.
+- Verified: new test `test_stats_measures_sharpe_dispersion_within_groups`; trials tests pass.
+
 ## 2026-12-26 — v0.28.40: diagnostic trials, effective trial count; locks sophie-option-research 0.9.0
 
 - **`run_spec(trial_kind="diagnostic")`:** a run made to check another (stressed-fill or baseline twin, fill check) is

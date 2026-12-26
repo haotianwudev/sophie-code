@@ -78,12 +78,17 @@ class TrialLedger:
             q = f"UPDATE trials SET kind = ? WHERE program = ? AND kind != 'forward' AND run_id IN ({','.join('?' * len(ids))})"
             return conn.execute(q, (kind, program, *ids)).rowcount
 
-    def stats(self, program: str, kind: str = "selection") -> dict:
+    def stats(self, program: str, kind: str = "selection", group=None) -> dict:
         """What the deflated Sharpe needs from the program's trials, from their stored daily P&L: `n` distinct designs,
         `n_eff` the effective number of independent trials (Li & Ji 2005, from the eigenvalues of the trials'
         correlation matrix: many near-copies of one design count about once), and `sr_std` the dispersion of their
         daily Sharpe ratios (Bailey & Lopez de Prado's sigma_SR). One run per design (the latest ok one); designs
-        whose run is gone from the store count in `n` only."""
+        whose run is gone from the store count in `n` only.
+
+        `group(spec) -> label` (e.g. the strategy family) measures the dispersion within groups instead: a known gap
+        between families (calls losing, puts earning) is not luck and must not raise the bar. Then `sr_std` is the
+        pooled within-group dispersion, floored at the no-skill sampling error 1/sqrt(T-1) of a daily Sharpe over the
+        sample; `sr_std_pooled` and `sr_std_null` are reported beside it, and `groups` counts the runs per label."""
         import pandas as pd
         from sophie_code.quant.robust import effective_trials
         from sophie_code.quant.store import RunStore
@@ -94,7 +99,7 @@ class TrialLedger:
                 "ORDER BY id", (program, kind))}
         n = self.count(program, kind)
         store = RunStore(self.home)
-        cols = {}
+        cols, labels = {}, {}
         for design, rid in latest.items():
             try:
                 eq = store.equity(rid)
@@ -105,12 +110,25 @@ class TrialLedger:
             eq = eq.sort_index()
             eq.index = pd.to_datetime(eq.index)
             cols[design] = eq.diff()
+            if group is not None:
+                run = store.get(rid) or {}
+                labels[design] = str(group(run.get("spec") or {}))
         if len(cols) < 2:
             return {"n": n, "n_eff": float(n), "sr_std": None, "runs": len(cols)}
         df = pd.DataFrame(cols).dropna(how="all").fillna(0.0)
         df = df.loc[:, df.std() > 0]
         sr = df.mean() / df.std()
-        return {"n": n, "n_eff": effective_trials(df), "sr_std": float(sr.std(ddof=1)), "runs": int(df.shape[1])}
+        out = {"n": n, "n_eff": effective_trials(df), "sr_std": float(sr.std(ddof=1)), "runs": int(df.shape[1])}
+        if group is None:
+            return out
+        lab = pd.Series({d: labels.get(d, "?") for d in sr.index})
+        dev = sr - sr.groupby(lab).transform("mean")
+        dof = len(sr) - lab.nunique()
+        within = float((dev ** 2).sum() / dof) ** 0.5 if dof > 0 else out["sr_std"]
+        null = 1.0 / max(len(df) - 1, 1) ** 0.5
+        out.update(sr_std=max(within, null), sr_std_pooled=out["sr_std"], sr_std_within=within, sr_std_null=null,
+                   groups={str(k): int(v) for k, v in lab.value_counts().items()})
+        return out
 
     def rows(self, program: str, limit: int = 50) -> list[dict]:
         with closing(self._conn()) as conn:
