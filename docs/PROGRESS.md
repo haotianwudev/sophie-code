@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.31: SOPHIE locks sophie-paper-research 0.7.3 (book_find chapters)
+
+- `book_find` labelled every page of Benklifa's PDF "Chapter 2": a table-of-contents line with dot leaders was read as a
+  chapter heading. Contents lines no longer open a chapter (test added; plugin 22 passed).
+- Books done so far (Claude Code, book-research skill): Wolfinger *Writing Naked Puts* (41), *Iron Condors* (48),
+  *Lessons of a Lifetime* (36); Bennett & Gil *Volatility Trading* 2012 (55); Place *Covered Call Trading* (39); Chen &
+  Sebastian *The Option Trader's Hedge Fund* (60); Benklifa *Profiting with Iron Condor Options* (56). Each has a row in
+  "Books That Can Help This Research" on `synthesis/spx-write-rules-strategy`. Two flowcharts / tables that were images
+  (Place p. 66, Benklifa p. 67) were checked by viewing the image: NotebookLM had read both correctly.
+
 ## 2026-12-25 — v0.28.30: SOPHIE locks sophie-paper-research 0.7.2 (long books in two questions)
 
 - `book_facts`: when NotebookLM refuses an answer as too large (`RPCResponseTooLargeError`, Natenberg's *Option
