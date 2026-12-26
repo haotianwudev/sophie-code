@@ -3,6 +3,10 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.50: locks sophie-option-research 0.17.2
+
+- Plugin 0.17.2: a gate "not run" keeps a run off the forward-test watch list. No core change.
+
 ## 2026-12-26 — v0.28.49: locks sophie-option-research 0.17.1
 
 - Plugin 0.17.1: the watch-list rule caps one filter at 2 entries; books track members outside the list. No core change.
