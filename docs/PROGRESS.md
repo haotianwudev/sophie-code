@@ -3,6 +3,11 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.30: SOPHIE locks sophie-paper-research 0.7.2 (long books in two questions)
+
+- `book_facts`: when NotebookLM refuses an answer as too large (`RPCResponseTooLargeError`, Natenberg's *Option
+  Volatility and Pricing*, 196k words), it asks the 13 parts in two halves (0-6, 7-12) and joins them. Plugin 20 passed.
+
 ## 2026-12-25 — v0.28.29: SOPHIE locks sophie-paper-research 0.7.1 (books: research angles, the Books tab)
 
 The user's ask: go through the books in the quant wiki that bear on option writing and pull out what helps the

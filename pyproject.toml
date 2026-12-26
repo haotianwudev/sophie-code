@@ -1,6 +1,6 @@
 [project]
 name = "sophie-code"
-version = "0.28.29"
+version = "0.28.30"
 description = "SOPHIE: a light, local-first terminal coding agent on LangChain deepagents, in the spirit of Deep Agents Code and Claude Code."
 readme = "README.md"
 license = "MIT"
