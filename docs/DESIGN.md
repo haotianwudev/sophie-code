@@ -221,7 +221,7 @@ SOPHIE core (sophie-code)                         one environment: sophie-code/.
  ├─ the kit (PLUGIN_API 1): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
  │    COMMON_JS mdRender/stageStrip · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
  │    · filter_dates/check_filter · Study · atomic_write · WikiStore OWNED_PAGES · notebooklm create/add_file/ask
- ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs          (papers extra)
+ ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs (Papers, Books) (papers extra)
  ├─ sophie-factor-research  sophie_code.plugins + quant_engines         (factor extra)
  ├─ sophie-option-research  sophie_code.plugins + quant_engines + viewer_tabs (options extra)
  └─ sophie-pipeline plugin/  sophie_code.plugins + viewer_tabs (pipeline extra): jobs.toml, runs through the
@@ -341,6 +341,12 @@ with `sophie_wiki_read`.
   the account (at the 80-notebook cap `create()` deletes SOPHIE's oldest first, never the user's); no notebook ids,
   saved answers or NotebookLM pages are kept. What holds goes into SOPHIE's own
   write-up (a paper page, a project's findings) in her words. The kit's create/add_file/ask serve it.
+- **Books give research angles, not summaries** (2026-12-25, the user's call): a book page in the user's wiki
+  holds what can help the research and the strategy (angles and when they apply, parameters, evidence,
+  references), with several research labels, in the paper plugin (`book_*`, the Books tab), not a plugin of its
+  own: it shares the rubric, NotebookLM use and the backlog. Every number and chapter is checked in the book's
+  own text (`book_find`): NotebookLM's citation marks are not chapters. Claude Code runs it without SOPHIE through
+  `sophie-papers book-*`.
 - **DESIGN.md is the entry point; the detail is in the wiki** (2026-12-24, the user's call): DESIGN holds the
   rules, the high-level design and the decisions; SOPHIE's wiki has two parts, `how-it-works/` and
   `how-to-develop/`, so SOPHIE answers users and developers from the same pages, section by section.

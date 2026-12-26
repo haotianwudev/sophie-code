@@ -656,6 +656,26 @@ copy of every page before SOPHIE rewrites it in `~/sophie-code-cache/papers/hist
 **Papers** tab shows the library by stage and score, each paper's page, score history and runs, and the
 backlog.
 
+### Books
+
+The same plugin pulls what helps the research out of the books in the wiki's `raw/books/`. A book page is
+**not a summary**: it holds the research angles the book offers and *when* each is meant to apply, a table of
+the parameters it gives (delta, DTE, profit target, roll trigger, size, IV/VIX levels), what its claims rest on,
+how it can help the research, and the references worth getting (papers join the paper backlog). A book covers
+many parts of the research, so it carries several **research labels** (put-writing, strike-selection, rolling,
+position-sizing, tail-risk, volatility-surface, ...).
+
+| Ask / type | What happens |
+|---|---|
+| "which option books haven't we read?" | `book_list(unread=True)`: files in `raw/books/` with no page yet |
+| "go through Natenberg" | `book_facts`: NotebookLM reads the whole book once (PDF; epub is turned into text first; not .mobi) and answers a fixed set of questions, each fact cited; `book_find` checks each number and chapter in the book itself; `book_save` writes the page; `book_score` scores it with the paper rubric |
+| "what do the books say about rolling?" | `book_list(label="rolling")`, or the Books tab filtered by that label |
+
+The viewer's **Books** tab (`/books`, one book at `/books?slug=<slug>`) lists the books by score and label;
+`synthesis/option-writing-book-review` ranks them, with an index by label. Claude Code can run the same
+workflow without SOPHIE: the `sophie-papers book-list | book-facts | book-find | book-save | book-score`
+commands (its `book-research` skill uses them).
+
 ### Asking SOPHIE about herself
 
 SOPHIE has her own wiki, separate from yours and kept, like yours, as its own folder and local git repo

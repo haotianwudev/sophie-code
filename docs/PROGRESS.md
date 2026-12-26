@@ -3,6 +3,29 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.29: SOPHIE locks sophie-paper-research 0.7.1 (books: research angles, the Books tab)
+
+The user's ask: go through the books in the quant wiki that bear on option writing and pull out what helps the
+research (references, when a piece of research applies, the angles, the parameters), mimicking the paper workflow, with
+a page like the Papers tab's but called Books; each book can carry several labels; Claude Code runs it, not SOPHIE.
+- **sophie-paper-research 0.7.0 / 0.7.1** (`11e7401`, `9fac4d9`): `books.py`, `book_tools.py`, `books_viewer.py`. A book
+  page is not a summary: header with **research labels** (several, from `books.LABELS`) and option-writing coverage;
+  Research Angles (each idea, when it applies, numbers with chapter and page, which of our rules it bears on);
+  Parameters and Conditions (a table); Evidence and Limits; Score + How It Can Help Our Research (the paper rubric);
+  References to Follow Up (papers join the paper backlog, `surfaced_by book:<slug>`). Tools `book_list`,
+  `book_facts` (NotebookLM once, 13-part prompt; epub to text; .mobi refused), `book_find` (a fact's page, chapter and
+  passage in the book's own text), `book_save`, `book_score`; `OWNED_PAGES["book_"]`; ranking
+  `synthesis/option-writing-book-review` with a by-label index; the viewer's **Books** tab (`/books?slug=`).
+  `sophie-papers book-*` commands take the tools' arguments as JSON so Claude Code runs it without SOPHIE (its
+  `book-research` skill, in the user's Claude Code skills).
+- **First book, checked against NotebookLM:** Wolfinger, *Writing Naked Puts* (41/100: rules, no evidence). NotebookLM's
+  facts held up, but its `[n]` marks are passage numbers: six chapter references on the page were wrong until checked
+  in the PDF, and "an extra 5 or 10 cents" had become "$0.10". Hence `book_find` and the chapter-per-fact prompt (0.7.1).
+- **Library:** the user's Santander 2012 *Volatility Trading* report (Bennett & Gil, 214 pages) added to
+  `raw/books/volatility-and-vix/`; a different edition from the 2014 book already there (317 pages).
+- Verified: plugin suite 19 passed; viewer Books tab rendered (headless screenshot of `/books?slug=wolfinger-writing-naked-puts`).
+- Next: the other option books (37 in the NotebookLM pass), then their angles into the spx-write-rules strategy page.
+
 ## 2026-12-25 — v0.28.28: several SOPHIE windows at once, without conflicts
 
 The user's ask: make sure SOPHIE can run several sessions in parallel. An audit of everything two windows share
