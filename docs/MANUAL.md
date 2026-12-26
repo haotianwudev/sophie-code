@@ -651,6 +651,21 @@ the PDF herself (`paper_read`).
 
 **Which model did it:** every page names the model that wrote it ("Written by" under the PDF line), scored it ("scored by" in the Score section) and gave the verdict, as `provider/model`, e.g. `deepseek/deepseek-v4-pro`; the same in the `paper_written_by`, `paper_scored_by` and `paper_verdict_by` fields and in the paper's history. Switching with `/model` changes what the next save or score records.
 
+**Without SOPHIE (Claude Code or another agent):** the same tools run from the `sophie-papers` command line, so another
+agent can research papers exactly as SOPHIE does, and the page names that agent's model:
+
+```
+sophie-papers paper-fetch <link or file.pdf> <slug> options-vol   # a PDF into raw/papers/ (checked; a file is copied)
+sophie-papers paper-facts <slug>                  # NotebookLM reads the PDF once and prints the facts
+sophie-papers paper-read <slug> --pages 5-9       # the PDF's text, to check each number
+sophie-papers paper-save save.json --by anthropic/claude-opus-5-5
+sophie-papers paper-score score.json --by anthropic/claude-opus-5-5
+```
+
+The JSON files hold the tools' arguments (as `paper_save` and `paper_score` take them). NotebookLM is still used for
+the facts; the agent writes the page and the score and checks every number in the PDF first. How-to and lessons:
+`how-it-works/paper-research` in SOPHIE's own wiki.
+
 **Where things are:** the history, tests and backlog in `~/sophie-code-cache/papers/papers.sqlite`; a
 copy of every page before SOPHIE rewrites it in `~/sophie-code-cache/papers/history/`. The viewer's
 **Papers** tab shows the library by stage and score, each paper's page, score history and runs, and the

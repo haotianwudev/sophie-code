@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.32: paper research from outside SOPHIE (papers 0.7.3's paper-* commands)
+
+- **sophie-paper-research `a460332`** (released as 0.7.3 together with `73f2b58`, which v0.28.31 locks): `sophie-papers
+  paper-fetch|paper-facts|paper-read|paper-save|paper-score|paper-verdict`, so Claude Code or another agent runs the paper
+  tools like SOPHIE; `--by provider/model` labels the page (`make_tools(by=)`). `paper_fetch` also takes a PDF file on this
+  machine (copied, `%PDF` and the PDF check, never moved). Plugin test added (local PDF, not-a-PDF, `--by`); 21 passed.
+- **Used for 14 option-writing papers and documents** written and scored by anthropic/claude-opus-5-5 from NotebookLM's
+  facts, every number checked in the PDF (exhibit tables read as images when their text could not be extracted): Malkiel
+  et al. 2018 (81), PUT factsheet (64), Whaley 2002 (62), Hill et al. 2006 (58), Figelman 2008 (55), Bevilacqua-Tunaru
+  (55), Amaya et al. 2025 (49), Dim et al. 2025 (46), VIX methodology (38), SKEW white paper (36), Bandi et al. (34),
+  Xu 2023 (28), Britten-Jones-Neuberger 2000 (25), VIX1D methodology (22). Three old pages (Hill, Figelman,
+  Britten-Jones) written before their PDFs were regenerated: Hill's old numbers did not match the paper.
+- Docs: MANUAL (papers without SOPHIE); SOPHIE's wiki `how-it-works/paper-research`.
+
 ## 2026-12-25 — v0.28.31: SOPHIE locks sophie-paper-research 0.7.3 (book_find chapters)
 
 - `book_find` labelled every page of Benklifa's PDF "Chapter 2": a table-of-contents line with dot leaders was read as a
