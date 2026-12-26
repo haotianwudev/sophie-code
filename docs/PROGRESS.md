@@ -3,6 +3,11 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.45: locks sophie-option-research 0.14.0
+
+- Plugin 0.13.0-0.14.0: smoothed-RSI, bottom-turn and regime features; the walk-forward ML skip filter; the regime
+  study (`book.regime_book`). No core change.
+
 ## 2026-12-26 — v0.28.44: locks sophie-option-research 0.12.0
 
 - Plugin 0.12.0: gate set 2026-12-26c (the user's decision: DSR gate 0.5; passes provisional). No core change.
