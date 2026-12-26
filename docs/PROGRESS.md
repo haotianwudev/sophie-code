@@ -3,6 +3,11 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.42: locks sophie-option-research 0.10.0
+
+- Plugin 0.10.0: `wing_if` conditional tail hedges (options_roll/9) and the US event calendar features (FOMC, CPI,
+  jobs report). No core change.
+
 ## 2026-12-26 — v0.28.41: trial dispersion within groups; locks sophie-option-research 0.9.1
 
 - **`TrialLedger.stats(program, group=fn)`:** with `group(spec) -> label` the Sharpe dispersion the deflated Sharpe uses
