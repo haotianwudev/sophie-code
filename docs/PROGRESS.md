@@ -3,6 +3,10 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.47: locks sophie-option-research 0.16.1
+
+- Plugin 0.16.1: weekly regime decisions in the regime study; random-skip controls at any skip rate. No core change.
+
 ## 2026-12-26 — v0.28.46: locks sophie-option-research 0.16.0
 
 - Plugin 0.15.0-0.16.0: SPY benchmark with dividends; live stress repricing; return on mean stress; switching costs in
