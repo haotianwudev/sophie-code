@@ -3,6 +3,13 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.46: locks sophie-option-research 0.16.0
+
+- Plugin 0.15.0-0.16.0: SPY benchmark with dividends; live stress repricing; return on mean stress; switching costs in
+  the regime study. No core change.
+- Dev note: this venv had a stale git install of the plugin (0.9.0); it now has an editable install
+  (`uv pip install -e ../sophie-option-research`). A plain `uv sync` installs the locked git revision instead.
+
 ## 2026-12-26 — v0.28.45: locks sophie-option-research 0.14.0
 
 - Plugin 0.13.0-0.14.0: smoothed-RSI, bottom-turn and regime features; the walk-forward ML skip filter; the regime
