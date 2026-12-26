@@ -3,6 +3,11 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.48: locks sophie-option-research 0.17.0
+
+- Plugin 0.17.0: beta and Greeks attribution, the campaign-replay indicator screen, the forward-test monitor (new
+  tool `option_monitor`). No core change.
+
 ## 2026-12-26 — v0.28.47: locks sophie-option-research 0.16.1
 
 - Plugin 0.16.1: weekly regime decisions in the regime study; random-skip controls at any skip rate. No core change.
