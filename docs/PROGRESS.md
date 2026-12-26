@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.36: engines can save extra frames; locks sophie-option-research 0.3.0 (plan releases 2-3)
+
+- **`EngineResult.frames`** (`quant/engines/__init__.py`): named DataFrames an engine returns beside equity and trades;
+  `RunStore.save(frames=...)` writes each as `runs/<id>/<name>.parquet` (names: letters, digits, _; not equity /
+  trades), `RunStore.frame(run_id, name)` / `frame_names` read them back; `run_spec` passes them through.
+- **sophie-option-research 0.3.0** (options_roll/5): `fees`, `stress_if` + `stress_fill_ratio`, `interest: "tbill"`
+  (FRED DTB3 as dataset `tbill_3m`, built by `option_data_refresh`), and `marks.parquet` (one row per open leg per day).
+- **Verified:** `tests/test_quant_trials.py::test_engine_frames_are_saved_and_read_back`; full suite 255 passed with the
+  locked plugin (`uv sync --all-extras`); the plugin's own 37 tests.
+- **Next:** release 4, two-leg verticals in options_roll.
+
 ## 2026-12-26 — v0.28.35: trial ledger and program freeze (release 1 of the option research plan)
 
 - **`quant/trials.py`** (new): `TrialLedger` on `SOPHIE_HOME/quant/trials.sqlite`: `trials` (program = the open

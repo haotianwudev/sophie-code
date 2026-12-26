@@ -107,7 +107,8 @@ def _run_locked(spec, engine, ds, warns, run_id, store, force, project) -> dict:
     else:
         notes.append("in-sample only: no oos_start, so every choice was made with this period in view")
     record = {**spec.to_dict(), "engine_version": engine.version()}
-    store.save(run_id, record, m, all_warnings, notes, equity=result.equity, trades=result.trades)
+    store.save(run_id, record, m, all_warnings, notes, equity=result.equity, trades=result.trades,
+               frames=getattr(result, "frames", None))
     if project:
         store.tag(run_id, project)
     saved = store.get(run_id) or {}

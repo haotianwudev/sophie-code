@@ -88,3 +88,28 @@ def test_tools_report_and_freeze(chain_home):
     assert "1 distinct designs" in tools["trials"].invoke({"action": "status"})
     none = {t.name: t for t in make_tools(chain_home)}
     assert "No project open" in none["trials"].invoke({})
+
+
+def test_engine_frames_are_saved_and_read_back(chain_home, monkeypatch):
+    import pandas as pd
+
+    from sophie_code.quant import engines
+    from sophie_code.quant.engines import EngineResult
+    from sophie_code.quant.store import RunStore
+
+    eng = engines.get("options", chain_home)
+    real = type(eng).run
+
+    def with_frames(self, spec, ds, workdir):
+        res = real(self, spec, ds, workdir)
+        return EngineResult(equity=res.equity, trades=res.trades, metrics=res.metrics, notes=res.notes,
+                            warnings=res.warnings, frames={"marks": pd.DataFrame({"date": [1, 2], "mark": [0.5, 0.4]})})
+
+    pytest.importorskip("optopsy")
+    monkeypatch.setattr(type(eng), "run", with_frames)
+    run = runner.run_spec(chain_home, {**SPEC, "params": {**SPEC["params"], "exit_dte": 8}})
+    store = RunStore(chain_home)
+    assert store.frame_names(run["run_id"]) == ["marks"]
+    assert list(store.frame(run["run_id"], "marks")["mark"]) == [0.5, 0.4] and store.frame(run["run_id"], "x") is None
+    with pytest.raises(ValueError, match="frame name"):
+        store.save("zz", {"engine": "e", "data": "d"}, {}, [], [], frames={"../bad": pd.DataFrame({"a": [1]})})

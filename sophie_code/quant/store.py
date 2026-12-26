@@ -2,6 +2,7 @@
 
     runs/<run_id>/equity.parquet   daily account value (column `equity`, indexed by date)
     runs/<run_id>/trades.parquet   one row per trade, when the engine has trades
+    runs/<run_id>/<name>.parquet   an engine's extra frames (EngineResult.frames, e.g. marks.parquet)
     runs/<run_id>/...              whatever the engine leaves (qlib: job.json, worker.log, report.csv)
 """
 
@@ -43,13 +44,18 @@ class RunStore:
         return self.home.runs_dir / run_id
 
     def save(self, run_id: str, spec: dict, metrics: dict, warnings: list[str], notes: list[str],
-             equity=None, trades=None) -> None:
+             equity=None, trades=None, frames: dict | None = None) -> None:
         d = self.folder(run_id)
         d.mkdir(parents=True, exist_ok=True)
         if equity is not None:
             equity.rename("equity").to_frame().to_parquet(d / "equity.parquet")
         if trades is not None and len(trades):
             trades.to_parquet(d / "trades.parquet", index=False)
+        for name, frame in (frames or {}).items():
+            if name in ("equity", "trades") or not name.replace("_", "").isalnum():
+                raise ValueError(f"frame name {name!r}: letters, digits and _ only, not equity / trades")
+            if frame is not None and len(frame):
+                frame.to_parquet(d / f"{name}.parquet", index=False)
         row = (run_id, spec.get("name") or "", spec["engine"], spec["data"], datetime.now().isoformat(timespec="seconds"),
                json.dumps(spec, default=str), json.dumps(metrics, default=str), json.dumps(warnings),
                json.dumps(notes))
@@ -106,6 +112,17 @@ class RunStore:
 
         f = self.folder(run_id) / "equity.parquet"
         return pd.read_parquet(f)["equity"] if f.is_file() else None
+
+    def frame(self, run_id: str, name: str):
+        """An engine's extra frame (EngineResult.frames) of a stored run, or None."""
+        import pandas as pd
+
+        f = self.folder(run_id) / f"{name}.parquet"
+        return pd.read_parquet(f) if f.is_file() else None
+
+    def frame_names(self, run_id: str) -> list[str]:
+        d = self.folder(run_id)
+        return sorted(p.stem for p in d.glob("*.parquet") if p.stem not in ("equity", "trades")) if d.is_dir() else []
 
     def trades(self, run_id: str):
         import pandas as pd

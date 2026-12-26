@@ -602,7 +602,9 @@ month". It adds:
   walk-forward, and ONE holdout that decides accepted or rejected. Each study has a record, `STRATEGY.md`, in the
   open project's `strategies/<name>/`. `/options` lists them; the viewer's **Options** tab shows them with the
   chain's coverage and freshness.
-- the `options_roll` engine: short puts with defensive, offensive or time rolls, marked to market every day.
+- the `options_roll` engine: short puts with defensive, offensive or time rolls, marked to market every day; with
+  fees, stressed fills on days you name ("fills at the whole spread when VIX is over 30"), T-bill interest on the
+  account (as the PUT index earns), and every open position's daily mark saved with the run.
 - `option_metrics` (premium capture, return on margin, vs the PUT index, by regime), `option_sizing`,
   `option_walk_forward`, `option_metalabel`, and `option_data_refresh` / `option_publish` (both ask first).
 Datasets: `spx_chain` (kept current by sophie-pipeline), `spx_features`, `cboe_put`, `bxm`.

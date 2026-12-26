@@ -38,6 +38,9 @@ class EngineResult:
     metrics: dict = field(default_factory=dict)   # engine-specific extras (IC, exit mix, ...)
     notes: list[str] = field(default_factory=list)    # caveats the reader must see
     warnings: list[str] = field(default_factory=list)
+    # extra frames saved beside equity and trades as runs/<id>/<name>.parquet (e.g. "marks": every open position's
+    # daily mark), read back with RunStore.frame(run_id, name)
+    frames: dict = field(default_factory=dict)
 
 
 class Engine:
