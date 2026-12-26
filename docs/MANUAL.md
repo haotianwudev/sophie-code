@@ -604,7 +604,12 @@ month". It adds:
   chain's coverage and freshness.
 - the `options_roll` engine: short puts with defensive, offensive or time rolls, marked to market every day; with
   fees, stressed fills on days you name ("fills at the whole spread when VIX is over 30"), T-bill interest on the
-  account (as the PUT index earns), and every open position's daily mark saved with the run.
+  account (as the PUT index earns), and every open position's daily mark saved with the run; put and call credit
+  spreads (`wing_delta` / `wing_width`); exits by price (profit take, stop, cheap buy-back), roll targets, a kill
+  switch and a month-loss pause.
+- `option_evaluate`: a run's verdict per unit of crash risk (return on peak stress loss vs the PUT index and SPY), tails,
+  regimes, stress periods and every gate of the research program. A study must say its idea and sources (papers or
+  books in your wiki) before it runs; `option_register` lists them on the research hub page.
 - `option_metrics` (premium capture, return on margin, vs the PUT index, by regime), `option_sizing`,
   `option_walk_forward`, `option_metalabel`, and `option_data_refresh` / `option_publish` (both ask first).
 Datasets: `spx_chain` (kept current by sophie-pipeline), `spx_features`, `cboe_put`, `bxm`.

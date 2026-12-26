@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-26 — v0.28.38: locks sophie-option-research 0.8.0 (plan releases 7 and 9)
+
+- **0.7.0** (options_roll/7): `take_profit`, `stop_multiple`, `buyback_price` / `buyback_price_per_day` + `buyback_cap`,
+  `roll_delta` / `roll_dte`, `kill_if` (+ `kill_close`), `pause_after_month_loss`; `option_evaluate` on stress-normalised
+  capital (peak stress / 0.20), excess over T-bills, with a stationary bootstrap p-value (`quant.robust`).
+- **0.8.0:** `option_study(create)` requires `idea` and `sources` (checked against the user's wiki) and takes `family`,
+  `line`, `parent`; `option_register` writes the idea register on the quant-wiki hub.
+- **Verified:** full suite with the locked plugin; the plugin's 52 tests.
+
 ## 2026-12-26 — v0.28.37: robustness kit (`quant/robust.py`); locks sophie-option-research 0.6.0 (plan releases 4-6, 8)
 
 - **`quant/robust.py`:** `bootstrap_pvalue(returns, benchmark=None)`: one-sided p-value of the mean (excess) daily return
