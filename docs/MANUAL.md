@@ -666,6 +666,13 @@ The JSON files hold the tools' arguments (as `paper_save` and `paper_score` take
 the facts; the agent writes the page and the score and checks every number in the PDF first. How-to and lessons:
 `how-it-works/paper-research` in SOPHIE's own wiki.
 
+**Where the PDFs are:** like the books, in topic folders with readable names:
+`raw/papers/<topic>/<Title - Authors (Year)>.pdf` (put-writing, covered-calls, collars-and-hedging, variance-risk-premium,
+vix-and-volatility, skew-and-tail-risk, 0dte-and-short-dated, option-returns-and-pricing, index-documents,
+performance-measurement, factor-investing, portfolio-optimization, market-making, machine-learning). SOPHIE files a new
+paper there when she saves its page (`paper_save` with a `topic`); `paper_organize` (or `sophie-papers paper-organize
+mapping.json --yes`) files an existing one. The earlier file is kept in `raw/papers/_replaced/`.
+
 **Where things are:** the history, tests and backlog in `~/sophie-code-cache/papers/papers.sqlite`; a
 copy of every page before SOPHIE rewrites it in `~/sophie-code-cache/papers/history/`. The viewer's
 **Papers** tab shows the library by stage and score, each paper's page, score history and runs, and the

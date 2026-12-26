@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.33: paper PDFs filed like the books (papers 0.7.4)
+
+- **sophie-paper-research `151d978`** (in the locked 0.7.4, `7ecfcb9`): `library.TOPICS` (14 topic folders, each mapped to
+  a field) and `pdf_name` (`Title - Authors (Year).pdf`, one or two surnames or 'First et al', corporate authors as
+  written); `paper_save(topic=...)` and the new `paper_organize(slug, topic)` copy the PDF there, point the page
+  (`paper_pdf`, `sources`, the PDF line) at it, set `paper_topic`, and move the old file to `raw/papers/_replaced/`;
+  `sophie-papers paper-organize mapping.json [--yes]` (dry run first). Prompt section names the topics. Test added.
+- **Library reorganized:** all 84 existing paper pages filed into topic folders (dry run checked first); then 28 more
+  papers and documents written and scored by anthropic/claude-opus-5-5 through the `paper-*` commands (NotebookLM
+  facts, numbers checked in the PDF), filed as they were saved: 98 pages, all with a topic, no broken links.
+  46 PDFs without pages are untouched (Goldman notes, portfolio-optimization, loose files).
+
 ## 2026-12-25 — v0.28.32: paper research from outside SOPHIE (papers 0.7.3's paper-* commands)
 
 - **sophie-paper-research `a460332`** (released as 0.7.3 together with `73f2b58`, which v0.28.31 locks): `sophie-papers
