@@ -680,7 +680,8 @@ backlog.
 
 ### Books
 
-The same plugin pulls what helps the research out of the books in the wiki's `raw/books/`. A book page is
+The same plugin pulls what helps the research out of the books in the wiki's `raw/books/`: any quant strategy
+research (options and volatility first; `book_facts(kind="quant")` for factor, trend, stat-arb, portfolio and ML books). A book page is
 **not a summary**: it holds the research angles the book offers and *when* each is meant to apply, a table of
 the parameters it gives (delta, DTE, profit target, roll trigger, size, IV/VIX levels), what its claims rest on,
 how it can help the research, and the references worth getting (papers join the paper backlog). A book covers

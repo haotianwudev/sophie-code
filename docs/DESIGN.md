@@ -341,7 +341,8 @@ with `sophie_wiki_read`.
   the account (at the 80-notebook cap `create()` deletes SOPHIE's oldest first, never the user's); no notebook ids,
   saved answers or NotebookLM pages are kept. What holds goes into SOPHIE's own
   write-up (a paper page, a project's findings) in her words. The kit's create/add_file/ask serve it.
-- **Books give research angles, not summaries** (2026-12-25, the user's call): a book page in the user's wiki
+- **Books give research angles, not summaries, for any quant strategy research** (2026-12-25, the user's call; SPX
+  options were only the starting point): a book page in the user's wiki
   holds what can help the research and the strategy (angles and when they apply, parameters, evidence,
   references), with several research labels, in the paper plugin (`book_*`, the Books tab), not a plugin of its
   own: it shares the rubric, NotebookLM use and the backlog. Every number and chapter is checked in the book's

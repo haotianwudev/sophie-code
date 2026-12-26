@@ -3,6 +3,23 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-25 — v0.28.34: SOPHIE locks sophie-paper-research 0.7.5 (books for quant research in general)
+
+- **Scope (the user's call):** SPX option research is a starting point; book research covers any quant strategy
+  research (options and volatility first, then factors, stat arb, trend, portfolio, risk, ML). Plugin 0.7.4-0.7.5:
+  `book_facts(kind="quant")` asks a second question set (signals, data, evidence, costs, risk, sizing, regimes,
+  implementation); `books.LABELS` adds long-volatility, directional-options, hedging-protection and quant labels;
+  the rubric's relevance no longer reads as SPX-only; a too-large answer is asked in 2, 4, then 13 parts; parts no
+  longer pass `new=True` (it fails in a notebook with no conversation yet); `book_find` searches long sections in
+  overlapping windows (an epub that converts to one block). Plugin 25 passed.
+- **Two sessions, one plugin repo:** this session's book releases and the other session's paper releases both used
+  0.7.3 and 0.7.4 (the history is linear; each commit holds only its own files).
+- **Books done (option/vol batch), 24 pages**, each fact checked in the book (`book_find`, page images for tables):
+  ranked in `synthesis/option-writing-book-review`, each with a row on `synthesis/spx-write-rules-strategy`. Skipped:
+  11 primers (nothing beyond basics), Taleb's *Dynamic Hedging* (a scanned PDF, nothing checkable), McMillan (the
+  1,069-page PDF failed in NotebookLM; the selling chapters are cut out, waiting for a NotebookLM re-login).
+- **Next:** `notebooklm login`, then McMillan; the quant books (`--kind quant`) when the user asks.
+
 ## 2026-12-25 — v0.28.33: paper PDFs filed like the books (papers 0.7.4)
 
 - **sophie-paper-research `151d978`** (in the locked 0.7.4, `7ecfcb9`): `library.TOPICS` (14 topic folders, each mapped to
