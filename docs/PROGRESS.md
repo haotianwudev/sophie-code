@@ -3,6 +3,10 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-27 — v0.28.51: locks sophie-option-research 0.18.0
+
+- Plugin 0.18.0: the forward-test framework (`forward.py`: the daily cycle after a program freeze; `option_monitor(refresh, run)`). No core change; the core freeze (`trials_freeze` / `TrialLedger.freeze`) was used as is for the SPX program (frozen at 2026-11-30, 16 designs).
+
 ## 2026-12-26 — v0.28.50: locks sophie-option-research 0.17.2
 
 - Plugin 0.17.2: a gate "not run" keeps a run off the forward-test watch list. No core change.

@@ -3924,7 +3924,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.28.50"
+version = "0.28.51"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -4059,8 +4059,8 @@ dependencies = [
 
 [[package]]
 name = "sophie-option-research"
-version = "0.17.2"
-source = { git = "https://github.com/haotianwudev/sophie-option-research#45b0f22ff54af62c106bad8f470b01486dfa4808" }
+version = "0.18.0"
+source = { git = "https://github.com/haotianwudev/sophie-option-research#c7bfcc24a97cf2ce4f8221e08e7159be44dad522" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain-core" },
