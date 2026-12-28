@@ -58,6 +58,7 @@ class Project:
     state: str = "active"            # STATES
     outcome: str = ""                # one line: what came out of it so far
     monitors: list[str] = field(default_factory=list)     # its strategies on the Monitor tab, by card id
+    step: int = 0                    # where the research is, 1..9 (projects/steps.py); 0: not held to the steps
     views: list[str] = field(default_factory=list)        # optional parts of its area's tab this project uses
 
 

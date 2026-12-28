@@ -4,7 +4,7 @@ Adds a prompt section (what the project is, which skills to read first, where th
 how to save progress, the NotebookLM bundle's state) and four tools:
 
     project_progress    append an entry to PROGRESS.md (summary, done, next, notes; thread id added)
-    project_update      change the description, the default skills, or a research project's area, state and result
+    project_update      change the description, the default skills, or a research project's area, step, state and result
     project_skill_save  write a skill into the project's skills/ folder (asks first)
     project_bundle      compile bundle.md for NotebookLM; its reply says what to do next (summarize there)
     project_research_save  write a research summary as a page in the user's wiki (the only copy; research.py)
@@ -18,6 +18,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from sophie_code.extensions.plugins import Plugin, PluginContext
+from sophie_code.projects import steps
 from sophie_code.projects.store import ProjectError, ProjectStore
 
 PROGRESS_IN_PROMPT = 2500   # characters of the latest progress entry shown in the prompt
@@ -41,8 +42,17 @@ def user_wiki(settings, cwd):
 
 
 RULES_PAGE = "research/rules"  # in SOPHIE's own wiki
-RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read) and follow its checklist: look for earlier work on the "
-                  "question, write the plan before the first run, then keep the conclusions and methods pages as you go.")
+RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read) and follow its nine steps, starting with project_update(step=1): the "
+                  "question, how others did it (data, method, workflow, validation), compare and choose, data check, a simple stop-or-go test, "
+                  "then the detailed research.")
+
+
+def step_text(p, pages: list[dict]) -> str:
+    """Where the research is and what the step still has to leave, for the prompt and project_update's reply."""
+    s, gone = steps.STEPS[p.step - 1], steps.lacking(pages, p.step)
+    return (f"Research {steps.title(p.step)}. Do: {s.do}. It leaves: {s.leaves}."
+            + (" Still to write: " + "; ".join(f"{a} → {b}" for a, b in gone) + "." if gone else "")
+            + (f" Then project_update(step={p.step + 1})." if p.step < len(steps.STEPS) else "") + f" How, with templates: `{RULES_PAGE}` in your own wiki.")
 
 
 def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
@@ -79,6 +89,8 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
                  "study's write-up are saved with project_research_save (a `synthesis` page), never as a file in "
                  "the project folder; the viewer's Projects tab shows the wiki page.")
     if p.kind:
+        lines.append(f"**{step_text(p, pages)}**" if p.step and p.state == "active" else
+                     f"A new study here starts at step 1 of the nine steps (`{RULES_PAGE}`): project_update(step=1, state='active').")
         lines.append("A research project keeps two pages current: topic `conclusions` (what we know now) and topic `methods`, the "
                      f"technical record, with the sections {', '.join(METHODS_SECTIONS)}. After a study: rewrite both where they "
                      "changed, then project_update(outcome=..., state=...). The rules and page templates: "
@@ -116,6 +128,11 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
 
 
 def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
+    def wiki_pages() -> list[dict]:
+        from sophie_code.projects.research import pages_by_project, wikis
+
+        return pages_by_project(wikis(settings, cwd)).get(slug, [])
+
     @tool
     def project_progress(summary: str, done: list[str] | None = None, next_steps: list[str] | None = None,
                          notes: str = "", config: RunnableConfig = None) -> str:
@@ -132,17 +149,27 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
     @tool
     def project_update(description: str = "", add_skills: list[str] | None = None,
                        remove_skills: list[str] | None = None, area: str = "", state: str = "", outcome: str = "",
-                       monitors: list[str] | None = None, clear: list[str] | None = None) -> str:
+                       monitors: list[str] | None = None, step: int = 0, clear: list[str] | None = None) -> str:
         """Change this project's description, or its default skills (read at the start of every
         session). Skills are named as /skills lists them. For a research project also: area (options, factors,
         portfolio: which viewer tab shows its results), state (active, paper = rules frozen and followed forward,
         closed), outcome (one line: what came out of it so far) and monitors (the ids of its strategies on the
-        viewer's Monitor tab; the whole list). An empty argument changes nothing; to empty a field, name it in
+        viewer's Monitor tab; the whole list), step (1 to 9: where the research is; a step is refused until the
+        ones before it have left their wiki pages, and 1 starts a new study). An empty argument changes nothing; to empty a field, name it in
         clear (description, area, outcome, monitors)."""
         fields = {"description": "description", "area": "kind", "outcome": "outcome", "monitors": "monitors"}
         if wrong := [c for c in clear or [] if c not in fields]:
             return f"Error: clear takes {', '.join(fields)}, not {', '.join(wrong)}"
         p = store.get(slug)
+        kind = area.strip().lower() or p.kind
+        if step:
+            if not 1 <= step <= len(steps.STEPS):
+                return f"Error: step is 1 to {len(steps.STEPS)}"
+            if not kind:
+                return "Error: only research has steps: set its area too, project_update(area=..., step=1)"
+            if step > p.step and (gone := steps.unmet(wiki_pages(), step)):
+                return (f"Error: not yet {steps.title(step)}. Earlier steps left undone: " + "; ".join(f"{a} → {b}" for a, b in gone)
+                        + ". Nothing was changed.")
         new_area = bool(area.strip()) and area.strip().lower() != p.kind
         names = list(p.skills)
         known = _skills(settings, cwd)
@@ -155,13 +182,15 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         try:
             p = store.update(slug, **{"description": description.strip() or None, "skills": names, "kind": area.strip().lower() or None,
                                       "state": state.strip().lower() or None, "outcome": " ".join(outcome.split()) or None,
-                                      "monitors": monitors, **emptied})
+                                      "monitors": monitors, "step": step or None, **emptied})
         except ProjectError as exc:
             return f"Error: {exc}"
         out = f"Project {slug}: default skills {', '.join(p.skills) or 'none'}."
         if p.kind:
             out += f" Area {p.kind}, {p.state}. Result: {p.outcome or 'not written yet (outcome=)'}."
-        if new_area:
+        if step:
+            out += " " + step_text(p, wiki_pages())
+        elif new_area:
             out += " " + RESEARCH_START
         return out + (f" Not found (not added): {', '.join(missing)}." if missing else "")
 
@@ -217,7 +246,7 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         bundle, what was learned) as a page in the user's wiki: `synthesis/<project>-<topic>`, marked as this
         project's. It is the only copy: don't also write it to a file in the project folder; the Projects tab
         and the Wiki tab both show this page. Saving the same topic again rewrites the page. topic: lowercase
-        with dashes (rule-studies, notebooklm-explanation). summary: one sentence. body: the Markdown summary
+        with dashes (plan, simple-test, methods, conclusions, or a name such as rule-studies). summary: one sentence. body: the Markdown summary
         ($...$ math is fine). sources: where it came from (run ids, notebook, files). related: wiki paths."""
         from sophie_code.projects.research import save_research
 

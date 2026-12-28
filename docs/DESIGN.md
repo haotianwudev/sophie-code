@@ -52,7 +52,11 @@ real mistake or a decision the user made; the details are in the sections named.
 5c. **Every research project is connected** (the user's call, 2026-12-28): area → project → studies and runs. It has a `kind` (which
    gives it its viewer tab), a state, a result line, a conclusions and a methods page in the user's wiki (data, cleaning, models, costs,
    tests, code, limits), and its Monitor cards if it is followed forward. `/project check` must be empty before research is called done.
-   The checklist, page templates and all the rules: wiki `research/rules`; SOPHIE's prompt leads every new project there. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
+   **New research goes through nine steps** (question, how others did it, compare and choose, data check, simple test, detailed research,
+   validation, AI as a helper, freeze and follow): `projects/steps.py` is the one table of what each step leaves in the wiki.
+   `project_update(step=)` refuses a step until the earlier ones have left their pages, the study tools refuse a study before step 5
+   (`study_gate`), and the prompt, `/project check` and the project's page read the same table. Older projects have step 0 and are not held to it.
+   The page templates and all the rules: wiki `research/rules`; SOPHIE's prompt leads every new project there. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
 5d. **She proposes her own improvements.** When her tools, engines, data or instructions hold her back (a
    workaround, a proxy for what a tool cannot do, a missing feature, a misleading reply), she finishes the task
    and calls `sophie_propose` (`core/improvements.py`): a text file in `SOPHIE_HOME/improvements/`, opened for the
@@ -89,7 +93,10 @@ real mistake or a decision the user made; the details are in the sections named.
     timeout; `run_spec` locks the run's folder. `tests/test_parallel.py` races real processes.
 12b. **Shared small helpers live once**: cut text with `core/text.py` `clip`, never `s[:n] + "…"` by hand;
     lay items out across the screen with `columns`; a JS helper every viewer tab needs goes in `viewer.py`
-    `COMMON_JS` (`__COMMON_JS__`), not a copy per page. Math is `wiki_viewer.MATH_JS`, in both the Wiki tab
+    `COMMON_JS` (`__COMMON_JS__`), not a copy per page.
+    **A page is a list of parts** (`drawParts`), a table a list of columns (`tableHtml`), headline numbers a list (`kpis`): a new
+    metric, column or section is one more entry, never an edit inside a long template. What Python knows goes on a project's page as
+    data, a section (`views.SECTIONS`, `ViewerTab.sections`: kpis, table, text, chart), with no page code. Math is `wiki_viewer.MATH_JS`, in both the Wiki tab
     and `COMMON_JS`: a page that shows Markdown renders `$…$` through it (`mdRender` does).
 12e. **Startup shows plugins as a grid**: a plugin sets `badge` (a few words beside its name) and `attention`
     (what only the user can fix, in yellow); `banner` is the one line `/plugins` shows.
@@ -180,6 +187,16 @@ uv run python -m sophie_code.quant status   # quant: engines ready?, datasets, s
 
 ## 3. High-level design
 
+### 3.0 The whole in one picture
+
+![How SOPHIE is built: ways in, the agent core, built-in parts and plugins, the quant core, what is kept, the viewer](img/design.svg)
+
+How research runs through it (rule 5c):
+
+![The nine research steps, from the question to following a strategy forward](img/research-steps.svg)
+
+Both are plain SVG files in `docs/img/`: change them with the design.
+
 ### 3.1 Packages
 
 ```
@@ -190,7 +207,7 @@ sophie_code/
   models/             providers (registry), context windows, the helper model, the /model list, server autostart
   tools/              web, documents, images, read-only SQL, SOPHIE's own settings, commands, terminal windows
   extensions/         plugins API, skills, MCP, the user's wiki, SOPHIE's wiki, NotebookLM, the viewer
-  projects/           named pieces of work: store, progress, auto-save, NotebookLM bundle, delete
+  projects/           named pieces of work: store, research steps, progress, auto-save, NotebookLM bundle, delete
   quant/              datasets, engines (optopsy, qlib, isolated), runner, store, sweeps, tearsheets, studies
   ui/                 the Textual app: the only package that imports Textual
   telegram.py         the phone bridge
@@ -224,8 +241,8 @@ own package, found through entry points:
 ```
 SOPHIE core (sophie-code)                         one environment: sophie-code/.venv
  ├─ built-in plugins: mcp · wiki · selfwiki · viewer · notebooklm · quant · project
- ├─ the kit (PLUGIN_API 2): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
- │    COMMON_JS mdRender/stageStrip · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
+ ├─ the kit (PLUGIN_API 3): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
+ │    COMMON_JS mdRender/stageStrip/kpis/tableHtml/drawParts, .sections · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
  │    · filter_dates/check_filter · Study · atomic_write · WikiStore OWNED_PAGES · notebooklm create/add_file/ask
  ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs (Papers, Books) (papers extra)
  ├─ sophie-factor-research  sophie_code.plugins + quant_engines         (factor extra)
@@ -266,7 +283,7 @@ wiki `how-to-develop/plugins` and wiki `how-to-develop/research-plugins`.
 - **Heavy libraries out of process.** qlib and anything whose dependencies clash with SOPHIE's run as a worker
   under another interpreter (`IsolatedEngine`: job.json in, files out), so a crash there is a tool error.
 - **The viewer is the visual side, read-only.** It is one loopback web app: Wiki, Data, Runs and Projects
-  tabs, plus plugin tabs. Settings are saved on the server, and the only destructive route is guarded.
+  tabs, plus plugin tabs. The Projects page is `extensions/viewer_projects.py` (`COLUMNS`, `PARTS`). Settings are saved on the server, and the only destructive route is guarded.
 - **Two wikis.** The user's wiki (SOPHIE_WIKI_DIR) holds their subject. SOPHIE's own wiki holds herself, in two
   parts: **how it works** (`how-it-works/`, what each part does, which she answers users from) and **how to
   develop** (`how-to-develop/`, how each part is built). The viewer's Wiki tab browses either one (a switch,

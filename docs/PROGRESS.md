@@ -3,6 +3,24 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.30.0: research in nine steps; viewer pages made of parts
+
+- **Research steps** (`projects/steps.py`): a project has a `step` (1 to 9). Each step names what it leaves in the wiki; `project_update(step=)`
+  refuses to move on without it, and a page that is only the empty template does not count. The prompt says what the step does and still lacks,
+  `/project check` asks only for what is due by now, and the project's page has a Research steps table. Steps can start over for a new study.
+  Existing projects keep step 0: nothing changes for them.
+- **New page roles:** `...-plan` (Question, How others did it, Comparison and choice) and `...-simple-test` (the stop-or-go page).
+- **Plugins** (kit 3): `option_study` and `factor_strategy` refuse to set up a study while the project is at steps 1 to 4; every research plugin's
+  prompt says which steps it covers.
+- **Viewer pages are lists.** The Projects page moved to `extensions/viewer_projects.py`: `COLUMNS` for the list, `PARTS` for a project's page.
+  Shared helpers: `kpis`, `tableHtml`, `drawParts`, `sectionHtml`. A part that fails says so in its place; the others still show.
+- **Sections from data:** the core (`views.SECTIONS`) or a plugin (`ViewerTab.sections`) puts numbers, a table, text or a chart on a project's page
+  without page code. Links in them must be local or https.
+- **Plugin pages:** the Factors tab's layers are one entry each (`LAYERS`: value and panel); the Options library and the Portfolio tables are column lists.
+- **Design charts** in `docs/img/`, shown in DESIGN 3.0.
+- **Verified:** full suite, plugin suites, lint. 48 real pages and panels compared with v0.29.1 (text, links, column styles): the same, except one
+  cell style changed on purpose. A demo project with steps and plugin sections looked at live. Not tried yet: a real project from step 1 to 9.
+
 ## 2026-12-28 — v0.29.1: fixes from a review of v0.29.0; new research is led to the rules
 
 - **New research finds the rules.** A new project's prompt says to set its area and names the checklist (SOPHIE's wiki `research/rules`);

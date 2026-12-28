@@ -7,7 +7,7 @@ and the NotebookLM bundle reads them from there. Paper summaries already work th
 wiki page (sophie-paper-research), which the Papers tab renders.
 
 A page's name says its role: `...-conclusions` (what we know now), `...-methods` (the technical record: METHODS_SECTIONS),
-`...-program`, `...-debates`, a plan, trials. Pages in SOPHIE's own wiki can carry `project:` too (the long plans do).
+`...-plan` (PLAN_SECTIONS), `...-simple-test` (the stop-or-go page: TEST_LINES), `...-program`, `...-debates`, trials. Pages in SOPHIE's own wiki can carry `project:` too (the long plans do).
 
     research_pages(store, slug)    the project's pages, newest first
     pages_by_project(wikis)        {project: its pages in every wiki, in reading order}, for the viewer and the check
@@ -23,8 +23,10 @@ from pathlib import Path
 FIELD = "synthesis"
 LABEL = "Project Research"
 TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-ROLES = ("conclusions", "methods", "program", "debates", "plan", "trials")  # reading order; any other page follows
+ROLES = ("conclusions", "methods", "program", "debates", "plan", "test", "trials")  # reading order; any other page follows
 METHODS_SECTIONS = ("Data", "Cleaning", "Signals and models", "Backtest and costs", "Tests", "Code and rerun", "Known limits")
+PLAN_SECTIONS = ("Question", "How others did it", "Comparison and choice")   # steps 1 to 3 (projects/steps.py)
+TEST_LINES = ("Known result to reproduce", "Go on if", "Stop if", "Result and decision")
 
 
 def page_path(slug: str, topic: str) -> str:
@@ -59,6 +61,28 @@ def missing_sections(body: str) -> list[str]:
     return [s for s in METHODS_SECTIONS if not any(h.startswith(s.lower()) for h in heads)]
 
 
+def _written(text: str) -> bool:
+    """Is there more here than the page template: a hint in <...>, a label with nothing after it, a table with no rows?"""
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    rows = [x for x in lines if x.startswith("|")]
+    return len(rows) > 2 or any(not x.startswith(("|", "<", "#")) and not re.fullmatch(r"[-*] \*\*[^*]+\*\*:?\s*(<.*>)?", x) for x in lines)
+
+
+def missing_plan(body: str) -> list[str]:
+    """The PLAN_SECTIONS a plan page does not have, or has only as an empty template."""
+    parts = re.split(r"^## +(.+)$", body, flags=re.M)
+    return [s for s in PLAN_SECTIONS if not any(h.strip().lower().startswith(s.lower()) and _written(t) for h, t in zip(parts[1::2], parts[2::2]))]
+
+
+def missing_test(body: str) -> list[str]:
+    """The TEST_LINES of a stop-or-go page that are not filled in."""
+    said = {k.strip().lower(): v.strip() for k, v in re.findall(r"^\s*[-*] \*\*([^*:]+):?\*\*:?[ \t]*(.*)$", body, re.M)}
+    return [s for s in TEST_LINES if said.get(s.lower(), "")[:1] in ("", "<", "(")]
+
+
+MISSING = {"methods": missing_sections, "plan": missing_plan, "test": missing_test}  # by page role: what the page still lacks
+
+
 def wikis(settings, cwd) -> dict:
     """{"": the user's wiki, "sophie": SOPHIE's own}, None for one this machine does not have."""
     from sophie_code.extensions import selfwiki
@@ -77,7 +101,7 @@ def pages_by_project(stores: dict) -> dict[str, list[dict]]:
             if slug:
                 r = role(p.path)
                 out.setdefault(slug, []).append({"wiki": key, "path": p.path, "title": p.title, "summary": p.summary, "date": p.date, "role": r,
-                                                 "missing": missing_sections(p.body) if r == "methods" else []})
+                                                 "missing": MISSING[r](p.body) if r in MISSING else []})
     for pages in out.values():
         pages.sort(key=lambda x: (ROLES.index(x["role"]) if x["role"] else len(ROLES), x["wiki"], x["path"]))
         for x in pages:

@@ -32,8 +32,8 @@ ENTRY_POINT_GROUP = "sophie_code.plugins"
 # The plugin kit's version: bump when a kit piece is added or changes. 1 = v0.28.0 (needs, list_command,
 # require_api, atomic_write, shared viewer header + mdRender/stageStrip, walkforward, filter_dates/check_filter).
 # 2 = v0.29.0 (ViewerTab.kind and .studies, the area's project bar, chartHtml, statusBadge, researchList, wikiPageHtml,
-# study_rows, RunStore.open).
-PLUGIN_API = 2
+# study_rows, RunStore.open). 3 = v0.30.0 (page parts: ViewerTab.sections, kpis, tableHtml, drawParts, sectionHtml; projects/steps.py).
+PLUGIN_API = 3
 
 
 class PluginError(RuntimeError):

@@ -188,3 +188,82 @@ def test_project_update_empties_only_what_clear_names(home, wikis, monkeypatch):
     update.invoke({"clear": ["outcome", "monitors"]})
     p = ProjectStore(home).get("puts")
     assert (p.outcome, p.monitors, p.kind) == ("", [], "options")
+
+
+PLAN = """## Question
+Does it work, and why?
+
+## How others did it
+| Source | Data |
+|---|---|
+| A paper | US stocks |
+
+## Comparison and choice
+- **We choose:** the simple one
+"""
+TEST = """## Simple test: x
+- **Known result to reproduce:** 0.5 in the paper
+- **Go on if:** 0.3
+- **Stop if:** below 0.3
+- **Result and decision:** (filled in afterwards)
+"""
+
+
+def test_a_page_that_is_only_the_template_counts_as_missing():
+    assert research.missing_plan(PLAN) == []
+    empty = PLAN.replace("| A paper | US stocks |\n", "").replace("Does it work, and why?", "<What we want to know.>").replace("the simple one", "<direction>")
+    assert research.missing_plan(empty) == list(research.PLAN_SECTIONS)
+    assert research.missing_test(TEST) == ["Result and decision"] and research.missing_test("") == list(research.TEST_LINES)
+    assert research.missing_test(TEST.replace("(filled in afterwards)", "0.4, go on")) == []
+
+
+def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sophie_code.projects import plugin, steps
+
+    (tmp_path / "w" / "wiki").mkdir(parents=True)
+    user, ps = WikiStore(tmp_path / "w"), ProjectStore(home)
+    monkeypatch.setattr(research, "wikis", lambda settings, cwd: {"": user})
+    settings = SimpleNamespace(home=home, project="notes", wiki_dir=None, self_wiki_dir=None)
+    update = next(t for t in plugin.make_tools(ps, "notes", settings, tmp_path) if t.name == "project_update")
+    say = lambda **kw: update.invoke(kw)  # noqa: E731
+    save = lambda topic, body: research.save_research(user, "notes", topic, topic, "S.", body)  # noqa: E731
+
+    assert "only research has steps" in say(step=1) and ps.get("notes").step == 0
+    assert "step 1 of 9: Question" in say(area="options", step=1) and "no plan page" in say(step=2)
+    save("plan", PLAN.split("## Comparison")[0])
+    assert "step 3 of 9" in say(step=3) and "Comparison and choice" in say(step=4) and ps.get("notes").step == 3
+    assert "step 3 of 9" in steps.study_gate(settings)
+    save("plan", PLAN)
+    save("methods", "## Data\n\nPrices from one source.\n\n## Cleaning\n\nNothing removed.")
+    assert "step 5 of 9" in say(step=5) and steps.study_gate(settings) == ""
+    save("simple-test", TEST)
+    assert "Result and decision" in say(step=6)
+    save("simple-test", TEST.replace("(filled in afterwards)", "0.4, go on"))
+    assert "its methods page lacks: Signals and models" in say(step=6)  # said as the step's own work still to do
+    pages = research.pages_by_project({"": user})["notes"]
+    assert check.project_gaps(ps.get("notes"), pages) == []  # an active project owes only what its finished steps leave
+    assert "**Research step 6 of 9: Detailed research" in plugin.build_prompt(ps, "notes", settings, tmp_path)
+    p = ps.update("notes", state="closed")
+    assert {a for a, _ in check.project_gaps(p, pages)} >= {"it does not say what came out", "no conclusions page in the wiki"}
+    assert "step 1 of 9" in say(step=1, state="active")  # a new study may start over
+    assert say(step=10).startswith("Error: step is 1 to 9")
+
+
+def test_sections_come_from_the_core_and_from_plugins(home):
+    from sophie_code.extensions.viewer import COMMON_JS
+
+    ProjectStore(home).update("puts", step=2, state="active")
+    mine = {"id": "margin", "title": "Margin", "kind": "kpis", "items": [["Highest", "12%"]]}
+    got = views.project_payload(home, "puts", {}, [_tab(sections=lambda h, slug: [mine])])["sections"]
+    assert [s["id"] for s in got] == ["steps", "margin"] and got[0]["rows"][0][2] == {"state": "missing"} and got[0]["rows"][1][2] == {"state": "now"}
+
+    def broken(h, slug):
+        raise RuntimeError("no margin")
+
+    got = views.project_payload(home, "puts", {}, [_tab(sections=broken)])["sections"]
+    assert got[-1]["kind"] == "error" and "no margin" in got[-1]["text"]
+    assert views.project_payload(home, "calls", {}, [_tab()])["sections"] == []  # a project without steps shows none
+    for kind in ("kpis", "table", "text", "chart", "error"):
+        assert f"  {kind}: s =>" in COMMON_JS

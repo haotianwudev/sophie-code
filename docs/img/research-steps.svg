@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="560" viewBox="0 0 1088 560" role="img" aria-label="The nine research steps"><title>The nine research steps</title><desc>Question, see how others did it, compare and choose, data check, simple test with a stop or go decision, detailed research, validation, AI as an optional helper, freeze and follow forward. A failed test or validation is written down and closed.</desc><style>text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1c2738}.h{font-size:19px;font-weight:700}.t{font-size:13.5px;font-weight:650}.s{font-size:12px;fill:#55637a}.a{stroke:#8593a8;stroke-width:1.8;fill:none;marker-end:url(#m)}.k{font-size:11.5px;font-weight:700;letter-spacing:.08em}.l{font-size:12px;fill:#55637a;font-style:italic}</style><defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8593a8"/></marker></defs><rect x="1" y="1" width="1086" height="558" rx="16" fill="#fff" stroke="#dde3ec"/>
+<text x="36" y="42" class="h">How research is done: nine steps</text>
+<text x="36" y="62" class="s">Each step leaves a wiki page. SOPHIE refuses the next step until it is there.</text>
+<rect x="36" y="80" width="1016" height="130" rx="14" fill="none" stroke="#3b6fd8" stroke-opacity=".4" stroke-dasharray="5 4"/><text x="50" y="101" class="k" style="fill:#3b6fd8">THINK FIRST: NOTHING IS RUN</text>
+<rect x="56" y="112" width="220" height="80" rx="10" fill="#eaf1ff" stroke="#3b6fd8" stroke-width="1.4"/>
+<text x="70" y="140" class="t">1  Question</text>
+<text x="70" y="158" class="s">why it might work, what</text>
+<text x="70" y="175" class="s">would prove it wrong</text>
+<rect x="308" y="112" width="220" height="80" rx="10" fill="#eaf1ff" stroke="#3b6fd8" stroke-width="1.4"/>
+<text x="322" y="140" class="t">2  See how others did it</text>
+<text x="322" y="158" class="s">data, method, workflow,</text>
+<text x="322" y="175" class="s">validation, weak points</text>
+<path class="a" d="M276 152H306"/>
+<rect x="560" y="112" width="220" height="80" rx="10" fill="#eaf1ff" stroke="#3b6fd8" stroke-width="1.4"/>
+<text x="574" y="140" class="t">3  Compare and choose</text>
+<text x="574" y="158" class="s">what we can copy, what</text>
+<text x="574" y="175" class="s">nobody tested</text>
+<path class="a" d="M528 152H558"/>
+<rect x="812" y="112" width="220" height="80" rx="10" fill="#eaf1ff" stroke="#3b6fd8" stroke-width="1.4"/>
+<text x="826" y="140" class="t">4  Data check</text>
+<text x="826" y="158" class="s">clean it, set fresh data</text>
+<text x="826" y="175" class="s">aside, smallest edge to see</text>
+<path class="a" d="M780 152H810"/>
+<path class="a" d="M922 192V270"/>
+<rect x="36" y="240" width="1016" height="130" rx="14" fill="none" stroke="#7a55d6" stroke-opacity=".4" stroke-dasharray="5 4"/><text x="50" y="261" class="k" style="fill:#7a55d6">TEST: SIMPLE FIRST, DETAIL LATER</text>
+<rect x="812" y="272" width="220" height="80" rx="10" fill="#f1ecff" stroke="#7a55d6" stroke-width="1.4"/>
+<text x="826" y="300" class="t">5  Simple test</text>
+<text x="826" y="318" class="s">a known result, the plainest</text>
+<text x="826" y="335" class="s">idea, the bar set beforehand</text>
+<rect x="560" y="272" width="220" height="80" rx="10" fill="#f1ecff" stroke="#7a55d6" stroke-width="1.4"/>
+<text x="574" y="300" class="t">6  Detailed research</text>
+<text x="574" y="318" class="s">sweeps, ML, combinations;</text>
+<text x="574" y="335" class="s">every try is counted</text>
+<rect x="308" y="272" width="220" height="80" rx="10" fill="#f1ecff" stroke="#7a55d6" stroke-width="1.4"/>
+<text x="322" y="300" class="t">7  Validation</text>
+<text x="322" y="318" class="s">fresh data once, costs doubled,</text>
+<text x="322" y="335" class="s">someone else tries to break it</text>
+<path class="a" d="M812 312H782"/>
+<text x="797" y="304" class="l" text-anchor="middle">go</text>
+<path class="a" d="M560 312H530"/>
+<rect x="36" y="400" width="1016" height="130" rx="14" fill="none" stroke="#23895a" stroke-opacity=".4" stroke-dasharray="5 4"/><text x="452" y="421" class="k" style="fill:#23895a">USE IT, OR CLOSE IT</text>
+<rect x="56" y="432" width="220" height="80" rx="10" fill="#e8f7ef" stroke="#23895a" stroke-width="1.4"/>
+<text x="70" y="460" class="t">8  AI as a helper</text>
+<text x="70" y="478" class="s">optional: reads news to cut</text>
+<text x="70" y="495" class="s">risk; must beat doing without</text>
+<rect x="308" y="432" width="220" height="80" rx="10" fill="#e8f7ef" stroke="#23895a" stroke-width="1.4"/>
+<text x="322" y="460" class="t">9  Freeze and follow forward</text>
+<text x="322" y="478" class="s">rules fixed, Monitor card,</text>
+<text x="322" y="495" class="s">only new months count</text>
+<rect x="640" y="432" width="392" height="80" rx="10" fill="#ffecef" stroke="#c53b55" stroke-width="1.4"/>
+<text x="836.0" y="468" class="t" text-anchor="middle">Write it down and close</text>
+<text x="836.0" y="486" class="s" text-anchor="middle">the reason it failed, so nobody runs it again</text>
+<path class="a" d="M340 352V386H166V430"/>
+<text x="176" y="381" class="l" text-anchor="start">optional</text>
+<path class="a" d="M430 352V430"/>
+<text x="438" y="390" class="l" text-anchor="start">passed</text>
+<path class="a" d="M276 472H306"/>
+<path class="a" d="M922 352V430"/>
+<text x="930" y="390" class="l" text-anchor="start">stop</text>
+<path class="a" d="M505 352V386H700V430"/>
+<text x="560" y="381" class="l" text-anchor="start">failed</text>
+</svg>

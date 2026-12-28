@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from sophie_code.extensions import monitor, wiki_viewer
+from sophie_code.extensions import monitor, viewer_projects, wiki_viewer
 from sophie_code.extensions.wiki import WikiStore
 from sophie_code.tools import sql as sql_tools
 from sophie_code.core.text import clip
@@ -503,6 +503,12 @@ class ViewerTab:
     # `await window.PROJECTS` ({list, current}).
     kind: str = ""
     studies: Callable[[Any, str], list[dict]] | None = None   # (home, slug) -> [{"name", "status", "note", "href"}], for the project's page
+    # More sections on that page: (home, slug) -> [{"id", "title", "kind", ...}], plain data that the viewer draws (sectionHtml):
+    #   kpis   "items": [[label, value], ...]
+    #   table  "columns": [name, ...], "rows": [[cell, ...], ...]; a cell is text, a number, {"text", "href"} or {"state"}
+    #   text   "text": Markdown
+    #   chart  "chart": {"title", "dates", "series": [{"name", "values"}], "unit"...} as chartHtml takes it
+    sections: Callable[[Any, str], list[dict]] | None = None
 
 
 # Plugin tabs that failed to load, "<entry point>: <why>" (shown by /viewer and on the viewer's console), like
@@ -644,7 +650,7 @@ function stageStrip(stages, current) {
   return stages.map(s => `<span style="padding:2px 7px;border-radius:6px;font-size:11px;${s === current ? "background:var(--accent-soft);color:var(--accent);font-weight:700" : "color:var(--muted)"}">${esc(s)}</span>`).join("›");
 }
 // The state of a study, project or followed strategy, in one look on every tab.
-const STATE_LOOK = {accepted: "ok", ok: "ok", paper: "ok", rejected: "breach", breach: "breach", watch: "watch", waiting: "waiting", closed: "off", dropped: "off"};
+const STATE_LOOK = {accepted: "ok", ok: "ok", paper: "ok", rejected: "breach", breach: "breach", watch: "watch", waiting: "waiting", closed: "off", dropped: "off", done: "ok", missing: "breach", later: "off"};
 const STATE_WORDS = {ok: "on track", watch: "watch", breach: "limit broken", waiting: "not started", paper: "followed on paper"};
 const statusBadge = s => s ? `<span class="st ${STATE_LOOK[s] || ""}"><i></i>${esc(STATE_WORDS[s] || String(s).replace(/_/g, " "))}</span>` : "";
 const pageUrl = p => `/?${p.wiki ? "wiki=" + p.wiki + "&" : ""}page=${encodeURIComponent(p.path)}`;
@@ -665,6 +671,33 @@ async function wikiPageHtml(p, link) {
   return `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.title)}</strong><span class="end"><a class="link" href="${pageUrl(p)}">Open in the wiki</a></span></div></div>` +
     `<div class="card wraps text">${mdRender(r.body, {wikilink})}</div>`;
 }
+// ---- page parts: a new number, column or section is one more entry in a list ----
+// Headline numbers: [[label, value], ...]; an entry that is null or false is left out.
+const kpis = items => `<div class="kpis">${items.filter(Boolean).map(([label, value]) => `<div class="kpi"><b>${esc(value ?? "–")}</b><span>${esc(label)}</span></div>`).join("")}</div>`;
+// A table from its columns: [{name, html: row => ..., num, id, style}] (id: the row's name, never wrapped); `html` returns HTML, so it escapes its own text.
+const tableHtml = (columns, rows, style = "") => { const cols = columns.filter(Boolean);
+  return `<div class="table-wrap"${style ? ` style="${style}"` : ""}><table><thead><tr>${cols.map(c => `<th${c.num ? ' class="num"' : ""}>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(r => `<tr>${cols.map(c => `<td${c.num ? ' class="num"' : c.id ? ' class="id"' : ""}${c.style ? ` style="${c.style}"` : ""}>${c.html(r)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`; };
+// A page from its parts, in order: [{id, html: ctx => ..., after: ctx => ...}]. An empty part is left out; one that fails
+// says so in its place and the others still show. `after` runs once the page is there (clicks, late data).
+function drawParts(el, parts, ctx) {
+  const failed = (p, e) => `<div class="card err">${esc(p.id)}: ${esc(e.message)}</div>`;
+  const drawn = parts.map(p => { try { return [p, p.html(ctx) || ""]; } catch (e) { return [{id: p.id}, failed(p, e)]; } }).filter(x => x[1]);
+  el.innerHTML = drawn.map(([p, html]) => `<section data-part="${esc(p.id)}">${html}</section>`).join("");
+  drawn.forEach(([p]) => { const box = el.querySelector(`[data-part="${p.id}"]`);
+    if (p.after) Promise.resolve().then(() => p.after(ctx, box)).catch(e => box.insertAdjacentHTML("beforeend", failed(p, e))); });
+}
+// A section given as data (ViewerTab.sections, projects/views.py SECTIONS). A new kind is one more entry here.
+const cellHtml = c => c == null ? "–" : typeof c !== "object" ? esc(c) : c.state ? statusBadge(c.state)
+  : /^(\/(?!\/)|https:\/\/)/.test(c.href || "") ? `<a class="link" href="${esc(c.href)}">${esc(c.text)}</a>` : esc(c.text);
+const SECTION_KINDS = {
+  kpis: s => kpis(s.items),
+  table: s => tableHtml(s.columns.map((name, i) => ({name, num: s.rows.length > 0 && s.rows.every(r => typeof r[i] === "number"), html: r => cellHtml(r[i])})), s.rows),
+  text: s => `<div class="text">${mdRender(s.text, {wikilink: (path, t) => `<a class="link" href="${pageUrl({path})}">${t || path}</a>`})}</div>`,
+  chart: s => chartHtml(s.chart),
+  error: s => `<div class="err">${esc(s.text)}</div>`,
+};
+const sectionHtml = s => `<div class="card wraps"><div class="label">${esc(s.title)}</div>${SECTION_KINDS[s.kind] ? SECTION_KINDS[s.kind](s) : `<div class="err">No section kind ${esc(s.kind)}.</div>`}</div>`;
 // A line chart as HTML to put anywhere in a page; it draws itself once it is on screen and again when the window changes.
 // {title, dates, series: [{name, values}] (or [{name, points: [[date, value]]}]), unit: "%", fmt, log, cut: date, cutLabel, h}: at most 4 lines.
 const CHARTS = new Map(); let chartNo = 0;  // charts not drawn yet; once drawn, a chart belongs to its box and goes with it
@@ -1400,6 +1433,7 @@ _HEAD = r"""<!doctype html>
   .layout { flex: 1; display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
   aside { background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: 14px; }
   main { overflow: auto; padding: 18px 22px 60px; display: flex; flex-direction: column; gap: 14px; }
+  [data-part] { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin: 14px 0 7px; }
   .label:first-child { margin-top: 0; }
   .card > .label:first-child { margin-bottom: 10px; }
@@ -1772,173 +1806,7 @@ loadRuns();
 """
 _RUNS_HTML = tab_html("Runs", _RUNS_BODY, active="/runs")
 
-_PROJECTS_BODY = r"""<div class="layout">
-  <aside><div id="projList" class="muted">Loading…</div></aside>
-  <main id="detail"><div class="card muted">Loading…</div></main>
-</div>
-<script>
-__COMMON_JS__
-const pct = v => v == null ? "-" : (v * 100).toFixed(1) + "%";
-const num = v => v == null ? "-" : (Math.abs(v) >= 100 ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : v.toFixed(3));
-const md = text => mdRender(text, {wikilink: (path, t) => `<a class="link" href="/?page=${encodeURIComponent(path)}">${t || path}</a>`});  // progress: [[links]] open the Wiki tab
-const day = s => esc(String(s || "").slice(0, 16).replace("T", " "));
-let LIST = [], PROBLEMS = [], CARDS = null;
-const followed = () => CARDS ||= fetch("/api/monitor").then(r => r.ok ? r.json() : {cards: []}).then(r => Object.fromEntries((r.cards || []).map(c => [c.id, c]))).catch(() => ({}));
-const card = (label, html, n) => `<div class="card"><div class="label">${label}${n == null ? "" : ` (${n})`}</div>${html}</div>`;
-const fold = (label, html) => `<details class="card"><summary class="label" style="margin:0">${label}</summary><div style="margin-top:10px">${html}</div></details>`;
-const areas = () => [...new Set(LIST.map(p => p.area))].map(a => [a, LIST.filter(p => p.area === a)]);
-function drawList(slug) {
-  const el = document.getElementById("projList");
-  el.innerHTML = `<button class="item${slug ? "" : " active"}" data-slug=""><span class="t">All projects</span><span class="m">${LIST.length} projects${PROBLEMS.length ? ` · ${PROBLEMS.length} to connect` : ""}</span></button>` +
-    areas().map(([a, ps]) => `<div class="label">${esc(a)}</div>` + ps.map(p => `<button class="item${p.slug === slug ? " active" : ""}" data-slug="${esc(p.slug)}"><span class="t">${esc(p.name)}</span>` +
-      `<span class="m">${p.kind ? esc(p.state) + " · " : ""}${p.runs} runs · ${p.updated.slice(0, 10)}</span></button>`).join("")).join("");
-  el.querySelectorAll(".item").forEach(b => b.onclick = () => go(b.dataset.slug));
-}
-function monitorCell(p, cards) {
-  return p.monitors.map(m => cards[m] ? `<a class="link" href="/monitor?id=${encodeURIComponent(m)}">${statusBadge(cards[m].status)}</a>${cards[m].overdue ? ' <span class="late">overdue</span>' : ""}` : esc(m)).join("<br>") || "–";
-}
-async function overview() {
-  const el = document.getElementById("detail");
-  if (!LIST.length) { el.innerHTML = `<div class="card muted">No projects yet. In SOPHIE: <code>/project &lt;name&gt;</code></div>`; return; }
-  const draw = cards => areas().map(([a, ps]) => {
-    const tab = ps[0].tab, research = !!ps[0].kind;
-    return `<div class="card wraps"><div class="head"><strong style="font-size:15px">${esc(a)}</strong><span class="end">${tab ? `<a class="link" href="${tab.path}">Open the ${esc(tab.name)} tab</a>` : ""}</span></div>` +
-      `<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>project</th>${research ? "<th>state</th><th>result so far</th><th>followed forward</th><th>wiki</th>" : "<th>latest</th>"}<th class="num">runs</th></tr></thead><tbody>` +
-      ps.map(p => `<tr><td><a href="/projects?slug=${esc(p.slug)}" class="link go" data-slug="${esc(p.slug)}"><strong>${esc(p.name)}</strong></a></td>` + (research ?
-        `<td>${statusBadge(p.state)}</td><td style="min-width:180px">${esc(p.outcome || "–")}</td><td>${monitorCell(p, cards)}</td><td>${p.pages.map(x => `<a class="link" href="${pageUrl(x)}" title="${esc(x.title)}">${esc(x.label)}</a>`).join("<br>") || "–"}</td>`
-        : `<td>${esc(p.latest || p.description)}</td>`) + `<td class="num">${p.runs.toLocaleString("en-US")}</td></tr>`).join("") + `</tbody></table></div></div>`; }).join("") +
-    (PROBLEMS.length ? card("To connect", `<div class="text">` + PROBLEMS.map(x => `<div>• ${x.project ? `<strong>${esc(x.project)}</strong>: ` : ""}${esc(x.problem)} <span class="muted">→ ${esc(x.fix)}</span></div>`).join("") + `</div>`, PROBLEMS.length)
-      : `<div class="card muted">Every research project is connected to its result, its wiki pages, its followed strategies and its runs.</div>`);
-  const put = html => { el.innerHTML = html; el.querySelectorAll("a.go").forEach(a => a.onclick = e => { e.preventDefault(); go(a.dataset.slug); }); };
-  put(draw({}));
-  const cards = await followed();
-  if (!new URLSearchParams(location.search).get("slug")) put(draw(cards));
-}
-function go(slug) { history.pushState(null, "", "/projects" + (slug ? "?slug=" + encodeURIComponent(slug) : "")); route(); }
-function route() {
-  const want = new URLSearchParams(location.search).get("slug") || "", hit = LIST.find(p => p.slug === want);
-  drawList(hit ? want : ""); document.getElementById("detail").scrollTop = 0;
-  return hit ? show(want) : overview();
-}
-async function load(keepDetail) {
-  const res = await fetch("/api/projects").then(r => r.json());
-  LIST = res.projects || []; PROBLEMS = res.problems || [];
-  if (keepDetail) drawList(""); else route();  // after a delete: the result stays on screen
-}
-addEventListener("popstate", route);
-async function show(slug) {
-  const here = () => new URLSearchParams(location.search).get("slug") === slug;  // still this project once an answer arrives?
-  const p = await fetch(`/api/project?slug=${encodeURIComponent(slug)}`).then(r => r.json());
-  if (!here()) return;
-  const el = document.getElementById("detail");
-  if (p.error) { el.innerHTML = `<div class="card err">${esc(p.error)}</div>`; return; }
-  const codes = (xs, none) => xs.length ? xs.map(s => `<code>${esc(s)}</code>`).join(" ") : `<span class="muted">${none}</span>`;
-  const mine = PROBLEMS.filter(x => x.project === slug);
-  const kpi = (label, val) => `<div class="kpi"><b>${val}</b><span>${label}</span></div>`;
-  const head = `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.name)}</strong>${p.kind ? `<span class="pill info">${esc(p.area)}</span> ${statusBadge(p.state)}` : ""}` +
-    `<span class="end">${p.tab ? `<a class="btn primary sm" href="${p.tab.path}?project=${esc(p.slug)}">Results in the ${esc(p.tab.name)} tab</a>` : ""}<button class="btn danger sm" id="delBtn" title="See what would be deleted, then confirm">Delete project…</button></span></div>` +
-    (p.outcome ? `<div style="margin-top:10px;font-size:14px"><strong>Result so far:</strong> ${esc(p.outcome)}</div>` : "") +
-    (p.description ? `<div class="text" style="margin-top:8px">${esc(p.description)}</div>` : "") +
-    (mine.length ? `<div style="margin-top:8px">${mine.map(x => `<div class="late" style="font-weight:600">To connect: ${esc(x.problem)}</div>`).join("")}</div>` : "") +
-    `<div class="kpis">${kpi("Runs", p.runs_total.toLocaleString("en-US"))}${p.kind ? kpi("Studies", p.studies.length) : ""}${kpi("Wiki pages", p.pages.length)}${kpi("Progress entries", p.progress.length)}</div>` +
-    `<div class="muted" style="margin-top:10px">${esc(p.slug)} · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0, 10))}</div></div>`;
-  const wiki = card("In the wiki", p.pages.length ? p.pages.map(x => `<div style="margin-bottom:8px"><a class="link" href="${pageUrl(x)}"><strong>${esc(x.title)}</strong></a>${x.role ? ` <span class="pill info">${esc(x.role)}</span>` : ""}` +
-      `<div class="muted">${esc(x.summary)}</div></div>`).join("") : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves findings as wiki pages (<code>project_research_save</code>) and they show here."
-        : "No wiki is configured (SOPHIE_WIKI_DIR): research summaries are wiki pages."}</div>`, p.pages.length);
-  const forward = p.monitors.length ? `<div class="card"><div class="label">Followed forward</div><div id="forward" class="muted">Loading…</div></div>` : "";
-  const studies = p.studies_error ? `<div class="card err">${esc(p.studies_error)}</div>` : p.studies.length ? `<div class="card wraps"><div class="label">Studies (${p.studies.length})</div><div class="table-wrap"><table><thead><tr><th>study</th><th>state</th><th>what</th></tr></thead><tbody>` +
-      p.studies.map(s => `<tr><td class="id"><a class="link" href="${esc(s.href)}">${esc(s.name)}</a></td><td>${esc(String(s.status || "").replace(/[*_]+/g, " "))}</td><td>${md(s.note)}</td></tr>`).join("") + `</tbody></table></div></div>` : "";
-  const shown = p.runs.filter(r => !/#\d+$/.test(r.name || ""));  // sweep trials (<study>#<n>) are in the Runs tab
-  const all = `<a class="link" href="/runs?project=${encodeURIComponent(p.slug)}">All ${p.runs_total.toLocaleString("en-US")} in the Runs tab</a>`;
-  const runs = p.runs_total ? `<div class="card"><div class="label">Newest runs</div><div class="table-wrap" style="max-height:340px"><table><thead><tr><th>run</th><th>engine · data</th><th>period</th><th>sharpe</th><th>return</th><th>trades</th><th>flags</th></tr></thead><tbody>` +
-      shown.map(r => `<tr><td><a class="link" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a></td><td>${esc(r.engine)} · ${esc(r.data)}</td>` +
-        `<td>${esc(r.start)}→${esc(r.end)}</td><td>${num(r.sharpe)}</td><td>${pct(r.total_return)}</td><td>${r.trades ?? "-"}</td><td>${r.oos ? "OOS " : ""}${r.has_tearsheet ? `<a href="/runs/tearsheet?id=${esc(r.id)}" target="_blank">tearsheet</a> ` : ""}${r.warnings ? "⚠" + r.warnings : ""}</td></tr>`).join("") +
-      `</tbody></table></div><div style="margin-top:8px;font-size:12.5px">${all}</div></div>` : "";
-  const progress = card("Progress, newest first", p.progress.map((e, i) => `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary><strong>${esc(e.summary)}</strong> <span class="muted">${esc(e.when)}</span></summary>` +
-      `<div style="margin-top:6px;font-size:13px;line-height:1.55">${md(e.body)}</div></details>`).join("") || `<div class="muted">No progress saved yet.</div>`);
-  const b = p.bundle, fileUrl = f => `/projects/file?slug=${encodeURIComponent(p.slug)}&path=${encodeURIComponent(f.path)}`, files = p.notebooklm_files || [], nbs = p.notebooks || [];
-  const bundle = b ? `<div class="muted" style="margin-bottom:8px"><code>${esc(b.path)}</code> · compiled ${day(b.compiled)}${b.stale ? " · <strong>out of date</strong>: the project changed since" : ""} · refresh with <code>/project bundle</code></div>` +
-      `<div style="font-size:13px;margin-bottom:6px">Sent to NotebookLM: ${b.sent && b.sent.length ? b.sent.map(x => `<strong>${esc(x.notebook)}</strong> <span class="muted">${day(x.added)}</span>`).join(", ") : `<span class="muted">not yet</span>`}` +
-      ` · <a class="btn sm" href="/projects/bundle?slug=${encodeURIComponent(p.slug)}" target="_blank">Open full bundle.md ↗</a></div><details><summary style="font-size:13px">Preview</summary><pre class="box">${esc(b.preview)}</pre></details>`
-    : `<div class="muted">No <code>bundle.md</code> yet. <code>/project bundle</code> in SOPHIE compiles skills, progress and results for NotebookLM.</div>`;
-  const nlm = nbs.map(n => `<div style="margin-top:8px"><strong>${esc(n.title || "(untitled)")}</strong> <span class="muted"><code>${esc(n.id)}</code> · linked ${day(n.linked)}</span></div>`).join("") +
-    (files.length ? `<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>file</th><th>kind</th><th>size</th></tr></thead><tbody>` + files.map(f =>
-      `<tr><td><a class="link" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table></div>` : "");
-  const threads = p.threads.length ? `<div class="table-wrap"><table><thead><tr><th>conversation</th><th>id</th><th>started</th><th>last</th></tr></thead><tbody>` +
-      p.threads.map(t => `<tr><td><a href="#" class="conv link" data-id="${esc(t.id)}">${esc(t.title || "untitled")}</a></td><td>${esc(t.id)}</td><td>${day(t.started)}</td><td>${day(t.last)}</td></tr>`).join("") + `</tbody></table></div>` +
-      `<div class="muted" style="margin-top:6px">Click one to read it here; reopen it in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div>` : `<div class="muted">No conversations yet.</div>`;
-  el.innerHTML = head + forward + wiki + studies + runs + progress + fold(`Conversations (${p.threads.length})`, threads + `<div id="convView"></div>`) +
-    fold(`NotebookLM: research bundle, ${nbs.length} notebook(s), ${files.length} file(s)`, bundle + nlm) +
-    fold("Skills", `<div class="muted">Read at the start of every session: ${codes(p.skills, "none yet")}</div><div class="muted" style="margin-top:4px">This project's own: ${codes(p.project_skills, "none")}</div>`);
-  el.querySelectorAll("a.conv").forEach(a => a.onclick = (e) => { e.preventDefault(); showConversation(p.slug, a.dataset.id); });
-  document.getElementById("delBtn").onclick = () => confirmDelete(p.slug);
-  if (forward) {
-    const cards = await followed(), box = document.getElementById("forward");
-    if (box && here()) { box.className = ""; box.innerHTML = p.monitors.map(m => { const c = cards[m]; return !c ? `<div class="err">${esc(m)}: not on the Monitor tab</div>` :
-      `<div style="margin-bottom:8px"><a class="link" href="/monitor?id=${encodeURIComponent(m)}"><strong>${esc(c.name)}</strong></a> ${statusBadge(c.status)}${c.overdue ? ' <span class="late">overdue</span>' : ""}<div class="muted">${c.kpis.length ? `${esc(c.kpis[0][0])} ${esc(c.kpis[0][1])} · ` : ""}${c.next ? `next ${esc(c.next[0])}: ${esc(c.next[1])}` : ""}</div></div>`; }).join(""); }
-  }
-}
-async function showConversation(slug, id) {  // a read-only transcript (core/transcript.py)
-  const box = document.getElementById("convView");
-  box.innerHTML = `<div class="muted" style="margin-top:10px">Loading…</div>`;
-  const c = await fetch(`/api/thread?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`).then(r => r.json());
-  if (c.error) { box.innerHTML = `<div class="err">${esc(c.error)}</div>`; return; }
-  const bubble = (who, color, body) => `<div class="bubble" style="border-left-color:${color}"><div class="who">${who}</div>${body}</div>`;
-  const rows = (c.events || []).map(e => {
-    if (e.kind === "user") return bubble("you", "var(--accent)", `<div style="font-size:13px;line-height:1.55">${md(e.text)}</div>`);
-    if (e.kind === "command") return bubble("you ran a command", "#a78bfa", `<code>${esc(e.text)}</code>` +
-      (e.output ? `<details><summary class="muted" style="cursor:pointer;font-size:12px">output</summary><pre style="white-space:pre-wrap;font-size:12px;margin:6px 0 0">${esc(e.output)}</pre></details>` : ""));
-    if (e.kind === "tool") return `<details style="margin:2px 0 2px 18px"><summary class="muted" style="cursor:pointer;font-size:12px">↳ ${esc(e.name)} result</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(e.text)}</pre></details>`;
-    return bubble("SOPHIE", "var(--green)",
-      (e.thinking ? `<details><summary class="muted" style="cursor:pointer;font-size:12px">thinking</summary><div class="muted" style="font-size:12px;white-space:pre-wrap">${esc(e.thinking)}</div></details>` : "") +
-      (e.text ? `<div style="font-size:13px;line-height:1.55">${md(e.text)}</div>` : "") +
-      (e.tools || []).map(t => `<div class="muted" style="font-size:12px;font-family:ui-monospace,monospace">● ${esc(t.name)}(${esc(t.args)})</div>`).join(""));
-  }).join("");
-  box.innerHTML = `<div style="margin-top:12px"><div class="head"><strong>${esc(c.title || c.id)}</strong>` +
-    `<span class="muted">${esc(c.id)} · ${(c.events || []).length} entries</span><span class="end"><button class="btn ghost sm" id="convClose" title="Close this conversation">✕ Close</button></span></div>` +
-    (rows || `<div class="muted">Nothing recorded in this conversation.</div>`) + `</div>`;
-  document.getElementById("convClose").onclick = () => { box.innerHTML = ""; };
-  box.scrollIntoView({behavior: "smooth", block: "start"});
-}
-async function confirmDelete(slug) {  // what goes, typed confirmation, then the server deletes (projects/purge.py)
-  const pl = await fetch(`/api/project/delete-plan?slug=${encodeURIComponent(slug)}`).then(r => r.json());
-  const el = document.getElementById("detail");
-  if (pl.error) { el.insertAdjacentHTML("afterbegin", `<div class="card err">${esc(pl.error)}</div>`); return; }
-  const li = (n, what) => n ? `<li>${what}</li>` : "";
-  const nbs = pl.notebooks || [];
-  el.insertAdjacentHTML("afterbegin", `<div class="card danger" id="delCard">` +
-    `<div class="label" style="color:var(--red)">Delete ${esc(pl.name)} for good</div><ul style="font-size:13px;line-height:1.6;margin:6px 0">` +
-    li(1, `the project folder: ${pl.files} files, ${(pl.bytes / 1024).toFixed(1)} KB (progress, skills, bundle, NotebookLM files) <code>${esc(pl.folder)}</code>`) +
-    li(pl.runs_deleted.length, `${pl.runs_deleted.length} backtest run(s) only this project uses, with their equity, trades and tearsheets`) +
-    li(pl.runs_untagged.length, `${pl.runs_untagged.length} run(s) other projects also use are <strong>kept</strong>, only untagged`) +
-    li(pl.threads.length, `${pl.threads.length} conversation(s) with their titles`) +
-    li(pl.trash_copies.length, `${pl.trash_copies.length} earlier copy/copies in projects/.trash`) + `</ul>` +
-    (nbs.length ? `<label style="display:block;font-size:13px;margin:8px 0;cursor:pointer"><input type="checkbox" id="delNlm" checked> also delete the linked NotebookLM notebook(s) in your Google account, with their sources and generated content: ` +
-      nbs.map(n => `<strong>${esc(n.title || n.id)}</strong>`).join(", ") + ` <span class="muted">(cannot be undone)</span></label>` : "") +
-    `<div class="row"><input id="delConfirm" class="input" placeholder="type ${esc(slug)} to confirm" style="min-width:260px">` +
-    `<button class="btn danger solid" id="delGo" disabled>Delete for good</button><button class="btn ghost" id="delCancel">Cancel</button>` +
-    `<span id="delStatus" class="muted"></span></div></div>`);
-  const input = document.getElementById("delConfirm"), go = document.getElementById("delGo");
-  input.focus();
-  input.oninput = () => { go.disabled = input.value.trim() !== slug; };
-  document.getElementById("delCancel").onclick = () => document.getElementById("delCard").remove();
-  go.onclick = async () => {
-    go.disabled = true; go.classList.add("busy"); document.getElementById("delStatus").textContent = "deleting…";
-    const nlm = document.getElementById("delNlm");
-    const res = await fetch("/api/project/delete", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({slug, confirm: input.value.trim(), notebooklm: !!(nlm && nlm.checked)})}).then(r => r.json());
-    if (res.error) { document.getElementById("delStatus").textContent = res.error; go.disabled = false; go.classList.remove("busy"); return; }
-    history.replaceState(null, "", "/projects");
-    el.innerHTML = `<div class="card">${esc(res.summary)}.` + ((res.errors || []).length ? `<div class="err" style="margin-top:6px">${res.errors.map(esc).join("<br>")}</div>` : "") + `</div>`;
-    await load(true);
-  };
-}
-load();
-</script>
-</body>
-</html>
-"""
-_PROJECTS_HTML = tab_html("Projects", _PROJECTS_BODY, active="/projects",
+_PROJECTS_HTML = tab_html("Projects", viewer_projects.BODY, active="/projects",
                           pill='<span class="pill" title="Projects can be deleted here; everything else is read-only">local</span>')
 
 

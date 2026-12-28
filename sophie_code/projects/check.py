@@ -1,5 +1,5 @@
 """Is every research project connected? A research project (one with an area, `kind`) says what came out of it, has its
-conclusions and methods pages in a wiki, and names its strategies on the Monitor tab; every strategy there and every
+pages in a wiki (those its research step asks for: projects/steps.py), and names its strategies on the Monitor tab; every strategy there and every
 stored run belongs to a project. Shown by `/project check` and on the viewer's Projects page. Read-only.
 
     problems(home, by_project, kinds, card_ids)   [{"project", "problem", "fix"}, ...], [] when all is connected
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from sophie_code.projects import steps
 from sophie_code.projects.research import METHODS_SECTIONS
 from sophie_code.projects.store import ProjectStore
 
@@ -20,18 +21,21 @@ def project_gaps(p, pages: list[dict], kinds=None, card_ids=None) -> list[tuple[
         out.append((f"no viewer tab shows the area {p.kind!r}", "correct its area, or install the plugin with that tab"))
     if p.state != "active" and not p.outcome:
         out.append(("it does not say what came out", "project_update(outcome=...), one line"))
-    if "conclusions" not in roles:
+    if p.step:
+        out += steps.unmet(pages, p.step)  # what the finished steps should have left; the current one is still being worked on
+    early = p.step and p.state == "active"  # the two pages come with their steps
+    if "conclusions" not in roles and not early:
         out.append(("no conclusions page in the wiki", "project_research_save(topic='conclusions')"))
-    if "methods" not in roles:
+    if "methods" not in roles and not early:
         out.append(("no methods page in the wiki", "project_research_save(topic='methods') with the sections " + ", ".join(METHODS_SECTIONS)))
     for x in pages:
-        if x["role"] == "methods" and x["missing"]:
+        if x["role"] == "methods" and x["missing"] and not early:
             out.append((f"its methods page lacks: {', '.join(x['missing'])}", f"add the sections to {x['path']}"))
     if card_ids is not None:
         out += [(f"its strategy {m!r} is not on the Monitor tab", "correct the project's monitors") for m in p.monitors if m not in card_ids]
         if p.state == "paper" and not p.monitors:
             out.append(("it is followed forward but names no strategy on the Monitor tab", "project_update(monitors=[...])"))
-    return out
+    return list(dict.fromkeys(out))
 
 
 def problems(home: Path, by_project: dict[str, list[dict]], kinds=None, card_ids=None) -> list[dict]:

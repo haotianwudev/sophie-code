@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from sophie_code.projects import steps
 from sophie_code.projects.store import Project, ProjectStore
 
 
@@ -50,6 +51,10 @@ def next_steps(body: str) -> list[str]:
     return out
 
 
+def state(p: Project) -> str:
+    return p.state + (f", step {p.step} of {len(steps.STEPS)}" if p.step and p.state == "active" else "")
+
+
 def area(p: Project) -> str:
     return p.kind.replace("-", " ").capitalize() or "General"
 
@@ -83,7 +88,7 @@ def list_text(store: ProjectStore, active: str | None = None, archived: bool = F
         mark = ("  ◀ open" if p.slug == active else "") + (" (archived)" if p.archived else "")
         latest = p.outcome or (entries[-1].summary if entries else "")
         latest = f" — {clip(latest, 60)}" if latest else ""
-        rows.append(f"{area(p) + ': ' if p.kind else ''}{p.name}{mark}{' · ' + p.state if p.kind else ''} · {p.updated[5:16].replace('T', ' ')} · {len(p.threads)} threads · "
+        rows.append(f"{area(p) + ': ' if p.kind else ''}{p.name}{mark}{' · ' + state(p) if p.kind else ''} · {p.updated[5:16].replace('T', ' ')} · {len(p.threads)} threads · "
                     f"{counts.get(p.slug, 0)} runs{latest}")
     foot = "type a number to open · /project delete <n> · /project status · /project check · /project off · /project viewer"
     if hidden:
@@ -98,7 +103,7 @@ def card_markdown(store: ProjectStore, p: Project, checkpointer=None, created: b
     if p.description:
         lines.append(p.description)
     if p.kind:
-        lines.append(f"Area: {area(p)} · {p.state}" + (f" · {p.outcome}" if p.outcome else ""))
+        lines.append(f"Area: {area(p)} · {state(p)}" + (f" · {p.outcome}" if p.outcome else ""))
     lines.append(f"Default skills: {', '.join(f'`{s}`' for s in p.skills) or 'none yet'}")
     if entries:
         last = entries[-1]
@@ -145,7 +150,7 @@ def _titles(home: Path, ids: list[str]) -> dict[str, str]:
 def _row(p: Project, pages: list[dict], tabs) -> dict:
     """What every page of the viewer needs to know about a project."""
     tab = next((t for t in tabs if t.kind and t.kind == p.kind), None)
-    return {"slug": p.slug, "name": p.name, "kind": p.kind, "area": area(p), "state": p.state, "outcome": p.outcome,
+    return {"slug": p.slug, "name": p.name, "kind": p.kind, "area": area(p), "state": p.state, "step": p.step, "outcome": p.outcome,
             "description": p.description, "updated": p.updated, "monitors": p.monitors, "views": p.views, "pages": pages,
             "tab": {"name": tab.name, "path": tab.path} if tab else None}
 
@@ -162,6 +167,21 @@ def projects_payload(home: Path, stores: dict | None = None, tabs=(), card_ids=N
         out.append({**_row(p, pages.get(p.slug, []), tabs), "latest": entries[-1].summary if entries else "", "entries": len(entries),
                     "threads": len(p.threads), "runs": counts.get(p.slug, 0)})
     return {"projects": out, "problems": problems(home, pages, {t.kind for t in tabs if t.kind}, card_ids)}
+
+
+# Sections the core adds to a project's page: (project, its wiki pages) -> section or None. A plugin adds its own with
+# ViewerTab.sections. The format is in extensions/viewer.py (sections); neither needs page code.
+SECTIONS = [steps.section]
+
+
+def project_sections(home: Path, p: Project, pages: list[dict], tab) -> list[dict]:
+    out = [s for make in SECTIONS if (s := make(p, pages))]
+    if tab is not None and tab.sections:
+        try:
+            out += tab.sections(home, p.slug)
+        except Exception as exc:  # noqa: BLE001 - a plugin's error must not take the project's page down
+            out.append({"id": "sections-error", "title": f"The {tab.name} plugin's sections", "kind": "error", "text": f"{type(exc).__name__}: {exc}"})
+    return out
 
 
 RUNS_SHOWN = 40  # newest runs on a project's page; the Runs tab has them all
@@ -201,13 +221,14 @@ def project_payload(home: Path, slug: str, stores: dict | None = None, tabs=()) 
     from sophie_code.projects.research import pages_by_project
 
     row = _row(p, pages_by_project(stores or {}).get(slug, []), tabs)
-    tab = next((t for t in tabs if t.kind and t.kind == p.kind and t.studies), None)
+    tab = next((t for t in tabs if t.kind and t.kind == p.kind), None)
     try:
-        studies, error = tab.studies(home, slug) if tab else [], ""
+        studies, error = tab.studies(home, slug) if tab and tab.studies else [], ""
     except Exception as exc:  # noqa: BLE001 - a plugin's error must not take the project's page down
         studies, error = [], f"{type(exc).__name__}: {exc}"
     return {**asdict(p), **row, "threads": threads, "project_skills": own, "progress": entries, "runs": runs, "bundle": bundle,
             "runs_total": run_counts(home).get(slug, 0), "studies": studies, "studies_error": error,
+            "sections": project_sections(home, p, row["pages"], tab),
             "notebooklm_files": nlm_files, "has_wiki": any((stores or {}).values())}
 
 
