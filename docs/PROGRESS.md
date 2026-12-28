@@ -3,6 +3,23 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.29.1: fixes from a review of v0.29.0; new research is led to the rules
+
+- **New research finds the rules.** A new project's prompt says to set its area and names the checklist (SOPHIE's wiki `research/rules`);
+  so does `project_update` when the area is set. A research project's prompt lists what it still lacks (`check.project_gaps`).
+- **Projects page:** a slow answer for one project no longer lands on the page of the next one.
+- **Page roles** come from the last or first word of a page's name, so `spx-methods-draft` is not a methods page.
+- **`/quant tag <project> <run id> ...`** files loose runs; `/project check` now names them.
+- **`project_update(clear=[...])`** empties a field; an empty argument still changes nothing. Monitor ids are trimmed and not repeated.
+- The project bar uses the shared state badge and says when the project list cannot be loaded. Charts leave memory with their page. The tab
+  bar takes a link it cannot read.
+- **SOPHIE's wiki has three parts:** `how-it-works/`, `how-to-develop/` and the new `research/` (rules, plans, logs). Pages that described one
+  thing in several places were merged (models, viewer, NotebookLM, the research hub): 55 pages became 49. Old names are listed in its `SCHEMA.md`.
+- **Every agent finds the instructions.** `AGENTS.md` holds them (SOPHIE and Antigravity read it); a one-line `CLAUDE.md` imports it for Claude Code.
+- **Not changed, after checking:** a bad project address already gave 404 (now tested). The Monitor file is still read on every request: 2 to 6 ms,
+  and a cache could show old numbers. Wiki pages are not cached either: about 0.1 s for both wikis.
+- **Verified:** full suite and lint; all plugin suites; the real viewer.
+
 ## 2026-12-28 — v0.29.0: research projects: area, project, studies, all connected
 
 - **Projects have an area.** `project.json` gains `kind` (the area: options, factors, portfolio), `state` (active, paper, closed), `outcome`,

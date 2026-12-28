@@ -387,7 +387,7 @@ def _self_wiki() -> WikiStore | None:
 
 
 SELF_WIKI_ABOUT = ("SOPHIE's own wiki, read-only: how-it-works pages say what each part of SOPHIE does and how to use it, "
-                   "how-to-develop pages how it is built. She answers questions about herself from these pages.")
+                   "how-to-develop pages how it is built, research pages the rules, plans and logs of research. She answers questions about herself from these pages.")
 
 
 # The Wiki tab's switch between the user's wiki and SOPHIE's own (`?wiki=sophie`): every Wiki API call carries
@@ -588,7 +588,7 @@ def ordered_nav(html: str, tabs: list[ViewerTab]) -> str:
 
     def sort(m):
         found = re.findall(r"<a\b[^>]*>.*?</a>", m[2], re.S)
-        rows = sorted((place.get(re.search(r'href="([^"]*)"', a)[1], (1, 99)), n, a) for n, a in enumerate(found))
+        rows = sorted((place.get("".join(re.findall(r'href="([^"]*)"', a)[:1]), (1, 99)), n, a) for n, a in enumerate(found))
         out, last = [], None
         for (g, _), _, a in rows:
             out.append(('<i class="gap"></i>' if last is not None and g != last else "") + a)
@@ -667,18 +667,21 @@ async function wikiPageHtml(p, link) {
 }
 // A line chart as HTML to put anywhere in a page; it draws itself once it is on screen and again when the window changes.
 // {title, dates, series: [{name, values}] (or [{name, points: [[date, value]]}]), unit: "%", fmt, log, cut: date, cutLabel, h}: at most 4 lines.
-const CHARTS = [];
+const CHARTS = new Map(); let chartNo = 0;  // charts not drawn yet; once drawn, a chart belongs to its box and goes with it
 function chartHtml(c) {
   if (c.series.some(s => s.points)) {
     const dates = [...new Set(c.series.flatMap(s => s.points.map(p => p[0])))].sort();
     c = {...c, dates, series: c.series.map(s => { const at = new Map(s.points); return {name: s.name, values: dates.map(d => at.get(d) ?? null)}; })};
   }
   if (c.dates.length < 2 || !c.series.some(s => s.values.some(v => v != null))) return `<div class="muted">No data.</div>`;
-  CHARTS.push(c);
-  return `<div data-chart="${CHARTS.length - 1}"></div>`;
+  CHARTS.set(String(++chartNo), c);
+  return `<div data-chart="${chartNo}"></div>`;
 }
 function drawChartIn(box) {
-  const c = CHARTS[+box.dataset.chart], W = Math.max(320, box.clientWidth), H = c.h || 260, L = 56, R = 12, T = 10, B = 24, u = c.unit || "";
+  const c = box.chart ??= CHARTS.get(box.dataset.chart);
+  CHARTS.delete(box.dataset.chart);
+  if (!c) return;
+  const W = Math.max(320, box.clientWidth), H = c.h || 260, L = 56, R = 12, T = 10, B = 24, u = c.unit || "";
   const f = c.fmt || (v => (Math.abs(v) < 10 ? v.toFixed(2) : v.toLocaleString("en-US", {maximumFractionDigits: 0})) + u), z = c.log ? Math.log : v => v;
   const all = c.series.flatMap(s => s.values).filter(v => v != null), zero = !c.log && Math.min(...all) <= 0;
   let lo = z(Math.min(...all)), hi = z(Math.max(...all)); const pad = (hi - lo || 1) * .06; lo -= pad; hi += pad;
@@ -1475,17 +1478,20 @@ _PROJECT_BAR = r"""<div id="projbar" data-kind="__KIND__" data-path="__PATH__"><
 <script>
 (() => {  // the area's projects: which one this tab shows, its state, result, wiki pages and followed strategies
   const bar = document.getElementById("projbar"), {kind, path} = bar.dataset, q = new URLSearchParams(location.search);
-  const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  window.PROJECTS = fetch("/api/projects").then(r => r.json()).then(r => {
+  const ready = new Promise(done => document.readyState === "loading" ? addEventListener("DOMContentLoaded", done, {once: true}) : done());  // esc and statusBadge come with the page's script
+  window.PROJECTS = fetch("/api/projects").then(async r => { if (!r.ok) throw new Error("status " + r.status); await ready; return r.json(); }).then(r => {
     const list = (r.projects || []).filter(p => p.kind === kind), named = q.get("project") || (q.get("id") || "").split("/")[0];
     const current = (list.find(p => p.slug === named) || (list.length === 1 ? list[0] : null) || {}).slug || "";
-    const p = list.find(x => x.slug === current), chip = (href, name, on, cls) => `<a class="chip${on ? " active" : ""}${cls}" href="${href}">${e(name)}</a>`;
+    const p = list.find(x => x.slug === current), chip = (href, name, on, cls) => `<a class="chip${on ? " active" : ""}${cls}" href="${href}">${esc(name)}</a>`;
     if (list.length) bar.innerHTML = `<div class="chips">${list.length > 1 ? chip(path, "All projects", !current, "") : ""}${list.map(x => chip(`${path}?project=${x.slug}`, x.name, x.slug === current, x.state === "closed" ? " closed" : "")).join("")}</div>` +
-      (p ? `<div class="about"><span><b>${e(p.state)}</b></span>${p.outcome ? `<span>${e(p.outcome)}</span>` : ""}<span><a class="link" href="/projects?slug=${p.slug}">project page</a></span>` +
-        p.pages.map(x => `<span><a class="link" href="/?${x.wiki ? "wiki=" + x.wiki + "&" : ""}page=${encodeURIComponent(x.path)}">${e(x.label)}</a></span>`).join("") +
+      (p ? `<div class="about"><span>${statusBadge(p.state)}</span>${p.outcome ? `<span>${esc(p.outcome)}</span>` : ""}<span><a class="link" href="/projects?slug=${p.slug}">project page</a></span>` +
+        p.pages.map(x => `<span><a class="link" href="/?${x.wiki ? "wiki=" + x.wiki + "&" : ""}page=${encodeURIComponent(x.path)}">${esc(x.label)}</a></span>`).join("") +
         p.monitors.map((m, i) => `<span><a class="link" href="/monitor?id=${encodeURIComponent(m)}">followed forward${p.monitors.length > 1 ? " " + (i + 1) : ""}</a></span>`).join("") + `</div>` : "");
-    return {list, current, project: p || null};
-  }).catch(() => ({list: [], current: "", project: null}));
+    return {list, current, project: p || null, error: ""};
+  }).catch(err => {
+    bar.textContent = "The list of projects could not be loaded: " + err.message;
+    return {list: [], current: "", project: null, error: err.message};
+  });
 })();
 </script>
 """
@@ -1821,7 +1827,9 @@ async function load(keepDetail) {
 }
 addEventListener("popstate", route);
 async function show(slug) {
+  const here = () => new URLSearchParams(location.search).get("slug") === slug;  // still this project once an answer arrives?
   const p = await fetch(`/api/project?slug=${encodeURIComponent(slug)}`).then(r => r.json());
+  if (!here()) return;
   const el = document.getElementById("detail");
   if (p.error) { el.innerHTML = `<div class="card err">${esc(p.error)}</div>`; return; }
   const codes = (xs, none) => xs.length ? xs.map(s => `<code>${esc(s)}</code>`).join(" ") : `<span class="muted">${none}</span>`;
@@ -1866,7 +1874,7 @@ async function show(slug) {
   document.getElementById("delBtn").onclick = () => confirmDelete(p.slug);
   if (forward) {
     const cards = await followed(), box = document.getElementById("forward");
-    if (box) { box.className = ""; box.innerHTML = p.monitors.map(m => { const c = cards[m]; return !c ? `<div class="err">${esc(m)}: not on the Monitor tab</div>` :
+    if (box && here()) { box.className = ""; box.innerHTML = p.monitors.map(m => { const c = cards[m]; return !c ? `<div class="err">${esc(m)}: not on the Monitor tab</div>` :
       `<div style="margin-bottom:8px"><a class="link" href="/monitor?id=${encodeURIComponent(m)}"><strong>${esc(c.name)}</strong></a> ${statusBadge(c.status)}${c.overdue ? ' <span class="late">overdue</span>' : ""}<div class="muted">${c.kpis.length ? `${esc(c.kpis[0][0])} ${esc(c.kpis[0][1])} · ` : ""}${c.next ? `next ${esc(c.next[0])}: ${esc(c.next[1])}` : ""}</div></div>`; }).join(""); }
   }
 }

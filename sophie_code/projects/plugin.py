@@ -40,6 +40,11 @@ def user_wiki(settings, cwd):
     return WikiStore(root) if root else None
 
 
+RULES_PAGE = "research/rules"  # in SOPHIE's own wiki
+RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read) and follow its checklist: look for earlier work on the "
+                  "question, write the plan before the first run, then keep the conclusions and methods pages as you go.")
+
+
 def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
     p = store.get(slug)
     found = _skills(settings, cwd)
@@ -49,6 +54,8 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
     if p.kind:
         lines.append(f"A research project in the area `{p.kind}` (state: {p.state}). Result so far: {p.outcome or 'not written yet'}."
                      + (f" Followed on the viewer's Monitor tab: {', '.join(p.monitors)}." if p.monitors else ""))
+    elif not store.progress(slug):
+        lines.append("If this project is research (factors, options, portfolio), set its area first: project_update(area=...). " + RESEARCH_START)
     lines.append(f"Folder: {p.folder or cwd}. Project files (progress, skills): `/~sophie/projects/{slug}/`.")
     if p.skills:
         lines.append("\n**Default skills: read each SKILL.md before you start working on this project.**")
@@ -74,7 +81,12 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
     if p.kind:
         lines.append("A research project keeps two pages current: topic `conclusions` (what we know now) and topic `methods`, the "
                      f"technical record, with the sections {', '.join(METHODS_SECTIONS)}. After a study: rewrite both where they "
-                     "changed, then project_update(outcome=..., state=...). `/project check` lists what is missing.")
+                     "changed, then project_update(outcome=..., state=...). The rules and page templates: "
+                     f"`{RULES_PAGE}` in your own wiki.")
+        from sophie_code.projects.check import project_gaps
+
+        if gaps := project_gaps(p, pages):
+            lines.append("**Still missing in this project** (`/project check`): " + "; ".join(f"{a} → {b}" for a, b in gaps))
     if pages:
         lines.append("This project's research pages: " + "; ".join(f"`{x['path']}` ({x['title']}{', in your own wiki' if x['wiki'] else ''})" for x in pages[:12]))
     from sophie_code.projects.bundle import bundle_status
@@ -120,13 +132,18 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
     @tool
     def project_update(description: str = "", add_skills: list[str] | None = None,
                        remove_skills: list[str] | None = None, area: str = "", state: str = "", outcome: str = "",
-                       monitors: list[str] | None = None) -> str:
+                       monitors: list[str] | None = None, clear: list[str] | None = None) -> str:
         """Change this project's description, or its default skills (read at the start of every
         session). Skills are named as /skills lists them. For a research project also: area (options, factors,
         portfolio: which viewer tab shows its results), state (active, paper = rules frozen and followed forward,
         closed), outcome (one line: what came out of it so far) and monitors (the ids of its strategies on the
-        viewer's Monitor tab; the whole list)."""
+        viewer's Monitor tab; the whole list). An empty argument changes nothing; to empty a field, name it in
+        clear (description, area, outcome, monitors)."""
+        fields = {"description": "description", "area": "kind", "outcome": "outcome", "monitors": "monitors"}
+        if wrong := [c for c in clear or [] if c not in fields]:
+            return f"Error: clear takes {', '.join(fields)}, not {', '.join(wrong)}"
         p = store.get(slug)
+        new_area = bool(area.strip()) and area.strip().lower() != p.kind
         names = list(p.skills)
         known = _skills(settings, cwd)
         missing = [s for s in (add_skills or []) if s not in known]
@@ -134,14 +151,18 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
             if s in known and s not in names:
                 names.append(s)
         names = [s for s in names if s not in set(remove_skills or [])]
+        emptied = {fields[c]: [] if c == "monitors" else "" for c in clear or []}
         try:
-            p = store.update(slug, description=description.strip() or None, skills=names, kind=area.strip().lower() or None,
-                             state=state.strip().lower() or None, outcome=" ".join(outcome.split()) or None, monitors=monitors)
+            p = store.update(slug, **{"description": description.strip() or None, "skills": names, "kind": area.strip().lower() or None,
+                                      "state": state.strip().lower() or None, "outcome": " ".join(outcome.split()) or None,
+                                      "monitors": monitors, **emptied})
         except ProjectError as exc:
             return f"Error: {exc}"
         out = f"Project {slug}: default skills {', '.join(p.skills) or 'none'}."
         if p.kind:
             out += f" Area {p.kind}, {p.state}. Result: {p.outcome or 'not written yet (outcome=)'}."
+        if new_area:
+            out += " " + RESEARCH_START
         return out + (f" Not found (not added): {', '.join(missing)}." if missing else "")
 
     @tool

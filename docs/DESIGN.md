@@ -42,7 +42,7 @@ real mistake or a decision the user made; the details are in the sections named.
 5. **She can answer questions about herself.** A change that makes a page of SOPHIE's own wiki
    (its own repo: SOPHIE_SELF_WIKI_DIR, default `sophie-wiki/` beside this repo) wrong updates that page,
    through `WikiStore.write_page`, committed in the wiki repo; a new part gets a page in
-   each of its two parts: `how-it-works/` (what it does, how to use it) and `how-to-develop/` (how it is built).
+   `how-it-works/` (what it does, how to use it) and in `how-to-develop/` (how it is built). Research has its own part, `research/`.
    The user's own wiki (SOPHIE_WIKI_DIR) is never used for SOPHIE's docs.
 5b. **A research summary lives in the user's wiki, one copy** (the user's call, 2026-12-25): a paper's summary
    is its wiki page (sophie-paper-research); a project's findings, NotebookLM's explanation, a study's write-up
@@ -52,7 +52,7 @@ real mistake or a decision the user made; the details are in the sections named.
 5c. **Every research project is connected** (the user's call, 2026-12-28): area → project → studies and runs. It has a `kind` (which
    gives it its viewer tab), a state, a result line, a conclusions and a methods page in the user's wiki (data, cleaning, models, costs,
    tests, code, limits), and its Monitor cards if it is followed forward. `/project check` must be empty before research is called done.
-   All the rules: wiki `how-to-develop/research-projects`. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
+   The checklist, page templates and all the rules: wiki `research/rules`; SOPHIE's prompt leads every new project there. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
 5d. **She proposes her own improvements.** When her tools, engines, data or instructions hold her back (a
    workaround, a proxy for what a tool cannot do, a missing feature, a misleading reply), she finishes the task
    and calls `sophie_propose` (`core/improvements.py`): a text file in `SOPHIE_HOME/improvements/`, opened for the
@@ -289,7 +289,7 @@ wiki `how-to-develop/plugins` and wiki `how-to-develop/research-plugins`.
 | To know | Read |
 |---|---|
 | where work stopped, what is next | `docs/PROGRESS.md`; `docs/plans/*.md` |
-| what is available, what SOPHIE can do, what has been tried, what failed (one-page map) | `how-to-develop/capabilities-and-stack` (links to `trials-*`) |
+| research: the rules and checklist; what was tried, what failed, each project's plan and log | wiki `research/rules`, `research/overview` |
 | how to use SOPHIE (every command, key, setting) | `docs/MANUAL.md`; wiki `how-it-works/` (start at `how-it-works/overview`) |
 | every module's job and extension point, the package tree | wiki `how-to-develop/architecture` |
 | a turn in the code, error layers, mid-turn, SQLite, MCP, modes, models and windows, settings | `how-to-develop/core-internals` |
@@ -356,6 +356,6 @@ with `sophie_wiki_read`.
   own text (`book_find`): NotebookLM's citation marks are not chapters. Claude Code runs it without SOPHIE through
   `sophie-papers book-*`.
 - **DESIGN.md is the entry point; the detail is in the wiki** (2026-12-24, the user's call): DESIGN holds the
-  rules, the high-level design and the decisions; SOPHIE's wiki has two parts, `how-it-works/` and
-  `how-to-develop/`, so SOPHIE answers users and developers from the same pages, section by section.
+  rules, the high-level design and the decisions; SOPHIE's wiki has three parts, `how-it-works/`, `how-to-develop/` and
+  `research/`, so SOPHIE answers users and developers from the same pages, section by section.
 

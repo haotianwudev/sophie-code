@@ -24,7 +24,24 @@ unless it was tested on dates the choices were not tuned on; say so. Few trades 
 the edge is not established."""
 
 
-def _command(tools: dict) -> SlashCommand:
+def tag_runs(home, project: str, run_ids: list[str]) -> str:
+    """Put stored runs under a project: the fix for the runs `/project check` finds in none."""
+    from sophie_code.projects.store import ProjectStore
+    from sophie_code.quant.store import RunStore
+
+    p, store = ProjectStore(home).find(project), RunStore.open(home)
+    if p is None or store is None:
+        return f"No project {project!r} (see /project)." if p is None else "No stored runs yet."
+    found = {i: store.get(i) for i in run_ids}
+    for r in found.values():
+        if r:
+            store.tag(r["run_id"], p.slug)
+    missing = [i for i, r in found.items() if r is None]
+    return (f"{len(found) - len(missing)} run(s) now belong to {p.slug}."
+            + (f" Not found, or more than one run starts so: {', '.join(missing)}." if missing else ""))
+
+
+def _command(tools: dict, home=None) -> SlashCommand:
     def run(app, arg: str):
         sub, _, rest = arg.strip().partition(" ")
         rest = rest.strip()
@@ -37,6 +54,9 @@ def _command(tools: dict) -> SlashCommand:
             app.markdown(tools["runs"].invoke({"action": "list", "name": rest}))
         elif sub in ("run", "show") and rest:
             app.markdown(tools["runs"].invoke({"action": "show", "ids": [rest]}))
+        elif sub == "tag" and len(rest.split()) > 1:
+            project, *ids = rest.split()
+            app.info(tag_runs(home, project, ids))
         elif sub == "compare" and rest:
             app.markdown(tools["runs"].invoke({"action": "compare", "ids": rest.split()}))
         elif sub == "tearsheet" and rest:
@@ -57,10 +77,10 @@ def _command(tools: dict) -> SlashCommand:
             app.markdown(tools["backtest_guide"].invoke({"engine": rest}))
         else:
             app.info("usage: /quant [status | datasets [name] | runs [name] | run <id> | compare <id> <id>... "
-                     "| tearsheet <id> | guide [engine]]")
+                     "| tearsheet <id> | tag <project> <id>... | guide [engine]]")
 
     return SlashCommand(
-        name="/quant", usage="/quant [status|datasets|runs|run <id>|compare <ids>|tearsheet <id>|guide [engine]]",
+        name="/quant", usage="/quant [status|datasets|runs|run <id>|compare <ids>|tearsheet <id>|tag <project> <ids>|guide [engine]]",
         help="Quant research: datasets, engines, stored backtest runs and comparisons",
         run=run, group="Project & knowledge",
     )
@@ -81,7 +101,7 @@ def load(ctx: PluginContext) -> Plugin | None:
         n = 0
     return Plugin(
         name="quant", tools=tools, ask_before=list(ASK_BEFORE), prompt=PROMPT,
-        commands=[_command({t.name: t for t in tools})],
+        commands=[_command({t.name: t for t in tools}, ctx.settings.home)],
         banner=f"quant: {n} dataset{'s' if n != 1 else ''} (/quant)",
         badge=f"{n} dataset{'s' if n != 1 else ''}",
     )

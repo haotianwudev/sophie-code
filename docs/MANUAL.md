@@ -223,7 +223,7 @@ commands included):
 | `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<plugin tab> [query]\|<port>\|off` | the local web viewer: Wiki, Data (SQLite, Parquet, CSV), backtest runs with charts, projects, and each plugin's tab, e.g. `/viewer factors` (read-only, opens your browser); light/dark theme on every tab (button or `t`), saved in `~/sophie-code-cache/viewer.json` so every viewer opens the way you left it |
 | `/terminal [command]` | opens a new terminal window in the current folder, running the command and staying open: for sign-ins (`notebooklm login`, `gh auth login`) and anything interactive. SOPHIE can open one too (`open_terminal`, asks first) and checks the result when you say you are done |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, page link graph |
-| `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
+| `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|tag <project> <id>…\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model`, `/model <n>\|all\|<name> [provider]>` | numbered list of the models you can use now (the local server, OpenCode Zen's free models and a few major paid ones, DeepSeek when its key is set) with window and price; switch by number or name for this session |
@@ -623,7 +623,7 @@ Datasets: `spx_chain` (kept current by sophie-pipeline), `spx_features`, `cboe_p
 
 The SPX option-writing research restarted clean on 2026-12-26 (all earlier studies, runs and published rows removed;
 backup in `D:\sophie-data\backups\`). The program, its gates and the engine work it needs first are planned in SOPHIE's
-wiki, `how-to-develop/spx-option-writing-research-plan`; its studies go in project `spx-option-research-program`, and
+wiki, `research/spx-option-writing-research-plan`; its studies go in project `spx-option-research-program`, and
 the quant wiki's `synthesis/spx-option-research-program` keeps the idea register and the strategy library.
 
 ### Portfolio research
@@ -747,9 +747,9 @@ read again on every reload of the page. It runs as part of the viewer, so name o
 
 SOPHIE has her own wiki, separate from yours and kept, like yours, as its own folder and local git repo
 (`sophie-wiki/` next to the sophie-code repo, or set `SOPHIE_SELF_WIKI_DIR` in `~/sophie-code-cache/.env`),
-in two parts: **how it
-works** (`how-it-works/`: each part, from commands and models to the viewer's research panel and the
-NotebookLM workflow) and **how to develop** (`how-to-develop/`: how each part is built). Ask her anything
+in three parts: **how it
+works** (`how-it-works/`: each part, from commands and models to the viewer and the NotebookLM
+workflow), **how to develop** (`how-to-develop/`: how each part is built), and **research** (`research/`: the rules, plans and logs of research). Ask her anything
 about SOPHIE ("what are the parts of the research panel?", "how does the helper model save tokens?",
 "what happens after /project bundle?") and she answers from those pages, citing them; this manual holds
 every command and setting, DESIGN.md the high-level design.

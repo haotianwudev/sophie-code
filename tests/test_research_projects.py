@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.error
 import urllib.request
 
 import pytest
@@ -78,7 +79,13 @@ def test_a_run_without_a_project_is_reported(home):
         rs.save(rid, {"name": rid, "engine": "e", "data": "d"}, {}, [], [])
     rs.tag("a" * 12, "puts")
     assert RunStore.open(home).counts() == {"puts": 1, "": 1} and views.run_counts(home)["puts"] == 1
-    assert any(f["problem"].startswith("1 stored run(s) belong to no project") for f in check.problems(home, {}))
+    assert any(f["problem"] == f"1 stored run(s) belong to no project: {'b' * 12}" and "/quant tag" in f["fix"] for f in check.problems(home, {}))
+    from sophie_code.core.command_bridge import access
+    from sophie_code.quant.plugin import tag_runs
+
+    assert "1 run(s) now belong to puts" in tag_runs(home, "puts", ["bbbb", "zzz"]) and "zzz" in tag_runs(home, "puts", ["zzz"])
+    assert RunStore.open(home).loose() == [] and "No project" in tag_runs(home, "nope", ["bbbb"])
+    assert access("/quant", "tag puts bbbb")[0] == "run" and access("/quant", "runs")[0] == "read"
     assert RunStore.open(home / "nowhere") is None
 
 
@@ -114,6 +121,10 @@ def test_the_viewer_shows_areas_studies_and_owners(home, wikis, tmp_path, monkey
         assert one["studies"][0]["name"] == "s01" and seen == ["puts"] and one["state"] == "paper"
         owner = {c["id"]: c["project"] for c in json.loads(get("/api/monitor"))["cards"]}
         assert owner == {"puts": {"slug": "puts", "name": "puts"}, "lost": None}
+        for path in [f"/api/{a}?slug={x}&id=t" for a in ("project", "thread") for x in ("PUTS", "-puts", "a" * 60, "..")]:
+            with pytest.raises(urllib.error.HTTPError) as no:
+                get(path)
+            assert no.value.code == 404, path
         # the area's tab gets the bar of its projects; every page has its links in the same order
         assert 'data-kind="options" data-path="/options"' in get("/options") and "data-kind=" not in get("/sqlite")
         want = ["/projects", "/options", "/monitor", "/", "/runs", "/sqlite"]
@@ -132,3 +143,48 @@ def test_a_broken_study_list_does_not_take_the_page_down(home):
         raise RuntimeError("no records")
 
     assert views.project_payload(home, "puts", {}, [_tab(studies=studies)])["studies_error"] == "RuntimeError: no records"
+
+
+def test_a_page_is_named_by_its_last_or_first_word():
+    names = {"spx-methods": "methods", "trials-risk-models": "trials", "puts-research-plan": "plan", "spx-methods-draft": "", "plan-notes-conclusions": "conclusions"}
+    assert {n: research.role("synthesis/" + n) for n in names} == names
+
+
+def test_the_nav_takes_a_link_it_does_not_know():
+    nav = '<nav class="tabs"><a href=\'/odd\'>Odd</a><a href="/runs">Runs</a><a href="/projects">Projects</a></nav>'
+    assert re.findall(r">(\w+)</a>", viewer.ordered_nav(nav, [_tab()])) == ["Projects", "Odd", "Runs"]
+
+
+def _project(home, wikis, slug):
+    """The project's tools by name, and a function that gives its prompt."""
+    from types import SimpleNamespace
+
+    from sophie_code.projects import plugin
+
+    ps, settings = ProjectStore(home), SimpleNamespace(home=home, wiki_dir=str(wikis[""].root), self_wiki_dir=str(wikis["sophie"].root), skills_dirs=())
+    return {t.name: t for t in plugin.make_tools(ps, slug, settings, home)}, lambda: plugin.build_prompt(ps, slug, settings, home)
+
+
+def test_a_new_project_is_led_to_the_rules_and_a_research_project_to_its_gaps(home, wikis, monkeypatch):
+    from sophie_code.projects import plugin
+
+    monkeypatch.setattr(plugin, "_skills", lambda *a: {})
+    tools, prompt = _project(home, wikis, "notes")
+    assert "If this project is research" in prompt() and plugin.RULES_PAGE in prompt()
+    assert plugin.RULES_PAGE in tools["project_update"].invoke({"area": "options"})  # says what comes next, once
+    assert plugin.RULES_PAGE not in tools["project_update"].invoke({"area": "options", "outcome": "x"})
+    assert "no methods page in the wiki" in prompt()
+    assert "its methods page lacks: Cleaning" in _project(home, wikis, "puts")[1]()
+
+
+def test_project_update_empties_only_what_clear_names(home, wikis, monkeypatch):
+    from sophie_code.projects import plugin
+
+    monkeypatch.setattr(plugin, "_skills", lambda *a: {})
+    update = _project(home, wikis, "puts")[0]["project_update"]
+    update.invoke({"outcome": "", "monitors": [" puts", "puts", ""]})
+    assert (ProjectStore(home).get("puts").outcome, ProjectStore(home).get("puts").monitors) == ("Works so far.", ["puts"])
+    assert "Error" in update.invoke({"clear": ["name"]})
+    update.invoke({"clear": ["outcome", "monitors"]})
+    p = ProjectStore(home).get("puts")
+    assert (p.outcome, p.monitors, p.kind) == ("", [], "options")

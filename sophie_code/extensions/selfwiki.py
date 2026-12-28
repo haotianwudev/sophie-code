@@ -1,7 +1,8 @@
 """SOPHIE's own wiki, as a built-in plugin: what SOPHIE is, how each part works and how it is built,
 as an LLM Wiki in its own local folder and git repo (like the user's quant wiki): SOPHIE_SELF_WIKI_DIR, or
-`sophie-wiki/` next to this repo. It is separate from the user's own wiki. It has two parts:
-`how-it-works/` (what each part does and how to use it) and `how-to-develop/` (how each part is built).
+`sophie-wiki/` next to this repo. It is separate from the user's own wiki. It has three parts:
+`how-it-works/` (what each part does and how to use it), `how-to-develop/` (how each part is built) and `research/`
+(the rules, plans and logs of research).
 
 Questions about SOPHIE herself (a command, a setting, the viewer and its panels, projects and the
 NotebookLM bundle, models and the helper, the quant layer, how a feature is built) are answered from
@@ -44,8 +45,9 @@ def load(ctx: PluginContext) -> Plugin | None:
         "Questions about SOPHIE herself (a command or key, a setting, models and the helper, projects and "
         "auto-save, the NotebookLM research bundle, the viewer and each of its tabs and panels, the quant "
         "layer, plugins, how a feature works or is built) are answered from your own wiki, not from memory. "
-        "It has two parts: `how-it-works/` (what each part does, how to use it) and `how-to-develop/` (how it is "
-        "built, for changing SOPHIE):\n"
+        "It has three parts: `how-it-works/` (what each part does, how to use it), `how-to-develop/` (how it is "
+        "built, for changing SOPHIE) and `research/` (rules, plans and logs of research; read `research/rules` before "
+        "starting or continuing any research, `research/overview` for what was tried):\n"
         "- `sophie_wiki_search_sections` for a narrow question, `sophie_wiki_search` or `sophie_wiki_index` to "
         "browse; then `sophie_wiki_read(path, heading=...)`. Cite the page paths you used.\n"
         f"- For more detail than a page gives: `{DOCS / 'MANUAL.md'}` (how to use) and `{DOCS / 'DESIGN.md'}` "

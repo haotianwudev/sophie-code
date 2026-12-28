@@ -20,7 +20,8 @@ The detail is in SOPHIE's own wiki (its own repo, `F:\workspace\sophie-wiki`), p
 - `plugins`, `research-plugins` (the plugin repos and the kit), `sophie-data-plugin`
 - `recipes`, `testing`, `lessons-learned`, `safety`
 
-Part 1, `how-it-works/`, says what each part does for users.
+Part 1, `how-it-works/`, says what each part does for users. Part 3, `research/`, holds the rules, plans and logs of
+research: read `research/rules` before any research.
 
 Then:
 

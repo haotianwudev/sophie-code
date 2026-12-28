@@ -142,6 +142,8 @@ class ProjectStore:
             raise ProjectError(f"state is one of {', '.join(STATES)}")
         if changes.get("kind") and not VALID_SLUG.match(changes["kind"]):
             raise ProjectError("kind is an area's name in lowercase, e.g. options")
+        if changes.get("monitors"):
+            changes["monitors"] = list(dict.fromkeys(m.strip() for m in changes["monitors"] if m.strip()))
         for k, v in changes.items():
             if v is not None:
                 setattr(p, k, v)

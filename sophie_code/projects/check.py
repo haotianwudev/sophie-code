@@ -13,7 +13,8 @@ from sophie_code.projects.research import METHODS_SECTIONS
 from sophie_code.projects.store import ProjectStore
 
 
-def _project(p, pages: list[dict], kinds, card_ids) -> list[tuple[str, str]]:
+def project_gaps(p, pages: list[dict], kinds=None, card_ids=None) -> list[tuple[str, str]]:
+    """What one research project still lacks: [(problem, how to fix it), ...]."""
     out, roles = [], {x["role"] for x in pages}
     if kinds is not None and p.kind not in kinds:
         out.append((f"no viewer tab shows the area {p.kind!r}", "correct its area, or install the plugin with that tab"))
@@ -38,7 +39,7 @@ def problems(home: Path, by_project: dict[str, list[dict]], kinds=None, card_ids
     strategies (None for either: not known here, not checked)."""
     projects = ProjectStore(home).list()
     live = [p for p in projects if not p.archived]
-    out = [{"project": p.slug, "problem": a, "fix": b} for p in live if p.kind for a, b in _project(p, by_project.get(p.slug, []), kinds, card_ids)]
+    out = [{"project": p.slug, "problem": a, "fix": b} for p in live if p.kind for a, b in project_gaps(p, by_project.get(p.slug, []), kinds, card_ids)]
     claimed = {m for p in live for m in p.monitors}
     out += [{"project": "", "problem": f"the strategy {c!r} on the Monitor tab belongs to no project", "fix": "add it to its project's monitors"}
             for c in card_ids or [] if c not in claimed]
@@ -49,11 +50,13 @@ def problems(home: Path, by_project: dict[str, list[dict]], kinds=None, card_ids
         from sophie_code.quant.store import RunStore
 
         store = RunStore.open(home)
-        loose = store.counts()[""] if store else 0
+        loose = store.loose() if store else []
     except ImportError:
-        loose = 0
+        loose = []
     if loose:
-        out.append({"project": "", "problem": f"{loose} stored run(s) belong to no project", "fix": "run research with its project open"})
+        some = ", ".join(loose[:5]) + (", …" if len(loose) > 5 else "")
+        out.append({"project": "", "problem": f"{len(loose)} stored run(s) belong to no project: {some}",
+                    "fix": "/quant tag <project> <run id> ..., and run research with its project open"})
     return out
 
 

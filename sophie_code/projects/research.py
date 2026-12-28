@@ -40,8 +40,9 @@ def research_pages(store, slug: str) -> list:
 
 
 def role(path: str) -> str:
+    """What a page is, by the last or the first word of its name: spx-methods, trials-risk-models."""
     words = path.rsplit("/", 1)[-1].split("-")
-    return next((r for r in ROLES if r in words), "")
+    return next((w for w in (words[-1], words[0]) if w in ROLES), "")
 
 
 def label(page: dict, pages: list[dict]) -> str:

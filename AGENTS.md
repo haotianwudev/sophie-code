@@ -2,10 +2,15 @@
 
 Before any change, read **`docs/DESIGN.md`**, the entry point and high-level design (also available as
 the `sophie-code-dev` skill in `.agents/skills/`), and follow its **§0 Rules for changing SOPHIE** every
-time. The detail of each part is in SOPHIE's own wiki, kept as a separate wiki in its own local repo, `F:\workspace\sophie-wiki` (SOPHIE_SELF_WIKI_DIR; default `sophie-wiki/` next to this repo), in two parts:
-`how-it-works/` (what each part does; SOPHIE answers users from it) and `how-to-develop/` (how it is
-built: modules, recipes, testing, lessons learned). User-facing behaviour is in `docs/MANUAL.md`; where
+time. The detail of each part is in SOPHIE's own wiki, kept as a separate wiki in its own local repo, `F:\workspace\sophie-wiki` (SOPHIE_SELF_WIKI_DIR; default `sophie-wiki/` next to this repo), in three parts:
+`how-it-works/` (what each part does; SOPHIE answers users from it), `how-to-develop/` (how it is
+built: modules, recipes, testing, lessons learned) and `research/` (rules, plans and logs of research). User-facing behaviour is in `docs/MANUAL.md`; where
 work stopped is in `docs/PROGRESS.md`.
+
+**Research** (a strategy, a factor, options, allocation, or judging one)? Read `F:\workspace\sophie-wiki\wiki\research\rules.md`
+first and follow its checklist; `research/overview.md` beside it lists what was already tried.
+
+This file is for every coding agent (SOPHIE, Claude Code through `CLAUDE.md`, Antigravity). Change it here only.
 
 ## Always, with every change
 
@@ -20,6 +25,9 @@ work stopped is in `docs/PROGRESS.md`.
 
 All of them go in the same commit as the code, committed only when `uv run pytest -q` passes
 (`&&`, never `;`), with your own files named rather than `git add -A`.
+
+**This repo is public.** Never copy text from `sophie-wiki` or `quant-wiki` into it, and check the diff for private
+settings before a push. Both wikis stay on this computer.
 
 ## Commands
 

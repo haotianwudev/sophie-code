@@ -45,6 +45,11 @@ class RunStore:
             out[""] = conn.execute("SELECT COUNT(*) FROM runs WHERE run_id NOT IN (SELECT run_id FROM run_projects)").fetchone()[0]
         return out
 
+    def loose(self) -> list[str]:
+        """The runs that belong to no project, newest first."""
+        with closing(self._conn()) as conn:
+            return [r[0] for r in conn.execute("SELECT run_id FROM runs WHERE run_id NOT IN (SELECT run_id FROM run_projects) ORDER BY created DESC")]
+
     def _conn(self) -> sqlite3.Connection:
         self.home.root.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.home.runs_db, timeout=30)  # two SOPHIE windows may save at once

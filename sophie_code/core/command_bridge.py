@@ -24,7 +24,7 @@ NEVER = {
     "/init": "write AGENTS.md directly with the file tools", "/remember": "write memory directly",
     "/btw": "a side question is for the user",
 }
-READ = {"/help", "/skills", "/agents", "/plugins", "/mcp", "/tokens", "/wiki", "/quant"}
+READ = {"/help", "/skills", "/agents", "/plugins", "/mcp", "/tokens", "/wiki"}
 AFTER = {"/clear", "/reload"}
 
 
@@ -56,6 +56,8 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
         return ("never", "use papers_import (it asks first)") if first == "import" else ("read", "")
     if name in ("/pipeline", "/options"):  # lists and cards; `status` sends SOPHIE a request, so it asks
         return ("run", "") if first in ("status", "data") else ("read", "")
+    if name == "/quant":  # everything it shows is stored already; `tag` files runs under a project
+        return ("run", "") if first == "tag" else ("read", "")
     if name == "/nlm":
         if first == "login":
             return "run", ""
