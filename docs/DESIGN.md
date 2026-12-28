@@ -49,7 +49,11 @@ real mistake or a decision the user made; the details are in the sections named.
    are `synthesis/<project>-<topic>` pages marked `project: <slug>` (`project_research_save`,
    `projects/research.py`). No copy in a project folder or a plugin's store; every viewer tab that shows one
    renders the wiki page (the Projects tab, the Papers tab), and links open it in the Wiki tab (`/?page=`).
-5b. **She proposes her own improvements.** When her tools, engines, data or instructions hold her back (a
+5c. **Every research project is connected** (the user's call, 2026-12-28): area → project → studies and runs. It has a `kind` (which
+   gives it its viewer tab), a state, a result line, a conclusions and a methods page in the user's wiki (data, cleaning, models, costs,
+   tests, code, limits), and its Monitor cards if it is followed forward. `/project check` must be empty before research is called done.
+   All the rules: wiki `how-to-develop/research-projects`. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
+5d. **She proposes her own improvements.** When her tools, engines, data or instructions hold her back (a
    workaround, a proxy for what a tool cannot do, a missing feature, a misleading reply), she finishes the task
    and calls `sophie_propose` (`core/improvements.py`): a text file in `SOPHIE_HOME/improvements/`, opened for the
    user like an error report; the same gap again is added to the open proposal. The user's call (2026-12-25):
@@ -220,7 +224,7 @@ own package, found through entry points:
 ```
 SOPHIE core (sophie-code)                         one environment: sophie-code/.venv
  ├─ built-in plugins: mcp · wiki · selfwiki · viewer · notebooklm · quant · project
- ├─ the kit (PLUGIN_API 1): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
+ ├─ the kit (PLUGIN_API 2): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
  │    COMMON_JS mdRender/stageStrip · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
  │    · filter_dates/check_filter · Study · atomic_write · WikiStore OWNED_PAGES · notebooklm create/add_file/ask
  ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs (Papers, Books) (papers extra)

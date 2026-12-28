@@ -4,7 +4,7 @@ Adds a prompt section (what the project is, which skills to read first, where th
 how to save progress, the NotebookLM bundle's state) and four tools:
 
     project_progress    append an entry to PROGRESS.md (summary, done, next, notes; thread id added)
-    project_update      change the description or the default skills
+    project_update      change the description, the default skills, or a research project's area, state and result
     project_skill_save  write a skill into the project's skills/ folder (asks first)
     project_bundle      compile bundle.md for NotebookLM; its reply says what to do next (summarize there)
     project_research_save  write a research summary as a page in the user's wiki (the only copy; research.py)
@@ -46,6 +46,9 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
     lines = [f"## Project: {p.name}"]
     if p.description:
         lines.append(p.description)
+    if p.kind:
+        lines.append(f"A research project in the area `{p.kind}` (state: {p.state}). Result so far: {p.outcome or 'not written yet'}."
+                     + (f" Followed on the viewer's Monitor tab: {', '.join(p.monitors)}." if p.monitors else ""))
     lines.append(f"Folder: {p.folder or cwd}. Project files (progress, skills): `/~sophie/projects/{slug}/`.")
     if p.skills:
         lines.append("\n**Default skills: read each SKILL.md before you start working on this project.**")
@@ -62,15 +65,18 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
             lines.append("Earlier: " + "; ".join(f"{e.when[:10]} {e.summary}" for e in reversed(earlier)))
     else:
         lines.append("\nNo progress saved yet: this is the project's first session.")
-    from sophie_code.projects.research import research_pages
+    from sophie_code.projects.research import METHODS_SECTIONS, pages_by_project, wikis
 
-    wiki = user_wiki(settings, cwd)
-    pages = research_pages(wiki, slug)
+    pages = pages_by_project(wikis(settings, cwd)).get(slug, [])
     lines.append("\n**Research summaries go in the wiki, one copy each**: findings, NotebookLM's explanation, a "
                  "study's write-up are saved with project_research_save (a `synthesis` page), never as a file in "
                  "the project folder; the viewer's Projects tab shows the wiki page.")
+    if p.kind:
+        lines.append("A research project keeps two pages current: topic `conclusions` (what we know now) and topic `methods`, the "
+                     f"technical record, with the sections {', '.join(METHODS_SECTIONS)}. After a study: rewrite both where they "
+                     "changed, then project_update(outcome=..., state=...). `/project check` lists what is missing.")
     if pages:
-        lines.append("This project's research pages: " + "; ".join(f"`{p.path}` ({p.title})" for p in pages[:12]))
+        lines.append("This project's research pages: " + "; ".join(f"`{x['path']}` ({x['title']}{', in your own wiki' if x['wiki'] else ''})" for x in pages[:12]))
     from sophie_code.projects.bundle import bundle_status
 
     b = bundle_status(settings.home, slug)
@@ -113,9 +119,13 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
 
     @tool
     def project_update(description: str = "", add_skills: list[str] | None = None,
-                       remove_skills: list[str] | None = None) -> str:
+                       remove_skills: list[str] | None = None, area: str = "", state: str = "", outcome: str = "",
+                       monitors: list[str] | None = None) -> str:
         """Change this project's description, or its default skills (read at the start of every
-        session). Skills are named as /skills lists them."""
+        session). Skills are named as /skills lists them. For a research project also: area (options, factors,
+        portfolio: which viewer tab shows its results), state (active, paper = rules frozen and followed forward,
+        closed), outcome (one line: what came out of it so far) and monitors (the ids of its strategies on the
+        viewer's Monitor tab; the whole list)."""
         p = store.get(slug)
         names = list(p.skills)
         known = _skills(settings, cwd)
@@ -124,8 +134,14 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
             if s in known and s not in names:
                 names.append(s)
         names = [s for s in names if s not in set(remove_skills or [])]
-        p = store.update(slug, description=description.strip() or None, skills=names)
+        try:
+            p = store.update(slug, description=description.strip() or None, skills=names, kind=area.strip().lower() or None,
+                             state=state.strip().lower() or None, outcome=" ".join(outcome.split()) or None, monitors=monitors)
+        except ProjectError as exc:
+            return f"Error: {exc}"
         out = f"Project {slug}: default skills {', '.join(p.skills) or 'none'}."
+        if p.kind:
+            out += f" Area {p.kind}, {p.state}. Result: {p.outcome or 'not written yet (outcome=)'}."
         return out + (f" Not found (not added): {', '.join(missing)}." if missing else "")
 
     @tool

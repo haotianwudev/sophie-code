@@ -63,7 +63,7 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
     if name == "/project":
         if first == "delete":
             return "never", "deleting a project is the user's to do"
-        if first in ("", "list", "status"):
+        if first in ("", "list", "status", "check"):
             return "read", ""
         if first == "save":
             return "never", "use project_progress"

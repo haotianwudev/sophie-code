@@ -474,7 +474,7 @@ def views_listed(store):
     return views.listed(store)[0]
 
 
-@command("/project", "[n | name | list [all] | status | off | resume | save | bundle | viewer | archive [n|name] | delete <n|name> [yes]]",
+@command("/project", "[n | name | list [all] | status | check | off | resume | save | bundle | viewer | archive [n|name] | delete <n|name> [yes]]",
          "projects: list them (numbered), open or create one, delete one, leave, save progress",
          group="Project & knowledge")
 def _project(app, arg):
@@ -499,6 +499,10 @@ def _project(app, arg):
             app.info("no project is open: /project lists them")
             return
         app.markdown(views.card_markdown(store, p, app.checkpointer).replace(" opened ·", " ·", 1))
+    elif key == "check" and not rest:
+        from sophie_code.projects import check
+
+        app.markdown(check.text(check.check_home(a.settings, a.cwd)))
     elif key in ("off", "close", "leave") and not rest:
         if not active:
             app.info("no project is open")

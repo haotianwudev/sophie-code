@@ -6,7 +6,11 @@ prompt lists those pages, the Projects tab shows them as the wiki has them (the 
 and the NotebookLM bundle reads them from there. Paper summaries already work this way: each paper is its own
 wiki page (sophie-paper-research), which the Papers tab renders.
 
+A page's name says its role: `...-conclusions` (what we know now), `...-methods` (the technical record: METHODS_SECTIONS),
+`...-program`, `...-debates`, a plan, trials. Pages in SOPHIE's own wiki can carry `project:` too (the long plans do).
+
     research_pages(store, slug)    the project's pages, newest first
+    pages_by_project(wikis)        {project: its pages in every wiki, in reading order}, for the viewer and the check
     save_research(store, slug, …)  write one (the project_research_save tool)
     migrate_files(store, slug, …)  move summary files out of a project folder into pages (one-off)
 """
@@ -19,6 +23,8 @@ from pathlib import Path
 FIELD = "synthesis"
 LABEL = "Project Research"
 TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+ROLES = ("conclusions", "methods", "program", "debates", "plan", "trials")  # reading order; any other page follows
+METHODS_SECTIONS = ("Data", "Cleaning", "Signals and models", "Backtest and costs", "Tests", "Code and rerun", "Known limits")
 
 
 def page_path(slug: str, topic: str) -> str:
@@ -31,6 +37,51 @@ def research_pages(store, slug: str) -> list:
         return []
     pages = [p for p in store.load_pages().values() if str(p.raw_frontmatter.get("project") or "") == slug]
     return sorted(pages, key=lambda p: (str(p.raw_frontmatter.get("date") or ""), p.path), reverse=True)
+
+
+def role(path: str) -> str:
+    words = path.rsplit("/", 1)[-1].split("-")
+    return next((r for r in ROLES if r in words), "")
+
+
+def label(page: dict, pages: list[dict]) -> str:
+    """A page's short name in lists: its role, with the rest of its name when the project has several of that role."""
+    if page["role"] and sum(x["role"] == page["role"] for x in pages) == 1:
+        return page["role"]
+    rest = " ".join(w for w in page["path"].rsplit("/", 1)[-1].split("-") if w != page["role"])
+    return f"{page['role']}: {rest}" if page["role"] else rest
+
+
+def missing_sections(body: str) -> list[str]:
+    """The METHODS_SECTIONS a methods page does not have (a heading may say more: "## Data: what we used")."""
+    heads = [h.strip().lower() for h in re.findall(r"^##+ +(.+)$", body, re.M)]
+    return [s for s in METHODS_SECTIONS if not any(h.startswith(s.lower()) for h in heads)]
+
+
+def wikis(settings, cwd) -> dict:
+    """{"": the user's wiki, "sophie": SOPHIE's own}, None for one this machine does not have."""
+    from sophie_code.extensions import selfwiki
+    from sophie_code.extensions.wiki import WikiStore, resolve_wiki_root
+
+    user, own = resolve_wiki_root(getattr(settings, "wiki_dir", None), cwd), selfwiki.find_root(getattr(settings, "self_wiki_dir", None))
+    return {"": WikiStore(user) if user else None, "sophie": WikiStore(own) if own else None}
+
+
+def pages_by_project(stores: dict) -> dict[str, list[dict]]:
+    """Each project's pages in every wiki of `stores` ({key: store or None}), in reading order, without their text."""
+    out: dict[str, list[dict]] = {}
+    for key, store in stores.items():
+        for p in store.load_pages().values() if store is not None else ():
+            slug = str(p.raw_frontmatter.get("project") or "")
+            if slug:
+                r = role(p.path)
+                out.setdefault(slug, []).append({"wiki": key, "path": p.path, "title": p.title, "summary": p.summary, "date": p.date, "role": r,
+                                                 "missing": missing_sections(p.body) if r == "methods" else []})
+    for pages in out.values():
+        pages.sort(key=lambda x: (ROLES.index(x["role"]) if x["role"] else len(ROLES), x["wiki"], x["path"]))
+        for x in pages:
+            x["label"] = label(x, pages)
+    return out
 
 
 def save_research(store, slug: str, topic: str, title: str, summary: str, body: str,

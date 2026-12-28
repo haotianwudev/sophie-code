@@ -74,11 +74,11 @@ def test_research_summaries_are_wiki_pages_shown_by_the_projects_tab(settings, w
     try:
         with urllib.request.urlopen(f"{server.url}/api/project?slug={p.slug}") as r:
             data = json.loads(r.read())
-        assert {x["path"] for x in data["research"]} == {"synthesis/spx-rules-rule-studies", "synthesis/spx-rules-findings"}
-        assert data["has_wiki"] is True and "holdout did not beat" in json.dumps(data["research"])
+        assert {x["path"] for x in data["pages"]} == {"synthesis/spx-rules-rule-studies", "synthesis/spx-rules-findings"}
+        assert data["has_wiki"] is True and "holdout did not beat" not in json.dumps(data["pages"])  # a link to the page, not its text
         with urllib.request.urlopen(f"{server.url}/projects") as r:
             html = r.read().decode("utf-8")
-        assert "Research summaries (" in html and "/?page=" in html
+        assert "In the wiki" in html and "pageUrl" in html
     finally:
         viewer.stop_viewer(workspace)
 

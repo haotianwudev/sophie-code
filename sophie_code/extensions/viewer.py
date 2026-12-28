@@ -498,6 +498,11 @@ class ViewerTab:
     # True: `body` is only what goes under the header (no <body>, <header>, nav or theme button); the viewer
     # writes the same header as every core tab (tab_header), with this tab marked active. New tabs set it.
     shared_header: bool = False
+    # The research area this tab shows (Project.kind). The viewer then puts the area's projects in a bar under the header:
+    # which one is chosen (?project=<slug>), its state, result, wiki pages and Monitor state. The page reads `PROJECT` and
+    # `await window.PROJECTS` ({list, current}).
+    kind: str = ""
+    studies: Callable[[Any, str], list[dict]] | None = None   # (home, slug) -> [{"name", "status", "note", "href"}], for the project's page
 
 
 # Plugin tabs that failed to load, "<entry point>: <why>" (shown by /viewer and on the viewer's console), like
@@ -529,7 +534,7 @@ def viewer_tabs() -> list[ViewerTab]:
 CORE_TABS = (("Wiki", "/", "wikiTab"), ("Data", "/sqlite", ""), ("Runs", "/runs", "runsTab"), ("Projects", "/projects", ""))
 
 
-def tab_header(active: str) -> str:
+def tab_header(active: str, pill: str = '<span class="pill">read-only</span>') -> str:
     """The header every tab shares: brand, the core tabs (plugin tabs are added by nav_with_tabs, `active` marked),
     the read-only pill and the theme button; Wiki and Runs hide when this viewer has none."""
     def link(name, path, elem_id):
@@ -538,22 +543,25 @@ def tab_header(active: str) -> str:
 
     links = "".join(link(*tab) for tab in CORE_TABS)
     return (f'<header>\n  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>\n'
-            f'  <nav class="tabs" data-active="{active}">{links}</nav>\n  <span class="pill">read-only</span>\n'
+            f'  <nav class="tabs" data-active="{active}">{links}</nav>\n  {pill}\n'
             '  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> '
             '<span id="themeLabel">Light</span></button>\n</header>\n'
             '<script>if (!__HAS_WIKI__) document.getElementById("wikiTab").style.display = "none";\n'
             'if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";</script>\n')
 
 
-def tab_html(title: str, body: str, active: str | None = None) -> str:
+def tab_html(title: str, body: str, active: str | None = None, kind: str = "", pill: str | None = None) -> str:
     """A plugin tab's page: the Data tab's head (stylesheet, theme) with the tab's own body. With `active` (the
-    tab's path), `body` is only the content: the shared header (tab_header) goes above it."""
-    head = _SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", f"SOPHIE Viewer — {title}")
+    tab's path), `body` is only the content: the shared header (tab_header) goes above it, and with `kind` the bar
+    of that area's projects."""
+    head = _HEAD.replace("__TITLE__", title)
     if active is None:
         return head + body
     if "</html>" not in body:
         body += "\n</body>\n</html>\n"
-    return head + "<body>\n" + tab_header(active) + body
+    header = tab_header(active, pill) if pill is not None else tab_header(active)
+    bar = _PROJECT_BAR.replace("__KIND__", kind).replace("__PATH__", active) if kind else ""
+    return head + "<body>\n" + header + bar + body
 
 
 def nav_with_tabs(html: str, tabs: list[ViewerTab]) -> str:
@@ -566,6 +574,28 @@ def nav_with_tabs(html: str, tabs: list[ViewerTab]) -> str:
     links = "".join(f'<a{on if t.path == active else ""} href="{t.path}">{t.name}</a>'
                     for t in tabs if f'href="{t.path}"' not in html)
     return html.replace("</nav>", links + "</nav>", 1) if links else html
+
+
+def ordered_nav(html: str, tabs: list[ViewerTab]) -> str:
+    """The nav's links in one order on every page: projects, the research areas, what is followed; then the reading (wiki,
+    papers, ...); then runs and data. The Wiki tab's own buttons stay before them."""
+    import re
+
+    areas = [t.path for t in tabs if t.kind]
+    others = [t.path for t in tabs if not t.kind and t.path != "/monitor"]
+    groups = [["/projects", *areas, "/monitor"], ["/", *others], ["/runs", "/sqlite"]]
+    place = {path: (g, i) for g, paths in enumerate(groups) for i, path in enumerate(paths)}
+
+    def sort(m):
+        found = re.findall(r"<a\b[^>]*>.*?</a>", m[2], re.S)
+        rows = sorted((place.get(re.search(r'href="([^"]*)"', a)[1], (1, 99)), n, a) for n, a in enumerate(found))
+        out, last = [], None
+        for (g, _), _, a in rows:
+            out.append(('<i class="gap"></i>' if last is not None and g != last else "") + a)
+            last = g
+        return m[1] + re.sub(r"<a\b[^>]*>.*?</a>\s*", "", m[2], flags=re.S) + "".join(out) + m[3]
+
+    return re.sub(r'(<nav class="tabs"[^>]*>)(.*?)(</nav>)', sort, html, count=1, flags=re.S)
 
 
 # Helpers every tab's script uses, put in place of __COMMON_JS__ by UnifiedViewerServer.page.
@@ -612,7 +642,84 @@ function mdRender(text, opts = {}) {
 // A record's stages in order with the current one marked: proposed › in_sample › …
 function stageStrip(stages, current) {
   return stages.map(s => `<span style="padding:2px 7px;border-radius:6px;font-size:11px;${s === current ? "background:var(--accent-soft);color:var(--accent);font-weight:700" : "color:var(--muted)"}">${esc(s)}</span>`).join("›");
-}"""
+}
+// The state of a study, project or followed strategy, in one look on every tab.
+const STATE_LOOK = {accepted: "ok", ok: "ok", paper: "ok", rejected: "breach", breach: "breach", watch: "watch", waiting: "waiting", closed: "off", dropped: "off"};
+const STATE_WORDS = {ok: "on track", watch: "watch", breach: "limit broken", waiting: "not started", paper: "followed on paper"};
+const statusBadge = s => s ? `<span class="st ${STATE_LOOK[s] || ""}"><i></i>${esc(STATE_WORDS[s] || String(s).replace(/_/g, " "))}</span>` : "";
+const pageUrl = p => `/?${p.wiki ? "wiki=" + p.wiki + "&" : ""}page=${encodeURIComponent(p.path)}`;
+// The research project chosen in the bar under the header (tabs with a `kind`); await window.PROJECTS for its details.
+const PROJECT = new URLSearchParams(location.search).get("project") || "";
+// This tab's address for a query, keeping the chosen project: tabUrl("/options", "view=library", "puts")
+const tabUrl = (path, q, project) => { const all = [project ? "project=" + encodeURIComponent(project) : "", q].filter(Boolean).join("&"); return path + (all ? "?" + all : ""); };
+// A project's wiki pages as sidebar items; open(page) shows one.
+function researchList(el, pages, open) {
+  el.innerHTML = pages.map((p, i) => `<button class="item" data-page="${esc(p.path)}" data-i="${i}" title="${esc(p.summary)}"><span class="t">${esc(p.label[0].toUpperCase() + p.label.slice(1))}</span></button>`).join("");
+  el.querySelectorAll("[data-page]").forEach(b => b.onclick = () => open(pages[+b.dataset.i]));
+}
+// One wiki page as cards: the wiki's own copy, its links opening in the Wiki tab (or where `link(path)` says).
+async function wikiPageHtml(p, link) {
+  const r = await fetch(`/api/page?${p.wiki ? "wiki=" + p.wiki + "&" : ""}path=${encodeURIComponent(p.path)}`).then(x => x.json());
+  if (r.error) return `<div class="card err">${esc(r.error)}</div>`;
+  const wikilink = (path, t) => `<a class="link" href="${(link && link(path)) || pageUrl({wiki: p.wiki, path: path.split("#")[0]})}">${t || path}</a>`;
+  return `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.title)}</strong><span class="end"><a class="link" href="${pageUrl(p)}">Open in the wiki</a></span></div></div>` +
+    `<div class="card wraps text">${mdRender(r.body, {wikilink})}</div>`;
+}
+// A line chart as HTML to put anywhere in a page; it draws itself once it is on screen and again when the window changes.
+// {title, dates, series: [{name, values}] (or [{name, points: [[date, value]]}]), unit: "%", fmt, log, cut: date, cutLabel, h}: at most 4 lines.
+const CHARTS = [];
+function chartHtml(c) {
+  if (c.series.some(s => s.points)) {
+    const dates = [...new Set(c.series.flatMap(s => s.points.map(p => p[0])))].sort();
+    c = {...c, dates, series: c.series.map(s => { const at = new Map(s.points); return {name: s.name, values: dates.map(d => at.get(d) ?? null)}; })};
+  }
+  if (c.dates.length < 2 || !c.series.some(s => s.values.some(v => v != null))) return `<div class="muted">No data.</div>`;
+  CHARTS.push(c);
+  return `<div data-chart="${CHARTS.length - 1}"></div>`;
+}
+function drawChartIn(box) {
+  const c = CHARTS[+box.dataset.chart], W = Math.max(320, box.clientWidth), H = c.h || 260, L = 56, R = 12, T = 10, B = 24, u = c.unit || "";
+  const f = c.fmt || (v => (Math.abs(v) < 10 ? v.toFixed(2) : v.toLocaleString("en-US", {maximumFractionDigits: 0})) + u), z = c.log ? Math.log : v => v;
+  const all = c.series.flatMap(s => s.values).filter(v => v != null), zero = !c.log && Math.min(...all) <= 0;
+  let lo = z(Math.min(...all)), hi = z(Math.max(...all)); const pad = (hi - lo || 1) * .06; lo -= pad; hi += pad;
+  const t = c.dates.map(d => Date.parse(d)), n = t.length, x = i => L + (t[i] - t[0]) / (t[n - 1] - t[0] || 1) * (W - L - R), y = v => T + (hi - z(v)) * (H - T - B) / (hi - lo);
+  let ticks = [];
+  if (c.log) ticks = [.01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].filter(v => z(v) > lo && z(v) < hi);
+  if (ticks.length < 2) {
+    const a = c.log ? Math.exp(lo) : lo, b = c.log ? Math.exp(hi) : hi, raw = (b - a) / 4, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(k => k * p).find(k => k >= raw);
+    ticks = []; for (let v = Math.ceil(a / step) * step; v <= b; v += step) ticks.push(Math.abs(v) < step / 1e6 ? 0 : v);
+  }
+  const line = s => { let d = "", up = true; s.values.forEach((v, i) => { if (v == null) return; d += `${up ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`; up = false; }); return d; };
+  const cut = c.cut ? t.findIndex(d => d >= Date.parse(c.cut)) : -1, last = s => s.values.findLast(v => v != null);
+  const key = (s, k, v) => `<span><span class="key" style="border-color:var(--s${k + 1})"></span><b>${v == null ? "–" : f(v)}</b> ${esc(s.name)}</span>`;
+  box.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(c.title || c.series.map(s => s.name).join(", "))}" style="display:block">` +
+    ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border${(zero && !v) || (c.log && v === 1) ? "-strong" : ""})"/><text x="${L - 7}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${f(v)}</text>`).join("") +
+    [0, Math.floor((n - 1) / 2), n - 1].filter((i, k, a) => a.indexOf(i) === k).map(i => `<text x="${x(i)}" y="${H - 6}" font-size="11" fill="var(--muted)" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${esc(c.dates[i])}</text>`).join("") +
+    (cut > 0 ? `<line x1="${x(cut)}" x2="${x(cut)}" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${x(cut) + 5}" y="${T + 11}" font-size="11" fill="var(--muted)">${esc(c.cutLabel || "out of sample")}</text>` : "") +
+    c.series.map((s, k) => `<path d="${line(s)}" fill="none" stroke="var(--s${k + 1})" stroke-width="2" stroke-linejoin="round"/>`).reverse().join("") +
+    `<line class="hair" y1="${T}" y2="${H - B}" stroke="var(--muted)" visibility="hidden"/></svg>` +
+    `<div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 4px;font-size:12.5px">${c.series.map((s, k) => key(s, k, last(s))).join("")}</div>` +
+    `<details><summary class="muted">Show the numbers</summary></details>`;
+  box.querySelector("details").ontoggle = e => {
+    if (e.target.open && !e.target.querySelector("table")) e.target.insertAdjacentHTML("beforeend", `<div class="table-wrap" style="max-height:320px"><table><thead><tr><th>date</th>${c.series.map(s => `<th class="num">${esc(s.name)}</th>`).join("")}</tr></thead><tbody>` +
+      c.dates.map((d, i) => `<tr><td>${esc(d)}</td>${c.series.map(s => `<td class="num">${s.values[i] == null ? "–" : f(s.values[i])}</td>`).join("")}</tr>`).reverse().join("") + `</tbody></table></div>`);
+  };
+  let tip = document.getElementById("chartTip");
+  if (!tip) { tip = document.createElement("div"); tip.id = "chartTip"; document.body.append(tip); }
+  const svg = box.querySelector("svg"), hair = box.querySelector(".hair");
+  svg.onpointermove = e => {
+    const px = e.clientX - svg.getBoundingClientRect().left;
+    let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (x(m) < px) a = m; else b = m; }
+    const i = px - x(a) < x(b) - px ? a : b;
+    hair.setAttribute("x1", x(i)); hair.setAttribute("x2", x(i)); hair.setAttribute("visibility", "visible");
+    tip.innerHTML = `<div class="muted">${esc(c.dates[i])}</div>` + c.series.map((s, k) => `<div>${key(s, k, s.values[i])}</div>`).join("");
+    tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px";
+  };
+  svg.onpointerleave = () => { hair.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+}
+new MutationObserver(() => document.querySelectorAll("[data-chart]:empty").forEach(drawChartIn)).observe(document.documentElement, {childList: true, subtree: true});
+addEventListener("resize", () => document.querySelectorAll("[data-chart]").forEach(drawChartIn));
+"""
 COMMON_JS = COMMON_JS.replace("__MATH_JS__", wiki_viewer.MATH_JS)
 
 THEME_SCRIPT = r"""<script>
@@ -644,14 +751,10 @@ def quant_available() -> bool:
 
 
 def runs_payload(home: Path, limit: int = 300, project: str = "") -> dict:
-    from sophie_code.quant.home import QuantHome
     from sophie_code.quant.store import RunStore
 
-    if not (Path(home) / "quant" / "runs.sqlite").is_file():
-        return {"runs": []}
-    qh = QuantHome(root=Path(home) / "quant", data_dir=Path(home), qlib_python=Path(home))
-    out = []
-    for r in RunStore(qh).list(limit=limit, project=project or None):
+    store, out = RunStore.open(home), []
+    for r in store.list(limit=limit, project=project or None) if store else []:
         m = r["metrics"]
         out.append({"id": r["run_id"], "name": r["spec"].get("name", ""), "engine": r["engine"], "data": r["data"],
                     "created": r["created"], "start": m.get("start"), "end": m.get("end"),
@@ -662,12 +765,10 @@ def runs_payload(home: Path, limit: int = 300, project: str = "") -> dict:
 
 def run_payload(home: Path, run_id: str, max_points: int = 600) -> dict | None:
     """One run: record, equity (downsampled to max_points), first trades, tearsheet presence."""
-    from sophie_code.quant.home import QuantHome
     from sophie_code.quant.store import RunStore
 
-    qh = QuantHome(root=Path(home) / "quant", data_dir=Path(home), qlib_python=Path(home))
-    store = RunStore(qh)
-    run = store.get(run_id)
+    store = RunStore.open(home)
+    run = store.get(run_id) if store else None
     if not run or run["run_id"] != run_id:
         return None
     eq = store.equity(run_id)
@@ -785,7 +886,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             # Root: Wiki if available, else SQLite explorer
             if route in ("/", "/index.html"):
                 if store is not None:
-                    self._send(200, with_prefs(nav_with_tabs(_wiki_html_with_sqlite_link(server_obj.has_runs, server_obj.wiki_choices()), server_obj.tabs),
+                    self._send(200, with_prefs(ordered_nav(nav_with_tabs(_wiki_html_with_sqlite_link(server_obj.has_runs, server_obj.wiki_choices()), server_obj.tabs), server_obj.tabs),
                                                load_prefs(server_obj.home), prefs_saved(server_obj.home)
                                                ).encode("utf-8"), "text/html; charset=utf-8")
                 else:
@@ -796,7 +897,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 return
             for tab in server_obj.tabs:
                 if route in (tab.path, tab.path + "/"):
-                    page = tab_html(tab.name, tab.body(), active=tab.path if tab.shared_header else None)
+                    page = tab_html(tab.name, tab.body(), active=tab.path if tab.shared_header else None, kind=tab.kind)
                     self._send(200, server_obj.page(page), "text/html; charset=utf-8")
                     return
                 if route.startswith(tab.api_prefix):
@@ -824,13 +925,13 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             if route == "/api/projects" and server_obj.home is not None:
                 from sophie_code.projects.views import projects_payload
 
-                self._json(200, projects_payload(server_obj.home))
+                self._json(200, projects_payload(server_obj.home, server_obj.wikis(), server_obj.tabs, monitor.card_ids()))
                 return
             if route == "/api/project" and server_obj.home is not None:
                 from sophie_code.projects.views import project_payload
 
                 slug = qs.get("slug", [""])[0]
-                data = (project_payload(server_obj.home, slug, server_obj.store)
+                data = (project_payload(server_obj.home, slug, server_obj.wikis(), server_obj.tabs)
                         if slug.replace("-", "").isalnum() else None)
                 self._json(200, data) if data is not None else self._json(404, {"error": "project not found"})
                 return
@@ -1026,6 +1127,10 @@ class UnifiedViewerServer:
             return self.self_wiki
         return self.store
 
+    def wikis(self) -> dict[str, WikiStore | None]:
+        """Both wikis by the key their pages are asked with (?wiki=)."""
+        return {"": self.store, "sophie": self.self_wiki}
+
     def wiki_choices(self) -> list[tuple[str, str]]:
         """(query value, name) of each wiki this viewer shows, the user's first."""
         out = [("", self.store.root.name)] if self.store is not None else []
@@ -1033,7 +1138,7 @@ class UnifiedViewerServer:
 
     def page(self, html: str) -> bytes:
         """A tab page with the nav set to what this server has and the saved theme applied."""
-        html = (with_prefs(nav_with_tabs(html, self.tabs), load_prefs(self.home), prefs_saved(self.home))
+        html = (with_prefs(ordered_nav(nav_with_tabs(html, self.tabs), self.tabs), load_prefs(self.home), prefs_saved(self.home))
                 .replace("</body>", THEME_SCRIPT.replace("__ADOPT__", ADOPT_JS) + "</body>", 1))
         return (html.replace("__COMMON_JS__", COMMON_JS).replace("__HAS_WIKI__", "true" if self.wiki("") is not None else "false")
                 .replace("__HAS_RUNS__", "true" if self.has_runs else "false").encode("utf-8"))
@@ -1188,12 +1293,12 @@ def main(argv: list[str] | None = None) -> None:
         server.stop()
 
 
-_SQLITE_HTML = r"""<!doctype html>
+_HEAD = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SOPHIE Viewer — Data</title>
+<title>SOPHIE Viewer — __TITLE__</title>
 <style>
   :root {
     --bg: #0b0e14; --panel: #0f131d; --panel-2: #171d2b; --panel-3: #1e2638; --border: #232b3d; --border-strong: #33405a;
@@ -1238,6 +1343,7 @@ _SQLITE_HTML = r"""<!doctype html>
   nav.tabs a:hover { color: var(--text); background: var(--panel-2); }
   nav.tabs a.active { color: var(--text); background: var(--panel-3); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
   nav.tabs a:focus-visible { outline: none; box-shadow: var(--ring); }
+  @media (max-width: 1180px) { header .pill { display: none; } nav.tabs a { padding: 0 10px; } .brand { white-space: nowrap; } }
 
   .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--green);
     background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.3); padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
@@ -1338,21 +1444,53 @@ _SQLITE_HTML = r"""<!doctype html>
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .null { color: var(--muted); font-style: italic; }
   .cols { font-size: 12px; color: var(--text-soft); font-family: ui-monospace, monospace; line-height: 1.6; }
+  /* one look for states, charts and long text on every tab */
+  :root { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }
+  [data-theme="light"] { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; }
+  nav.tabs .gap { width: 1px; margin: 5px 5px; background: var(--border-strong); }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+  .st i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--accent); }
+  .st.ok i { background: var(--green); } .st.watch i { background: var(--amber); } .st.breach i { background: var(--red); }
+  .st.waiting i { background: none; box-shadow: inset 0 0 0 2px var(--muted); } .st.off i { background: var(--border-strong); }
+  .late { color: var(--red); font-weight: 700; }
+  .text { font-size: 13.5px; line-height: 1.6; }
+  .wraps td { white-space: normal; max-width: 460px; overflow: visible; text-overflow: clip; vertical-align: top; overflow-wrap: break-word; }
+  .wraps table { font-family: inherit; }
+  .wraps td.num, .wraps td.id { white-space: nowrap; max-width: none; } th.num { text-align: right; }
+  .wraps .table-wrap { max-height: none; }
+  .key { display: inline-block; width: 14px; height: 0; border-top: 2px solid; margin-right: 6px; vertical-align: middle; }
+  #chartTip { position: fixed; display: none; pointer-events: none; z-index: 9; background: var(--panel-3); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 10px; font-size: 12px; }
+  #projbar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 9px 18px; font-size: 12.5px; flex-shrink: 0; }
+  #projbar:empty { display: none; }
+  #projbar .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  #projbar .chip { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-soft); text-decoration: none; font-weight: 600; }
+  #projbar .chip:hover { border-color: var(--border-strong); } #projbar .chip.closed { opacity: .65; }
+  #projbar .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); opacity: 1; }
+  #projbar .about { margin-top: 7px; line-height: 1.7; } #projbar .about > span + span::before { content: " · "; color: var(--muted); }
 </style>
 </head>
-<body>
-<header>
-  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
-  <nav class="tabs">
-    <a id="wikiTab" href="/">Wiki</a>
-    <a class="active" href="/sqlite">Data</a>
-    <a id="runsTab" href="/runs">Runs</a>
-    <a href="/projects">Projects</a>
-  </nav>
-  <span class="pill">read-only</span>
-  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> <span id="themeLabel">Light</span></button>
-</header>
-<div class="layout">
+"""
+
+_PROJECT_BAR = r"""<div id="projbar" data-kind="__KIND__" data-path="__PATH__"></div>
+<script>
+(() => {  // the area's projects: which one this tab shows, its state, result, wiki pages and followed strategies
+  const bar = document.getElementById("projbar"), {kind, path} = bar.dataset, q = new URLSearchParams(location.search);
+  const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  window.PROJECTS = fetch("/api/projects").then(r => r.json()).then(r => {
+    const list = (r.projects || []).filter(p => p.kind === kind), named = q.get("project") || (q.get("id") || "").split("/")[0];
+    const current = (list.find(p => p.slug === named) || (list.length === 1 ? list[0] : null) || {}).slug || "";
+    const p = list.find(x => x.slug === current), chip = (href, name, on, cls) => `<a class="chip${on ? " active" : ""}${cls}" href="${href}">${e(name)}</a>`;
+    if (list.length) bar.innerHTML = `<div class="chips">${list.length > 1 ? chip(path, "All projects", !current, "") : ""}${list.map(x => chip(`${path}?project=${x.slug}`, x.name, x.slug === current, x.state === "closed" ? " closed" : "")).join("")}</div>` +
+      (p ? `<div class="about"><span><b>${e(p.state)}</b></span>${p.outcome ? `<span>${e(p.outcome)}</span>` : ""}<span><a class="link" href="/projects?slug=${p.slug}">project page</a></span>` +
+        p.pages.map(x => `<span><a class="link" href="/?${x.wiki ? "wiki=" + x.wiki + "&" : ""}page=${encodeURIComponent(x.path)}">${e(x.label)}</a></span>`).join("") +
+        p.monitors.map((m, i) => `<span><a class="link" href="/monitor?id=${encodeURIComponent(m)}">followed forward${p.monitors.length > 1 ? " " + (i + 1) : ""}</a></span>`).join("") + `</div>` : "");
+    return {list, current, project: p || null};
+  }).catch(() => ({list: [], current: "", project: null}));
+})();
+</script>
+"""
+
+_DATA_BODY = r"""<div class="layout">
   <aside>
     <div class="label">Data</div>
     <div id="dbList" class="muted">Loading…</div>
@@ -1382,9 +1520,6 @@ _SQLITE_HTML = r"""<!doctype html>
   </main>
 </div>
 <script>
-const HAS_WIKI = __HAS_WIKI__;
-if (!HAS_WIKI) document.getElementById("wikiTab").style.display = "none";
-if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
 
 const state = { db: "", table: "", offset: 0, limit: 50, more: false };
 __COMMON_JS__
@@ -1534,19 +1669,9 @@ setInterval(async () => {
 </html>
 """
 
-_RUNS_BODY = r"""<body>
-<header>
-  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
-  <nav class="tabs">
-    <a id="wikiTab" href="/">Wiki</a>
-    <a href="/sqlite">Data</a>
-    <a class="active" href="/runs">Runs</a>
-    <a href="/projects">Projects</a>
-  </nav>
-  <span class="pill">read-only</span>
-  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> <span id="themeLabel">Light</span></button>
-</header>
-<div class="layout">
+_SQLITE_HTML = tab_html("Data", _DATA_BODY, active="/sqlite")
+
+_RUNS_BODY = r"""<div class="layout">
   <aside>
     <div class="label">Backtest runs</div>
     <input id="filter" class="input full" placeholder="Filter by name, engine, data" style="margin-bottom:8px">
@@ -1556,8 +1681,6 @@ _RUNS_BODY = r"""<body>
   <main id="detail"><div class="card muted">Pick a run on the left. Runs come from SOPHIE's <code>backtest</code> and <code>sweep</code> tools.</div></main>
 </div>
 <script>
-const HAS_WIKI = __HAS_WIKI__;
-if (!HAS_WIKI) document.getElementById("wikiTab").style.display = "none";
 __COMMON_JS__
 const PCT = /return|drawdown|cagr|ann_vol|win_rate/;
 function fmt(k, v) {
@@ -1574,7 +1697,7 @@ let RUNS = [];
 async function loadRuns() {
   const proj = new URLSearchParams(location.search).get("project") || "";
   RUNS = (await fetch("/api/runs" + (proj ? "?project=" + encodeURIComponent(proj) : "")).then(r => r.json())).runs || [];
-  if (proj) document.querySelector("aside .label").textContent = "Runs of project " + proj;
+  if (proj) document.querySelector("aside .label").innerHTML = `Runs of project <a class="link" href="/projects?slug=${encodeURIComponent(proj)}">${esc(proj)}</a>`;
   renderList();
   const want = new URLSearchParams(location.search).get("id");
   const first = document.querySelector("#runList .item");  // the first run the list shows
@@ -1596,26 +1719,6 @@ function renderList() {
 document.getElementById("filter").oninput = renderList;
 document.getElementById("trials").onchange = renderList;
 
-function chart(points, cut) {
-  if (!points.length) return `<div class="muted">No equity curve.</div>`;
-  const W = 900, H = 260, P = 34;
-  const ys = points.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), span = (hi - lo) || 1;
-  const t0 = Date.parse(points[0][0]), t1 = Date.parse(points[points.length - 1][0]), tw = (t1 - t0) || 1;
-  const x = d => P + (Date.parse(d) - t0) / tw * (W - 2 * P), y = v => H - P - (v - lo) / span * (H - 2 * P);
-  const path = points.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
-  let split = "";
-  if (cut && Date.parse(cut) > t0 && Date.parse(cut) < t1) {
-    const cx = x(cut).toFixed(1);
-    split = `<rect x="${cx}" y="${P/2}" width="${(W - P - cx).toFixed(1)}" height="${H - 1.5*P}" fill="rgba(110,168,254,0.07)"/>` +
-            `<line x1="${cx}" x2="${cx}" y1="${P/2}" y2="${H - P}" stroke="#6ea8fe" stroke-dasharray="4 4"/>` +
-            `<text x="${+cx + 6}" y="${P/2 + 12}" fill="#6ea8fe" font-size="11">out-of-sample →</text>`;
-  }
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${split}` +
-    `<text x="${P}" y="14" fill="#8492a9" font-size="11">${hi.toLocaleString(undefined,{maximumFractionDigits:0})}</text>` +
-    `<text x="${P}" y="${H - P + 14}" fill="#8492a9" font-size="11">${lo.toLocaleString(undefined,{maximumFractionDigits:0})} · ${esc(points[0][0])}</text>` +
-    `<text x="${W - P}" y="${H - P + 14}" fill="#8492a9" font-size="11" text-anchor="end">${esc(points[points.length-1][0])}</text>` +
-    `<path d="${path}" fill="none" stroke="#34d399" stroke-width="1.6"/></svg>`;
-}
 const KEYS = ["total_return","cagr","sharpe","psr","max_drawdown","ann_vol","trades","win_rate","profit_factor","avg_win","avg_loss","worst_trade","ic","rank_ic","icir","excess_return_with_cost","information_ratio"];
 function metricsTable(m) {
   const isM = m.in_sample, oos = m.out_of_sample;
@@ -1652,7 +1755,7 @@ async function show(id) {
   el.innerHTML =
     `<div class="card"><div class="head"><strong style="font-size:16px">${esc(sp.name || r.id)}</strong>${basis}<span class="end">${ts}</span></div>` +
     `<div class="muted" style="margin-top:4px">${esc(r.engine)} on ${esc(r.data)} · run ${esc(r.id)} · ${esc(r.created)}</div>${notes}</div>` +
-    `<div class="card">${chart(r.equity, sp.oos_start)}</div>` + warn +
+    `<div class="card">${chartHtml({title: "Account value", series: [{name: "account value", points: r.equity}], cut: sp.oos_start})}</div>` + warn +
     `<div class="card"><div class="label">Metrics</div><div class="table-wrap">${metricsTable(r.metrics || {})}</div></div>` + trades +
     `<div class="card"><div class="label">Spec</div><pre class="cols" style="white-space:pre-wrap">${esc(JSON.stringify(sp, null, 1))}</pre></div>`;
 }
@@ -1661,129 +1764,111 @@ loadRuns();
 </body>
 </html>
 """
-_RUNS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", "SOPHIE Viewer — Runs")
-              + _RUNS_BODY)
+_RUNS_HTML = tab_html("Runs", _RUNS_BODY, active="/runs")
 
-_PROJECTS_BODY = r"""<body>
-<header>
-  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>
-  <nav class="tabs">
-    <a id="wikiTab" href="/">Wiki</a>
-    <a href="/sqlite">Data</a>
-    <a id="runsTab" href="/runs">Runs</a>
-    <a class="active" href="/projects">Projects</a>
-  </nav>
-  <span class="pill" title="Projects can be deleted here; everything else is read-only">local</span>
-  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> <span id="themeLabel">Light</span></button>
-</header>
-<div class="layout">
-  <aside>
-    <div class="label">Projects</div>
-    <div id="projList" class="muted">Loading…</div>
-  </aside>
-  <main id="detail"><div class="card muted">Pick a project. Create one in SOPHIE with <code>/project &lt;name&gt;</code>.</div></main>
+_PROJECTS_BODY = r"""<div class="layout">
+  <aside><div id="projList" class="muted">Loading…</div></aside>
+  <main id="detail"><div class="card muted">Loading…</div></main>
 </div>
 <script>
-if (!__HAS_WIKI__) document.getElementById("wikiTab").style.display = "none";
-if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";
 __COMMON_JS__
 const pct = v => v == null ? "-" : (v * 100).toFixed(1) + "%";
 const num = v => v == null ? "-" : (Math.abs(v) >= 100 ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : v.toFixed(3));
-const md = text => mdRender(text, {wikilink: (path, t) => `<a class="link" href="/?page=${encodeURIComponent(path)}">${t || path}</a>`});  // progress and research: the shared renderer (COMMON_JS); [[links]] open the Wiki tab
+const md = text => mdRender(text, {wikilink: (path, t) => `<a class="link" href="/?page=${encodeURIComponent(path)}">${t || path}</a>`});  // progress: [[links]] open the Wiki tab
+const day = s => esc(String(s || "").slice(0, 16).replace("T", " "));
+let LIST = [], PROBLEMS = [], CARDS = null;
+const followed = () => CARDS ||= fetch("/api/monitor").then(r => r.ok ? r.json() : {cards: []}).then(r => Object.fromEntries((r.cards || []).map(c => [c.id, c]))).catch(() => ({}));
+const card = (label, html, n) => `<div class="card"><div class="label">${label}${n == null ? "" : ` (${n})`}</div>${html}</div>`;
+const fold = (label, html) => `<details class="card"><summary class="label" style="margin:0">${label}</summary><div style="margin-top:10px">${html}</div></details>`;
+const areas = () => [...new Set(LIST.map(p => p.area))].map(a => [a, LIST.filter(p => p.area === a)]);
+function drawList(slug) {
+  const el = document.getElementById("projList");
+  el.innerHTML = `<button class="item${slug ? "" : " active"}" data-slug=""><span class="t">All projects</span><span class="m">${LIST.length} projects${PROBLEMS.length ? ` · ${PROBLEMS.length} to connect` : ""}</span></button>` +
+    areas().map(([a, ps]) => `<div class="label">${esc(a)}</div>` + ps.map(p => `<button class="item${p.slug === slug ? " active" : ""}" data-slug="${esc(p.slug)}"><span class="t">${esc(p.name)}</span>` +
+      `<span class="m">${p.kind ? esc(p.state) + " · " : ""}${p.runs} runs · ${p.updated.slice(0, 10)}</span></button>`).join("")).join("");
+  el.querySelectorAll(".item").forEach(b => b.onclick = () => go(b.dataset.slug));
+}
+function monitorCell(p, cards) {
+  return p.monitors.map(m => cards[m] ? `<a class="link" href="/monitor?id=${encodeURIComponent(m)}">${statusBadge(cards[m].status)}</a>${cards[m].overdue ? ' <span class="late">overdue</span>' : ""}` : esc(m)).join("<br>") || "–";
+}
+async function overview() {
+  const el = document.getElementById("detail");
+  if (!LIST.length) { el.innerHTML = `<div class="card muted">No projects yet. In SOPHIE: <code>/project &lt;name&gt;</code></div>`; return; }
+  const draw = cards => areas().map(([a, ps]) => {
+    const tab = ps[0].tab, research = !!ps[0].kind;
+    return `<div class="card wraps"><div class="head"><strong style="font-size:15px">${esc(a)}</strong><span class="end">${tab ? `<a class="link" href="${tab.path}">Open the ${esc(tab.name)} tab</a>` : ""}</span></div>` +
+      `<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>project</th>${research ? "<th>state</th><th>result so far</th><th>followed forward</th><th>wiki</th>" : "<th>latest</th>"}<th class="num">runs</th></tr></thead><tbody>` +
+      ps.map(p => `<tr><td><a href="/projects?slug=${esc(p.slug)}" class="link go" data-slug="${esc(p.slug)}"><strong>${esc(p.name)}</strong></a></td>` + (research ?
+        `<td>${statusBadge(p.state)}</td><td style="min-width:180px">${esc(p.outcome || "–")}</td><td>${monitorCell(p, cards)}</td><td>${p.pages.map(x => `<a class="link" href="${pageUrl(x)}" title="${esc(x.title)}">${esc(x.label)}</a>`).join("<br>") || "–"}</td>`
+        : `<td>${esc(p.latest || p.description)}</td>`) + `<td class="num">${p.runs.toLocaleString("en-US")}</td></tr>`).join("") + `</tbody></table></div></div>`; }).join("") +
+    (PROBLEMS.length ? card("To connect", `<div class="text">` + PROBLEMS.map(x => `<div>• ${x.project ? `<strong>${esc(x.project)}</strong>: ` : ""}${esc(x.problem)} <span class="muted">→ ${esc(x.fix)}</span></div>`).join("") + `</div>`, PROBLEMS.length)
+      : `<div class="card muted">Every research project is connected to its result, its wiki pages, its followed strategies and its runs.</div>`);
+  const put = html => { el.innerHTML = html; el.querySelectorAll("a.go").forEach(a => a.onclick = e => { e.preventDefault(); go(a.dataset.slug); }); };
+  put(draw({}));
+  const cards = await followed();
+  if (!new URLSearchParams(location.search).get("slug")) put(draw(cards));
+}
+function go(slug) { history.pushState(null, "", "/projects" + (slug ? "?slug=" + encodeURIComponent(slug) : "")); route(); }
+function route() {
+  const want = new URLSearchParams(location.search).get("slug") || "", hit = LIST.find(p => p.slug === want);
+  drawList(hit ? want : ""); document.getElementById("detail").scrollTop = 0;
+  return hit ? show(want) : overview();
+}
 async function load(keepDetail) {
   const res = await fetch("/api/projects").then(r => r.json());
-  const el = document.getElementById("projList");
-  const ps = res.projects || [];
-  if (!ps.length) { el.innerHTML = `<div class="muted">No projects yet.<br>In SOPHIE: <code>/project &lt;name&gt;</code></div>`; return; }
-  el.innerHTML = ps.map(p => `<button class="item" data-slug="${esc(p.slug)}"><span class="t">${esc(p.name)}</span>` +
-    `<span class="m">${esc(p.updated.slice(0, 16).replace("T", " "))} · ${p.entries} progress · ${p.threads} threads · ${p.runs} runs</span>` +
-    (p.latest ? `<span class="m">${esc(p.latest)}</span>` : "") + `</button>`).join("");
-  el.querySelectorAll(".item").forEach(b => b.onclick = () => show(b.dataset.slug));
-  if (keepDetail) return;  // after a delete: the result stays on screen
-  const want = new URLSearchParams(location.search).get("slug");
-  show(want && ps.find(p => p.slug === want) ? want : ps[0].slug);
+  LIST = res.projects || []; PROBLEMS = res.problems || [];
+  if (keepDetail) drawList(""); else route();  // after a delete: the result stays on screen
 }
+addEventListener("popstate", route);
 async function show(slug) {
-  document.querySelectorAll("#projList .item").forEach(b => b.classList.toggle("active", b.dataset.slug === slug));
-  history.replaceState(null, "", "/projects?slug=" + encodeURIComponent(slug));
   const p = await fetch(`/api/project?slug=${encodeURIComponent(slug)}`).then(r => r.json());
   const el = document.getElementById("detail");
   if (p.error) { el.innerHTML = `<div class="card err">${esc(p.error)}</div>`; return; }
-  const skills = p.skills.length ? p.skills.map(s => `<code>${esc(s)}</code>`).join(" ") : `<span class="muted">none yet</span>`;
-  const own = p.project_skills.length ? p.project_skills.map(s => `<code>${esc(s)}</code>`).join(" ") : `<span class="muted">none</span>`;
-  const progress = p.progress.length ? p.progress.map((e, i) =>
-      `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary style="cursor:pointer"><strong>${esc(e.summary)}</strong> <span class="muted">${esc(e.when)}</span></summary>` +
-      `<div style="margin-top:6px;font-size:13px;line-height:1.55">${md(e.body)}</div></details>`).join("")
-    : `<div class="muted">No progress saved yet.</div>`;
-  const threads = p.threads.length ? `<table><thead><tr><th>conversation</th><th>id</th><th>started</th><th>last</th></tr></thead><tbody>` +
-      p.threads.map(t => `<tr><td><a href="#" class="conv link" data-id="${esc(t.id)}">${esc(t.title || "untitled")}</a></td><td>${esc(t.id)}</td><td>${esc(t.started.slice(0,16).replace("T"," "))}</td><td>${esc(t.last.slice(0,16).replace("T"," "))}</td></tr>`).join("") + `</tbody></table>`
-    : `<div class="muted">No conversations yet.</div>`;
-  const isTrial = r => /#\d+$/.test(r.name || "");  // sweep trials, hidden unless asked for
-  const trials = p.runs.filter(isTrial).length;
-  const showTrials = document.getElementById("detail").dataset.trials === "1";
-  const shownRuns = showTrials ? p.runs : p.runs.filter(r => !isTrial(r));
-  const toggle = trials ? `<label class="check" style="margin-top:8px"><input type="checkbox" id="trialsBox" ${showTrials ? "checked" : ""}> show ${trials} sweep trial${trials > 1 ? "s" : ""}</label>` : "";
-  const runs = shownRuns.length ? `<table><thead><tr><th>run</th><th>engine · data</th><th>period</th><th>sharpe</th><th>return</th><th>trades</th><th>flags</th></tr></thead><tbody>` +
-      shownRuns.map(r => `<tr><td><a class="link" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a></td><td>${esc(r.engine)} · ${esc(r.data)}</td>` +
-        `<td>${esc(r.start)}→${esc(r.end)}</td><td>${num(r.sharpe)}</td><td>${pct(r.total_return)}</td><td>${r.trades ?? "-"}</td><td>${r.oos ? "OOS " : ""}${r.has_tearsheet ? `<a href="/runs/tearsheet?id=${esc(r.id)}" target="_blank" title="QuantStats tearsheet">📊</a> ` : ""}${r.warnings ? "⚠" + r.warnings : ""}</td></tr>`).join("") + `</tbody></table>`
-    : `<div class="muted">No backtest runs yet.</div>`;
+  const codes = (xs, none) => xs.length ? xs.map(s => `<code>${esc(s)}</code>`).join(" ") : `<span class="muted">${none}</span>`;
+  const mine = PROBLEMS.filter(x => x.project === slug);
   const kpi = (label, val) => `<div class="kpi"><b>${val}</b><span>${label}</span></div>`;
-  const bundleBadge = p.bundle ? `<span class="pill info">bundle.md · ${(p.bundle.bytes/1024).toFixed(1)} KB</span>` +
-    (p.bundle.stale ? `<span class="pill warn" title="The project changed after the bundle was compiled">out of date</span>` : "") : "";
-  const bundleCard = p.bundle
-    ? `<div class="card"><div class="label">Research Bundle (NotebookLM)</div>` +
-      `<div class="muted" style="margin-bottom:8px"><code>${esc(p.bundle.path)}</code> · compiled ${esc(p.bundle.compiled.replace("T", " "))}` +
-      `${p.bundle.stale ? " · <strong>out of date</strong>: the project changed since" : ""} · refresh with <code>/project bundle</code></div>` +
-      (p.bundle.stats && p.bundle.stats.bytes ? `<div style="font-size:13px;margin-bottom:6px">Contains: ${p.bundle.stats.skills} skill(s), ` +
-        `${p.bundle.stats.progress_entries} progress entr${p.bundle.stats.progress_entries === 1 ? "y" : "ies"}, ${p.bundle.stats.runs} backtest run(s) ` +
-        `<span class="muted">(sweep trials left out)</span></div>` : "") +
-      (p.bundle.sections && p.bundle.sections.length ? `<details style="margin-bottom:6px"><summary style="cursor:pointer;font-size:13px">Sections (${p.bundle.sections.length})</summary>` +
-        `<div style="font-size:12.5px;line-height:1.6;margin-top:4px">${p.bundle.sections.map(s => `<div style="padding-left:${(s.level - 2) * 14}px">${esc(s.heading)}</div>`).join("")}</div></details>` : "") +
-      `<div style="font-size:13px;margin-bottom:6px">Sent to NotebookLM: ${p.bundle.sent && p.bundle.sent.length
-          ? p.bundle.sent.map(x => `<strong>${esc(x.notebook)}</strong> <span class="muted">${esc((x.added || "").replace("T", " ").slice(0, 16))}</span>`).join(", ")
-          : `<span class="muted">not yet</span>`} · <a class="btn sm" href="/projects/bundle?slug=${encodeURIComponent(p.slug)}" target="_blank">Open full bundle.md ↗</a></div>` +
-      `<details><summary style="cursor:pointer;font-size:13px"><strong>Preview bundle.md</strong></summary>` +
-      `<pre class="box">${esc(p.bundle.preview)}</pre></details></div>`
-    : `<div class="card"><div class="label">Research Bundle (NotebookLM)</div><div class="muted">No <code>bundle.md</code> yet. Run <code>/project bundle</code> in SOPHIE to compile skills, progress, and backtest results for NotebookLM.</div></div>`;
-  const fileUrl = f => `/projects/file?slug=${encodeURIComponent(p.slug)}&path=${encodeURIComponent(f.path)}`;
-  const files = p.notebooklm_files || [];
-  const nlmCard = `<div class="card"><div class="label">NotebookLM (${(p.notebooks || []).length} notebook${(p.notebooks || []).length === 1 ? "" : "s"})</div>` +
-    ((p.notebooks || []).length ? p.notebooks.map(n => `<div style="margin-bottom:8px"><strong>${esc(n.title || "(untitled)")}</strong> <span class="muted"><code>${esc(n.id)}</code> · linked ${esc((n.linked || "").replace("T", " ").slice(0, 16))}</span>` +
-        ((n.sources || []).length ? `<div class="muted" style="font-size:12px;margin-top:2px">sources added: ${n.sources.map(s => esc(s.title)).join(", ")}</div>` : "") + `</div>`).join("")
-      : `<div class="muted">No notebook linked yet: notebooks SOPHIE uses while this project is open are linked here.</div>`) +
-    `<div class="label" style="margin-top:12px">Generated files copied to the cache (${files.length})</div>` +
-    (files.length ? `<table><thead><tr><th>file</th><th>kind</th><th>size</th></tr></thead><tbody>` + files.map(f =>
-        `<tr><td><a class="link" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table>`
-      : `<div class="muted">None yet: when NotebookLM finishes an audio overview, report, quiz…, SOPHIE copies it here (<code>nlm_artifacts</code>).</div>`) + `</div>`;
-  // Research summaries are wiki pages (projects/research.py): shown here as the wiki has them, one copy.
-  const wikiLink = r => `<a class="link" href="/?page=${encodeURIComponent(r.path)}">${esc(r.path)}</a>`;
-  const research = p.research || [];
-  const researchCard = `<div class="card"><div class="label">Research summaries (${research.length}) · from the wiki</div>` +
-    (research.length ? research.map((r, i) =>
-      `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary style="cursor:pointer"><strong>${esc(r.title)}</strong> ` +
-      `<span class="muted">${esc(r.date)} · ${wikiLink(r)}</span></summary>` +
-      (r.summary ? `<div class="muted" style="margin:6px 0">${esc(r.summary)}</div>` : "") +
-      `<div style="margin-top:6px;font-size:13.5px;line-height:1.6">${md(r.body)}</div></details>`).join("")
-      : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves a project's findings as wiki pages (<code>project_research_save</code>) and they show here."
-                                          : "No wiki is configured (SOPHIE_WIKI_DIR): research summaries are wiki pages."}</div>`) + `</div>`;
-  const dangerBtn = `<span class="end"><button class="btn danger sm" id="delBtn" title="See what would be deleted, then confirm"><span class="ico">🗑</span> Delete project…</button></span>`;
-  el.innerHTML =
-    `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.name)}</strong>${bundleBadge}${dangerBtn}</div>` +
-    `<div class="muted" style="margin-top:4px">${esc(p.slug)} · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0,10))}</div>` +
-    (p.description ? `<div style="margin-top:8px;line-height:1.5">${esc(p.description)}</div>` : "") +
-    `<div style="margin-top:10px" class="muted">Default skills: ${skills} · project skills: ${own}</div>` +
-    `<div class="kpis">${kpi("Runs", p.runs.length - trials)}${kpi("Progress", p.progress.length)}${kpi("Threads", p.threads.length)}${kpi("Skills", p.project_skills.length)}</div></div>` +
-    researchCard +
-    `<div class="card"><div class="label">Backtest runs (${p.runs.length})</div><div class="table-wrap">${runs}</div>${toggle}</div>` +
-    `<div class="card"><div class="label">Progress (newest first)</div>${progress}</div>` +
-    bundleCard + nlmCard +
-    `<div class="card"><div class="label">Conversations (${p.threads.length})</div><div class="table-wrap">${threads}</div>` +
-    `<div class="muted" style="margin-top:6px">Click one to read it here (messages, tools and the commands you typed); reopen it in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div>` +
-    `<div id="convView"></div></div>`;
+  const head = `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.name)}</strong>${p.kind ? `<span class="pill info">${esc(p.area)}</span> ${statusBadge(p.state)}` : ""}` +
+    `<span class="end">${p.tab ? `<a class="btn primary sm" href="${p.tab.path}?project=${esc(p.slug)}">Results in the ${esc(p.tab.name)} tab</a>` : ""}<button class="btn danger sm" id="delBtn" title="See what would be deleted, then confirm">Delete project…</button></span></div>` +
+    (p.outcome ? `<div style="margin-top:10px;font-size:14px"><strong>Result so far:</strong> ${esc(p.outcome)}</div>` : "") +
+    (p.description ? `<div class="text" style="margin-top:8px">${esc(p.description)}</div>` : "") +
+    (mine.length ? `<div style="margin-top:8px">${mine.map(x => `<div class="late" style="font-weight:600">To connect: ${esc(x.problem)}</div>`).join("")}</div>` : "") +
+    `<div class="kpis">${kpi("Runs", p.runs_total.toLocaleString("en-US"))}${p.kind ? kpi("Studies", p.studies.length) : ""}${kpi("Wiki pages", p.pages.length)}${kpi("Progress entries", p.progress.length)}</div>` +
+    `<div class="muted" style="margin-top:10px">${esc(p.slug)} · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0, 10))}</div></div>`;
+  const wiki = card("In the wiki", p.pages.length ? p.pages.map(x => `<div style="margin-bottom:8px"><a class="link" href="${pageUrl(x)}"><strong>${esc(x.title)}</strong></a>${x.role ? ` <span class="pill info">${esc(x.role)}</span>` : ""}` +
+      `<div class="muted">${esc(x.summary)}</div></div>`).join("") : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves findings as wiki pages (<code>project_research_save</code>) and they show here."
+        : "No wiki is configured (SOPHIE_WIKI_DIR): research summaries are wiki pages."}</div>`, p.pages.length);
+  const forward = p.monitors.length ? `<div class="card"><div class="label">Followed forward</div><div id="forward" class="muted">Loading…</div></div>` : "";
+  const studies = p.studies_error ? `<div class="card err">${esc(p.studies_error)}</div>` : p.studies.length ? `<div class="card wraps"><div class="label">Studies (${p.studies.length})</div><div class="table-wrap"><table><thead><tr><th>study</th><th>state</th><th>what</th></tr></thead><tbody>` +
+      p.studies.map(s => `<tr><td class="id"><a class="link" href="${esc(s.href)}">${esc(s.name)}</a></td><td>${esc(String(s.status || "").replace(/[*_]+/g, " "))}</td><td>${md(s.note)}</td></tr>`).join("") + `</tbody></table></div></div>` : "";
+  const shown = p.runs.filter(r => !/#\d+$/.test(r.name || ""));  // sweep trials (<study>#<n>) are in the Runs tab
+  const all = `<a class="link" href="/runs?project=${encodeURIComponent(p.slug)}">All ${p.runs_total.toLocaleString("en-US")} in the Runs tab</a>`;
+  const runs = p.runs_total ? `<div class="card"><div class="label">Newest runs</div><div class="table-wrap" style="max-height:340px"><table><thead><tr><th>run</th><th>engine · data</th><th>period</th><th>sharpe</th><th>return</th><th>trades</th><th>flags</th></tr></thead><tbody>` +
+      shown.map(r => `<tr><td><a class="link" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a></td><td>${esc(r.engine)} · ${esc(r.data)}</td>` +
+        `<td>${esc(r.start)}→${esc(r.end)}</td><td>${num(r.sharpe)}</td><td>${pct(r.total_return)}</td><td>${r.trades ?? "-"}</td><td>${r.oos ? "OOS " : ""}${r.has_tearsheet ? `<a href="/runs/tearsheet?id=${esc(r.id)}" target="_blank">tearsheet</a> ` : ""}${r.warnings ? "⚠" + r.warnings : ""}</td></tr>`).join("") +
+      `</tbody></table></div><div style="margin-top:8px;font-size:12.5px">${all}</div></div>` : "";
+  const progress = card("Progress, newest first", p.progress.map((e, i) => `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary><strong>${esc(e.summary)}</strong> <span class="muted">${esc(e.when)}</span></summary>` +
+      `<div style="margin-top:6px;font-size:13px;line-height:1.55">${md(e.body)}</div></details>`).join("") || `<div class="muted">No progress saved yet.</div>`);
+  const b = p.bundle, fileUrl = f => `/projects/file?slug=${encodeURIComponent(p.slug)}&path=${encodeURIComponent(f.path)}`, files = p.notebooklm_files || [], nbs = p.notebooks || [];
+  const bundle = b ? `<div class="muted" style="margin-bottom:8px"><code>${esc(b.path)}</code> · compiled ${day(b.compiled)}${b.stale ? " · <strong>out of date</strong>: the project changed since" : ""} · refresh with <code>/project bundle</code></div>` +
+      `<div style="font-size:13px;margin-bottom:6px">Sent to NotebookLM: ${b.sent && b.sent.length ? b.sent.map(x => `<strong>${esc(x.notebook)}</strong> <span class="muted">${day(x.added)}</span>`).join(", ") : `<span class="muted">not yet</span>`}` +
+      ` · <a class="btn sm" href="/projects/bundle?slug=${encodeURIComponent(p.slug)}" target="_blank">Open full bundle.md ↗</a></div><details><summary style="font-size:13px">Preview</summary><pre class="box">${esc(b.preview)}</pre></details>`
+    : `<div class="muted">No <code>bundle.md</code> yet. <code>/project bundle</code> in SOPHIE compiles skills, progress and results for NotebookLM.</div>`;
+  const nlm = nbs.map(n => `<div style="margin-top:8px"><strong>${esc(n.title || "(untitled)")}</strong> <span class="muted"><code>${esc(n.id)}</code> · linked ${day(n.linked)}</span></div>`).join("") +
+    (files.length ? `<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>file</th><th>kind</th><th>size</th></tr></thead><tbody>` + files.map(f =>
+      `<tr><td><a class="link" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table></div>` : "");
+  const threads = p.threads.length ? `<div class="table-wrap"><table><thead><tr><th>conversation</th><th>id</th><th>started</th><th>last</th></tr></thead><tbody>` +
+      p.threads.map(t => `<tr><td><a href="#" class="conv link" data-id="${esc(t.id)}">${esc(t.title || "untitled")}</a></td><td>${esc(t.id)}</td><td>${day(t.started)}</td><td>${day(t.last)}</td></tr>`).join("") + `</tbody></table></div>` +
+      `<div class="muted" style="margin-top:6px">Click one to read it here; reopen it in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div>` : `<div class="muted">No conversations yet.</div>`;
+  el.innerHTML = head + forward + wiki + studies + runs + progress + fold(`Conversations (${p.threads.length})`, threads + `<div id="convView"></div>`) +
+    fold(`NotebookLM: research bundle, ${nbs.length} notebook(s), ${files.length} file(s)`, bundle + nlm) +
+    fold("Skills", `<div class="muted">Read at the start of every session: ${codes(p.skills, "none yet")}</div><div class="muted" style="margin-top:4px">This project's own: ${codes(p.project_skills, "none")}</div>`);
   el.querySelectorAll("a.conv").forEach(a => a.onclick = (e) => { e.preventDefault(); showConversation(p.slug, a.dataset.id); });
-  const box = document.getElementById("trialsBox");
-  if (box) box.onchange = () => { el.dataset.trials = box.checked ? "1" : ""; show(slug); };
   document.getElementById("delBtn").onclick = () => confirmDelete(p.slug);
+  if (forward) {
+    const cards = await followed(), box = document.getElementById("forward");
+    if (box) { box.className = ""; box.innerHTML = p.monitors.map(m => { const c = cards[m]; return !c ? `<div class="err">${esc(m)}: not on the Monitor tab</div>` :
+      `<div style="margin-bottom:8px"><a class="link" href="/monitor?id=${encodeURIComponent(m)}"><strong>${esc(c.name)}</strong></a> ${statusBadge(c.status)}${c.overdue ? ' <span class="late">overdue</span>' : ""}<div class="muted">${c.kpis.length ? `${esc(c.kpis[0][0])} ${esc(c.kpis[0][1])} · ` : ""}${c.next ? `next ${esc(c.next[0])}: ${esc(c.next[1])}` : ""}</div></div>`; }).join(""); }
+  }
 }
 async function showConversation(slug, id) {  // a read-only transcript (core/transcript.py)
   const box = document.getElementById("convView");
@@ -1845,8 +1930,8 @@ load();
 </body>
 </html>
 """
-_PROJECTS_HTML = (_SQLITE_HTML.split("<body>", 1)[0].replace("SOPHIE Viewer — Data", "SOPHIE Viewer — Projects")
-                  + _PROJECTS_BODY)
+_PROJECTS_HTML = tab_html("Projects", _PROJECTS_BODY, active="/projects",
+                          pill='<span class="pill" title="Projects can be deleted here; everything else is read-only">local</span>')
 
 
 def _dataset_path(home: Path, name: str) -> Path | None:

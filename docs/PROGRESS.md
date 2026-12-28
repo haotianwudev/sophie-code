@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.29.0: research projects: area, project, studies, all connected
+
+- **Projects have an area.** `project.json` gains `kind` (the area: options, factors, portfolio), `state` (active, paper, closed), `outcome`,
+  `monitors` (cards on the Monitor tab) and `views`. `project_update` sets them. Projects without a kind work as before.
+- **Two wiki pages for every research project:** conclusions and methods (Data, Cleaning, Signals and models, Backtest and costs, Tests, Code and
+  rerun, Known limits). `projects/research.py` finds a project's pages in both wikis.
+- **`/project check`** (`projects/check.py`) lists what is not connected and how to fix it; the Projects page shows the same list.
+- **Viewer:** the Projects page groups projects by area with state, result, Monitor state, pages and runs. A plugin tab with `ViewerTab(kind=...)`
+  gets a project bar and shows one project at a time. The tabs come in one order: research, reading, data. Every tab stays reachable in a narrow window.
+- **One copy of shared page code:** header, badges, wiki pages, charts and project lists are in the core (`COMMON_JS`, `tab_html`, `quant.study.study_rows`,
+  `RunStore.open`); the plugins' own versions are gone. **`PLUGIN_API` is 2**: the options, factor and portfolio plugins need this version.
+- **Rules for new research** are in DESIGN 5c and SOPHIE's wiki (`how-to-develop/research-projects`).
+- **Verified:** full suite and lint; all plugin suites; the real viewer with every tab, both themes, no console errors.
+
 ## 2026-12-28 — v0.28.57: CI reaches the tests again
 
 - The lint step had failed since at least v0.28.49, so CI never ran the core's own tests: two f-strings without placeholders (`core/improvements.py`)

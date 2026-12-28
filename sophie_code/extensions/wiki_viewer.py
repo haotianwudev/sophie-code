@@ -801,6 +801,7 @@ _HTML = r"""<!doctype html>
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  @media (max-width: 1400px) { header { flex-wrap: wrap; height: auto; min-height: 58px; padding: 8px 18px; } #wikiName { display: none; } nav.tabs { flex-wrap: wrap; } }
   @media (max-width: 1100px) {
     .layout { grid-template-columns: 260px 1fr; }
     aside.right { display: none; }
@@ -808,7 +809,7 @@ _HTML = r"""<!doctype html>
   }
   @media (max-width: 720px) {
     header { flex-wrap: wrap; height: auto; padding: 10px 12px; gap: 8px; }
-    .wiki-pill { display: none; }
+    #wikiName { display: none; }
     .layout { grid-template-columns: 1fr; }
     aside.left { max-height: 230px; border-right: none; border-bottom: 1px solid var(--border); }
     main { padding: 18px 16px 60px; }

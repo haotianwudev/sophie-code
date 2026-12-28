@@ -11,8 +11,9 @@ from datetime import datetime
 from pathlib import Path
 
 RESERVED = {"list", "off", "close", "leave", "stop", "viewer", "view", "resume", "save", "status", "new", "bundle",
-            "archive", "unarchive", "delete", "all"}
+            "archive", "unarchive", "delete", "all", "check"}
 SLUG_RE = re.compile(r"[^a-z0-9]+")
+STATES = ("active", "paper", "closed")   # being worked on | rules frozen and followed forward | finished
 VALID_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 # "## 2026-12-24 07:52 — summary"; hand edits with "-" or "–", or a date without a time, count too.
 ENTRY_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?) +[—–-] +(.*)$", re.M)
@@ -51,6 +52,13 @@ class Project:
     notebooks: list[dict] = field(default_factory=list)
     created: str = field(default_factory=now)
     updated: str = field(default_factory=now)
+    # A research project's area ("options", "factors", ...): the viewer tab with the same `kind` shows its results its
+    # own way, and lists group by it. "" is an ordinary project.
+    kind: str = ""
+    state: str = "active"            # STATES
+    outcome: str = ""                # one line: what came out of it so far
+    monitors: list[str] = field(default_factory=list)     # its strategies on the Monitor tab, by card id
+    views: list[str] = field(default_factory=list)        # optional parts of its area's tab this project uses
 
 
 @dataclass
@@ -130,6 +138,10 @@ class ProjectStore:
         p = self._read(slug)
         if p is None:
             raise ProjectError(f"no project {slug!r}")
+        if changes.get("state") not in (None, *STATES):
+            raise ProjectError(f"state is one of {', '.join(STATES)}")
+        if changes.get("kind") and not VALID_SLUG.match(changes["kind"]):
+            raise ProjectError("kind is an area's name in lowercase, e.g. options")
         for k, v in changes.items():
             if v is not None:
                 setattr(p, k, v)

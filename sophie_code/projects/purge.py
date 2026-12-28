@@ -25,14 +25,11 @@ THREAD_TABLES = ("checkpoints", "writes", "sophie_titles", "sophie_commands")
 
 
 def _quant(home: Path):
-    if not (Path(home) / "quant" / "runs.sqlite").is_file():
-        return None
     try:
-        from sophie_code.quant.home import QuantHome
         from sophie_code.quant.store import RunStore
     except ImportError:
         return None
-    return RunStore(QuantHome(root=Path(home) / "quant", data_dir=Path(home), qlib_python=Path(home)))
+    return RunStore.open(home)
 
 
 def _folder_size(folder: Path) -> tuple[int, int]:

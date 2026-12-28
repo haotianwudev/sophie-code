@@ -32,6 +32,19 @@ class RunStore:
     def __init__(self, home: QuantHome):
         self.home = home
 
+    @classmethod
+    def open(cls, home: Path) -> "RunStore | None":
+        """The stored runs of a SOPHIE home for reading (viewer tabs, lists); None when there are none yet."""
+        root = Path(home) / "quant"
+        return cls(QuantHome(root=root, data_dir=root, qlib_python=root)) if (root / "runs.sqlite").is_file() else None
+
+    def counts(self) -> dict[str, int]:
+        """How many runs each project has; "" counts the runs that belong to none."""
+        with closing(self._conn()) as conn:
+            out = dict(conn.execute("SELECT project, COUNT(*) FROM run_projects JOIN runs USING (run_id) GROUP BY project").fetchall())
+            out[""] = conn.execute("SELECT COUNT(*) FROM runs WHERE run_id NOT IN (SELECT run_id FROM run_projects)").fetchone()[0]
+        return out
+
     def _conn(self) -> sqlite3.Connection:
         self.home.root.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.home.runs_db, timeout=30)  # two SOPHIE windows may save at once

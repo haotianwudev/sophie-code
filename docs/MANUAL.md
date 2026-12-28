@@ -476,9 +476,15 @@ stopped.
 | `/project resume` | reopens the project's most recent conversation |
 | `/project bundle` | compiles `projects/<name>/bundle.md`: description, skills, progress log and the tagged backtest runs (comparison, specs, red flags, sample trades), ready to upload to NotebookLM ("add the bundle to my NotebookLM notebook"); the viewer's Projects page previews it and says when it is out of date |
 | `/project viewer` | the project in the browser: progress log, runs, conversations |
+| `/project check` | is every research project connected? Lists what is missing and how to fix it |
 | `/project off` | leaves the project |
 | `/project archive [name]` | hides a project from the list and the viewer (the open one by default); opening it again unarchives it |
 | `/project delete <n or name>` | says what would go, then `/project delete <n or name> yes` deletes it for good: the project folder (progress, skills, bundle, NotebookLM files), its conversations, and backtest runs only it used (shared runs are kept). SOPHIE then asks whether to delete its NotebookLM notebooks. The viewer's Projects page has the same "Delete project…" button, with a checkbox for the notebooks |
+
+**Research projects.** Tell SOPHIE what kind of research a project is ("this is a factors project") and it gets a place in the
+viewer's Factors, Options or Portfolio tab. She keeps its state (active, paper = followed forward, closed), its result in a sentence, and
+two wiki pages: **conclusions** (what came out) and **methods** (data, cleaning, models and machine learning, costs, tests, code, limits).
+If its strategy is on the Monitor tab, the two link to each other. The Projects tab shows all of them by area.
 
 **How picking up works.** While a project is open SOPHIE saves progress herself, with
 `project_progress`, when a piece of work is done or you stop: a one-line summary, what was done,
@@ -497,8 +503,8 @@ and its default skills are in her instructions, so “continue” is enough.
   and `/viewer runs?project=<name>` list them.
 - **Research summaries are wiki pages, one copy each:** a study's findings or NotebookLM's explanation of the
   bundle is saved with `project_research_save` as `synthesis/<project>-<topic>` in your wiki (marked
-  `project: <slug>`), never as a file in the project folder. The Projects tab shows those pages under
-  "Research summaries · from the wiki", rendered as the Wiki tab renders them; a link opens the page there
+  `project: <slug>`), never as a file in the project folder. The Projects tab lists those pages under
+  "In the wiki"; a link opens each in the Wiki tab
   (`/?page=<field/slug>`). Paper summaries already work this way: each paper is its own wiki page.
 - **Conversations:** each one is recorded with its title; `/resume` or `/project resume` reopens them.
 - From a terminal: `sophie --project "spx puts"` (also opens the project's viewer page).

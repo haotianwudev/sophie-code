@@ -56,6 +56,22 @@ def study_dirs(home: Path, fallback: str, kind: str):
             yield sid, f.parent
 
 
+ID_RE = re.compile(r"^(_|[a-z0-9][a-z0-9_\-]*)/[a-z0-9][a-z0-9_\-]{0,47}$")  # an id as study_dirs makes them
+
+
+def study_rows(home: Path, fallback: str, kind: str, project: str = "") -> list[dict]:
+    """The studies of one kind as a viewer tab lists them; with `project`, only that project's."""
+    out = []
+    for sid, folder in study_dirs(home, fallback, kind):
+        owner = sid.split("/")[0]
+        if project and owner != project:
+            continue
+        d = json.loads((folder / "strategy.json").read_text(encoding="utf-8"))
+        out.append({"id": sid, "project": owner, "name": d["name"], "status": d["status"], "hypothesis": d["hypothesis"],
+                    "updated": d.get("updated", ""), "verdict": (d.get("verdict") or {}).get("pass")})
+    return out
+
+
 def _day_before(d: str) -> str:
     return (date.fromisoformat(str(d)[:10]) - timedelta(days=1)).isoformat()
 

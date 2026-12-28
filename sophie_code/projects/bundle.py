@@ -124,11 +124,9 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
     runs = [r for r in project_runs(home, slug, limit=500) if "#" not in (r["spec"].get("name") or "")]
     if runs:
         from sophie_code.quant import runner
-        from sophie_code.quant.home import QuantHome
         from sophie_code.quant.store import RunStore
 
-        qh = QuantHome(root=home / "quant", data_dir=home, qlib_python=home)
-        rs = RunStore(qh)
+        rs = RunStore.open(home)
 
         lines += ["", "---", "", f"## Backtest Results ({len(runs)} runs)",
                   "", "Every number below was computed by SOPHIE's tested engines from the spec shown; the "
@@ -138,7 +136,7 @@ def build_bundle(home: Path, slug: str, out: Path | None = None) -> tuple[Path, 
         if len(runs) >= 2:
             lines += ["", "### Side-by-Side Comparison", "", runner.format_compare(runs[:MAX_COMPARED])]
         for r in runs[:MAX_DETAILED]:
-            lines += ["", f"### Run `{r['run_id']}` — {r['spec'].get('name') or ''}", "", runner.format_run(r, qh)]
+            lines += ["", f"### Run `{r['run_id']}` — {r['spec'].get('name') or ''}", "", runner.format_run(r, rs.home)]
             lines += ["", "**Spec:**", "```json", json.dumps(r["spec"], indent=2), "```"]
             trades = rs.trades(r["run_id"])
             if trades is not None and len(trades):

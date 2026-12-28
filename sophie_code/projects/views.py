@@ -19,18 +19,23 @@ def thread_title(checkpointer, tid: str) -> str:
     return hit[0] if hit else ""
 
 
+def _runs(home: Path):
+    try:
+        from sophie_code.quant.store import RunStore
+    except ImportError:
+        return None
+    return RunStore.open(home)
+
+
 def project_runs(home: Path, slug: str, limit: int = 500) -> list[dict]:
     """The project's quant runs, newest first; [] without the quant extra or any runs."""
-    if not (Path(home) / "quant" / "runs.sqlite").is_file():
-        return []
-    try:
-        from sophie_code.quant.home import QuantHome
-        from sophie_code.quant.store import RunStore
+    store = _runs(home)
+    return store.list(project=slug, limit=limit) if store else []
 
-        qh = QuantHome(root=Path(home) / "quant", data_dir=Path(home), qlib_python=Path(home))
-        return RunStore(qh).list(project=slug, limit=limit)
-    except ImportError:
-        return []
+
+def run_counts(home: Path) -> dict[str, int]:
+    store = _runs(home)
+    return store.counts() if store else {}
 
 
 def next_steps(body: str) -> list[str]:
@@ -45,12 +50,20 @@ def next_steps(body: str) -> list[str]:
     return out
 
 
+def area(p: Project) -> str:
+    return p.kind.replace("-", " ").capitalize() or "General"
+
+
+def by_area(projects: list[Project]) -> list[Project]:
+    """Research areas by name, ordinary projects last; inside an area the open ones first, then the newest."""
+    return sorted(sorted(projects, key=lambda p: p.updated, reverse=True), key=lambda p: (not p.kind, p.kind, p.state == "closed"))
+
+
 def listed(store: ProjectStore, archived: bool = False) -> tuple[list[Project], int]:
-    """The projects /project lists, in its numbering order (newest update first), and how many
-    archived ones it hides."""
+    """The projects /project lists, in its numbering order (by_area), and how many archived ones it hides."""
     everything = store.list()
     projects = everything if archived else [p for p in everything if not p.archived]
-    return projects, len(everything) - len(projects)
+    return by_area(projects), len(everything) - len(projects)
 
 
 def list_text(store: ProjectStore, active: str | None = None, archived: bool = False,
@@ -64,14 +77,15 @@ def list_text(store: ProjectStore, active: str | None = None, archived: bool = F
     if not projects:
         return ("No projects yet. `/project <name>` creates one in the current folder."
                 + (f" ({hidden} archived: `/project list all`)" if hidden else ""))
-    rows = []
+    rows, counts = [], run_counts(store.root.parent)
     for p in projects:
         entries = store.progress(p.slug)
         mark = ("  ◀ open" if p.slug == active else "") + (" (archived)" if p.archived else "")
-        latest = f" — {clip(entries[-1].summary, 60)}" if entries else ""
-        rows.append(f"{p.name}{mark} · {p.updated[5:16].replace('T', ' ')} · {len(p.threads)} threads · "
-                    f"{len(project_runs(store.root.parent, p.slug))} runs{latest}")
-    foot = "type a number to open · /project delete <n> · /project status · /project off · /project viewer"
+        latest = p.outcome or (entries[-1].summary if entries else "")
+        latest = f" — {clip(latest, 60)}" if latest else ""
+        rows.append(f"{area(p) + ': ' if p.kind else ''}{p.name}{mark}{' · ' + p.state if p.kind else ''} · {p.updated[5:16].replace('T', ' ')} · {len(p.threads)} threads · "
+                    f"{counts.get(p.slug, 0)} runs{latest}")
+    foot = "type a number to open · /project delete <n> · /project status · /project check · /project off · /project viewer"
     if hidden:
         foot = f"{hidden} archived hidden (/project list all) · " + foot
     return numbered(rows, foot)
@@ -83,6 +97,8 @@ def card_markdown(store: ProjectStore, p: Project, checkpointer=None, created: b
     lines = [head]
     if p.description:
         lines.append(p.description)
+    if p.kind:
+        lines.append(f"Area: {area(p)} · {p.state}" + (f" · {p.outcome}" if p.outcome else ""))
     lines.append(f"Default skills: {', '.join(f'`{s}`' for s in p.skills) or 'none yet'}")
     if entries:
         last = entries[-1]
@@ -97,9 +113,9 @@ def card_markdown(store: ProjectStore, p: Project, checkpointer=None, created: b
         for t in reversed(p.threads[-5:]):
             title = thread_title(checkpointer, t["id"]) or "untitled"
             lines.append(f"- {title} · `{t['id']}` · {t['last'][:16].replace('T', ' ')}")
-    runs = project_runs(store.root.parent, p.slug)
+    runs = project_runs(store.root.parent, p.slug, limit=1)
     if runs:
-        lines.append(f"\nBacktest runs: {len(runs)} (latest `{runs[0]['run_id']}` {runs[0]['spec'].get('name', '')})")
+        lines.append(f"\nBacktest runs: {run_counts(store.root.parent).get(p.slug, 0)} (latest `{runs[0]['run_id']}` {runs[0]['spec'].get('name', '')})")
     lines.append("\nThis is a new conversation in the project; say “continue” to pick up the next step, "
                  "`/project resume` to reopen the last conversation.")
     return "\n".join(lines)
@@ -126,20 +142,32 @@ def _titles(home: Path, ids: list[str]) -> dict[str, str]:
         return {}
 
 
-def projects_payload(home: Path) -> dict:
-    store = ProjectStore(home)
+def _row(p: Project, pages: list[dict], tabs) -> dict:
+    """What every page of the viewer needs to know about a project."""
+    tab = next((t for t in tabs if t.kind and t.kind == p.kind), None)
+    return {"slug": p.slug, "name": p.name, "kind": p.kind, "area": area(p), "state": p.state, "outcome": p.outcome,
+            "description": p.description, "updated": p.updated, "monitors": p.monitors, "views": p.views, "pages": pages,
+            "tab": {"name": tab.name, "path": tab.path} if tab else None}
+
+
+def projects_payload(home: Path, stores: dict | None = None, tabs=(), card_ids=None) -> dict:
+    """Every project that is not archived, by area, with its wiki pages, and what is not connected (projects/check.py)."""
+    from sophie_code.projects.check import problems
+    from sophie_code.projects.research import pages_by_project
+
+    store, counts, pages = ProjectStore(home), run_counts(home), pages_by_project(stores or {})
     out = []
-    for p in store.list():
-        if p.archived:
-            continue
+    for p in listed(store)[0]:
         entries = store.progress(p.slug)
-        out.append({"slug": p.slug, "name": p.name, "updated": p.updated, "description": p.description,
-                    "latest": entries[-1].summary if entries else "", "entries": len(entries),
-                    "threads": len(p.threads), "runs": len(project_runs(home, p.slug))})
-    return {"projects": out}
+        out.append({**_row(p, pages.get(p.slug, []), tabs), "latest": entries[-1].summary if entries else "", "entries": len(entries),
+                    "threads": len(p.threads), "runs": counts.get(p.slug, 0)})
+    return {"projects": out, "problems": problems(home, pages, {t.kind for t in tabs if t.kind}, card_ids)}
 
 
-def project_payload(home: Path, slug: str, wiki=None) -> dict | None:
+RUNS_SHOWN = 40  # newest runs on a project's page; the Runs tab has them all
+
+
+def project_payload(home: Path, slug: str, stores: dict | None = None, tabs=()) -> dict | None:
     store = ProjectStore(home)
     p = store.get(slug)
     if p is None:
@@ -151,7 +179,7 @@ def project_payload(home: Path, slug: str, wiki=None) -> dict | None:
     titles_by_id = _titles(home, [t["id"] for t in p.threads])
     threads = [{**t, "title": titles_by_id.get(t["id"], "")} for t in reversed(p.threads)]
     runs = []
-    for r in project_runs(home, slug):
+    for r in project_runs(home, slug, limit=RUNS_SHOWN):
         m = r["metrics"]
         ts_path = Path(home) / "quant" / "runs" / r["run_id"] / "tearsheet.html"
         runs.append({"id": r["run_id"], "name": r["spec"].get("name", ""), "engine": r["engine"], "data": r["data"],
@@ -170,12 +198,17 @@ def project_payload(home: Path, slug: str, wiki=None) -> dict | None:
                   "kind": f.parent.name, "notebook": f.parent.parent.name}
                  for f in sorted(nlm_dir.rglob("*")) if f.is_file()] if nlm_dir.is_dir() else []
     entries = [{"when": e.when, "summary": e.summary, "body": e.body} for e in reversed(store.progress(slug))]
-    from sophie_code.projects.research import research_pages
+    from sophie_code.projects.research import pages_by_project
 
-    research = [{"path": r.path, "title": r.title, "summary": r.summary, "date": str(r.raw_frontmatter.get("date") or ""),
-                 "body": r.body} for r in research_pages(wiki, slug)]
-    return {**asdict(p), "threads": threads, "project_skills": own, "progress": entries, "runs": runs, "bundle": bundle,
-            "notebooklm_files": nlm_files, "research": research, "has_wiki": wiki is not None}
+    row = _row(p, pages_by_project(stores or {}).get(slug, []), tabs)
+    tab = next((t for t in tabs if t.kind and t.kind == p.kind and t.studies), None)
+    try:
+        studies, error = tab.studies(home, slug) if tab else [], ""
+    except Exception as exc:  # noqa: BLE001 - a plugin's error must not take the project's page down
+        studies, error = [], f"{type(exc).__name__}: {exc}"
+    return {**asdict(p), **row, "threads": threads, "project_skills": own, "progress": entries, "runs": runs, "bundle": bundle,
+            "runs_total": run_counts(home).get(slug, 0), "studies": studies, "studies_error": error,
+            "notebooklm_files": nlm_files, "has_wiki": any((stores or {}).values())}
 
 
 def thread_payload(home: Path, slug: str, thread_id: str) -> dict | None:
