@@ -76,6 +76,7 @@ def no_browser(monkeypatch):
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     monkeypatch.delenv("SOPHIE_PLUGINS", raising=False)
+    monkeypatch.delenv("SOPHIE_MONITORS", raising=False)
     return Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=())
 
 

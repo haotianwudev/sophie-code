@@ -720,6 +720,14 @@ The viewer's **Books** tab (`/books`, one book at `/books?slug=<slug>`) lists th
 workflow without SOPHIE: the `sophie-papers book-list | book-facts | book-find | book-save | book-score`
 commands (its `book-research` skill uses them).
 
+### Following strategies forward: the Monitor tab
+
+`/viewer monitor` shows every strategy you follow forward on one page: its state, the result so far, what must happen
+next (and whether that is overdue), how it will be judged, and its tables. It appears once `SOPHIE_MONITORS` in
+`~/sophie-code-cache/.env` names a Python file of yours with `CARDS = {"my-strategy": function}`; each function gets
+SOPHIE's home folder and returns a card (the format is at the top of `sophie_code/extensions/monitor.py`). The file is
+read again on every reload of the page. It runs as part of the viewer, so name only a file you trust.
+
 ### Asking SOPHIE about herself
 
 SOPHIE has her own wiki, separate from yours and kept, like yours, as its own folder and local git repo

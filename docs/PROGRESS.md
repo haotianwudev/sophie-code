@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.28.55: the viewer's Monitor tab: every strategy followed forward, on one page
+
+- **New:** `extensions/monitor.py`, a tab at `/monitor` (`/viewer monitor`): each strategy's state (not started, on track,
+  watch, limit broken), result, next step (OVERDUE once its date has passed), how it will be judged, a chart and tables.
+- **Strategy code stays out of this repo (the user's call).** The tab knows no strategy: the setting `SOPHIE_MONITORS` names
+  the user's own Python file with `CARDS = {id: function(home) -> card}`, read on every request. Empty = no tab.
+- One broken strategy shows its error on its own card; a broken file shows its error on the page.
+- **Verified:** `tests/test_monitor.py`; full suite; the real page with four strategies, screenshotted in both themes.
+
 ## 2026-12-28 — v0.28.54: locks sophie-option-research 0.19.0
 
 - Plugin 0.19.0: the Options tab holds the research program (its wiki pages, the script-run studies, the strategy library); it had shown no studies. No core change.

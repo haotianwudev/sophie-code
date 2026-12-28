@@ -105,6 +105,8 @@ real mistake or a decision the user made; the details are in the sections named.
     `<plugin>_*` keys (the parser reads no nested maps), written only by that plugin's tools: the plugin
     claims the prefix in `wiki.OWNED_PAGES`, and `wiki_write_page` refuses such pages, naming the plugin's
     tool (a regeneration once went around `paper_save`).
+12g. **No strategy lives in this repo** (the user's call, 2026-12-28): the Monitor tab (`extensions/monitor.py`) shows cards
+    made by the user's own file (`SOPHIE_MONITORS`). A new strategy is a function in that file, never a change here.
 13. **The viewer remembers settings on the server** (`PREFS` in `viewer.json` via `/api/prefs`), never in
     localStorage (the port changes every launch). A new tab page gets the light-theme variables, the
     theme button and `THEME_SCRIPT` through `server.page()`.

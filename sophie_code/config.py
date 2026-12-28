@@ -73,6 +73,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_OPEN_ERRORS", "1", "1 = open each error report (errors/ folder) in your editor, 0 = only save it"),
         ("SOPHIE_WIKI_DIR", "", "LLM Wiki root (containing wiki/, index.md, raw/, log.md); empty = auto-detect in cwd"),
         ("SOPHIE_SELF_WIKI_DIR", "", "SOPHIE's own wiki (about herself), its own folder and repo; empty = sophie-wiki next to the sophie-code repo"),
+        ("SOPHIE_MONITORS", "", "Python file with the strategies the viewer's Monitor tab follows (CARDS = {id: function}); empty = no tab"),
         ("SOPHIE_SKILL_DIRS", DEFAULT_SKILL_DIRS, "other agents' skill folders, read in place: label=folder, separated by ; (empty = none)"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),

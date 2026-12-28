@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from sophie_code.extensions import wiki_viewer
+from sophie_code.extensions import monitor, wiki_viewer
 from sophie_code.extensions.wiki import WikiStore
 from sophie_code.tools import sql as sql_tools
 from sophie_code.core.text import clip
@@ -512,7 +512,7 @@ def viewer_tabs() -> list[ViewerTab]:
     # ViewerTab is a different class, so an isinstance check against it would drop every plugin tab.
     from sophie_code.extensions.viewer import ViewerTab as tab_class
 
-    tabs, TAB_ERRORS[:] = [], []
+    tabs, TAB_ERRORS[:] = [monitor.tab()] if monitor.source() else [], []
     for ep in entry_points(group=VIEWER_TAB_GROUP):
         try:
             tab = ep.load()()
