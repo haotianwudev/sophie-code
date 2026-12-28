@@ -94,7 +94,7 @@ real mistake or a decision the user made; the details are in the sections named.
     engine) and `sophie_code.viewer_tabs` (a viewer tab: `ViewerTab`, page via `tab_html`). It imports SOPHIE's
     modules but does not depend on the `sophie-code` package (no cycle; SOPHIE is in its dev group). It is
     installed as **a git-source extra in this lock** (`papers`: sophie-paper-research; `factor`:
-    sophie-factor-research; `options`: sophie-option-research): change it there, test there, push, then
+    sophie-factor-research; `options`: sophie-option-research; `portfolio`: sophie-portfolio-research): change it there, test there, push, then
     `uv lock --upgrade-package <name>` here. While you develop one editable (`uv pip install -e <repo> --python
     .venv`), any `uv run` / `uv sync` puts the locked release back: test with `.venv`'s python, reinstall after.
     CI runs each plugin's suite against every core commit. **What two plugins need goes in the core** (the kit: `Study`,
@@ -161,7 +161,7 @@ agent loop, file tools, shell, todos, subagents, summarisation, memory and skill
 | User data | `~/sophie-code-cache/` (`SOPHIE_HOME`): `.env`, `threads.sqlite`, `plans/`, `AGENTS.md`, `skills/`, `quant/`, `projects/`, `papers/`, `options/`, `viewer.json`, `errors/` |
 | Quant data | big files stay where they are (`D:\sophie-data\…`); built folders go to `SOPHIE_QUANT_DATA` = `D:\sophie-data\qlib\`; the qlib environment is `SOPHIE_HOME/quant/envs/qlib` |
 | Local model | Qwen4-35B-A3B GGUF + `mmproj-F16.gguf` (vision) on llama.cpp :8080; `SOPHIE_SERVER_CMD` in `.env` starts it when it is down |
-| Research plugins | `F:\workspace\sophie-paper-research`, `sophie-factor-research`, `sophie-option-research`: the `papers`, `factor` and `options` extras (git sources in `uv.lock`) |
+| Research plugins | `F:\workspace\sophie-paper-research`, `sophie-factor-research`, `sophie-option-research`, `sophie-portfolio-research`: the `papers`, `factor`, `options` and `portfolio` extras (git sources in `uv.lock`) |
 | Data plugin | sophie-pipeline `sophie_agent/deep/plugin.py`, launched with `sophie-data` (the pipeline's own uv env, `sophie-pipeline/.venv`) |
 | Pipeline plugin | sophie-pipeline `plugin/` (the `pipeline` extra): the pipeline's jobs from any window; checkout from `SOPHIE_PIPELINE_DIR` |
 | Where work stopped | `docs/PROGRESS.md`; plans in `docs/plans/` |
@@ -226,6 +226,7 @@ SOPHIE core (sophie-code)                         one environment: sophie-code/.
  ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs (Papers, Books) (papers extra)
  ├─ sophie-factor-research  sophie_code.plugins + quant_engines         (factor extra)
  ├─ sophie-option-research  sophie_code.plugins + quant_engines + viewer_tabs (options extra)
+ ├─ sophie-portfolio-research  sophie_code.plugins + quant_engines + viewer_tabs (portfolio extra)
  └─ sophie-pipeline plugin/  sophie_code.plugins + viewer_tabs (pipeline extra): jobs.toml, runs through the
                              pipeline's python in a subprocess, real runs only after approval
 

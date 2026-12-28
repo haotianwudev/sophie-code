@@ -3,6 +3,12 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.28.56: sophie-portfolio-research joins as the `portfolio` extra
+
+- **New extra** `portfolio` (in `all`), locked at plugin 0.2.0: the viewer's Portfolio tab, engine `etf_alloc`, and the tools `etf_panel_status`,
+  `etf_panel_sync` (asks first) and `allocation_report`. It brings skfolio and its solver. CI runs the plugin's suite too. No core change.
+- **Verified:** an environment built from the lock; full suite; the plugin's suite; the tab with every study and stored run opened.
+
 ## 2026-12-28 — v0.28.55: the viewer's Monitor tab: every strategy followed forward, on one page
 
 - **New:** `extensions/monitor.py`, a tab at `/monitor` (`/viewer monitor`): each strategy's state (not started, on track,

@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [sophie-paper-research, sophie-factor-research, sophie-option-research, sophie-pipeline]
+        plugin: [sophie-paper-research, sophie-factor-research, sophie-option-research, sophie-portfolio-research, sophie-pipeline]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

@@ -620,6 +620,15 @@ backup in `D:\sophie-data\backups\`). The program, its gates and the engine work
 wiki, `how-to-develop/spx-option-writing-research-plan`; its studies go in project `spx-option-research-program`, and
 the quant wiki's `synthesis/spx-option-research-program` keeps the idea register and the strategy library.
 
+### Portfolio research
+
+A separate repo, [sophie-portfolio-research](https://github.com/haotianwudev/sophie-portfolio-research), installed with
+SOPHIE as her `portfolio` extra: how much of each ETF or fund to hold, tested monthly after costs beside SPY and 60/40. Ask
+"is the fund panel current?" (`etf_panel_status`; `etf_panel_sync` downloads it, asks first), then for a backtest (engine
+`etf_alloc`, dataset `etf_bars`); `allocation_report` sets a run beside its benchmarks. The viewer's **Portfolio** tab
+(`/viewer portfolio`) lists every study with its result and grade, its rules, and the stored runs with their growth charts; the
+write-ups are read from SOPHIE's own wiki.
+
 ### Data pipeline
 
 The [sophie-pipeline](https://github.com/haotianwudev/sophie-pipeline) plugin (its `plugin/` folder; the `pipeline`
