@@ -10,7 +10,9 @@ pytest.importorskip("duckdb")
 from sophie_code.quant import runner  # noqa: E402
 from sophie_code.quant.spec import Spec  # noqa: E402
 from sophie_code.quant.trials import FreezeError, TrialLedger  # noqa: E402
-from tests.test_quant import SPEC, chain_home  # noqa: E402,F401
+from tests import test_quant  # noqa: E402
+
+SPEC, chain_home = test_quant.SPEC, test_quant.chain_home  # chain_home: the fixture, shared
 
 
 def test_design_hash_ignores_dates_and_name():

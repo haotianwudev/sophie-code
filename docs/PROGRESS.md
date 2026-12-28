@@ -3,6 +3,12 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.28.57: CI reaches the tests again
+
+- The lint step had failed since at least v0.28.49, so CI never ran the core's own tests: two f-strings without placeholders (`core/improvements.py`)
+  and the `chain_home` fixture imported by name (`tests/test_quant_trials.py`). No change in behaviour.
+- **Verified:** `uvx ruff check --select F sophie_code tests` is clean; full suite. Run both before a push.
+
 ## 2026-12-28 — v0.28.56: sophie-portfolio-research joins as the `portfolio` extra
 
 - **New extra** `portfolio` (in `all`), locked at plugin 0.2.0: the viewer's Portfolio tab, engine `etf_alloc`, and the tools `etf_panel_status`,
