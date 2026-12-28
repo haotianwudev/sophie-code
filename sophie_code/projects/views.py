@@ -166,16 +166,17 @@ def projects_payload(home: Path, stores: dict | None = None, tabs=(), card_ids=N
         entries = store.progress(p.slug)
         out.append({**_row(p, pages.get(p.slug, []), tabs), "latest": entries[-1].summary if entries else "", "entries": len(entries),
                     "threads": len(p.threads), "runs": counts.get(p.slug, 0)})
-    return {"projects": out, "problems": problems(home, pages, {t.kind for t in tabs if t.kind}, card_ids)}
+    return {"projects": out, "problems": problems(home, pages, {t.kind for t in tabs if t.kind}, card_ids,
+                                                  not stores or stores.get("") is not None)}
 
 
-# Sections the core adds to a project's page: (project, its wiki pages) -> section or None. A plugin adds its own with
+# Sections the core adds to a project's page: (project, its wiki pages, SOPHIE_HOME) -> section or None. A plugin adds its own with
 # ViewerTab.sections. The format is in extensions/viewer.py (sections); neither needs page code.
 SECTIONS = [steps.section]
 
 
 def project_sections(home: Path, p: Project, pages: list[dict], tab) -> list[dict]:
-    out = [s for make in SECTIONS if (s := make(p, pages))]
+    out = [s for make in SECTIONS if (s := make(p, pages, home))]
     if tab is not None and tab.sections:
         try:
             out += tab.sections(home, p.slug)
@@ -220,7 +221,7 @@ def project_payload(home: Path, slug: str, stores: dict | None = None, tabs=()) 
     entries = [{"when": e.when, "summary": e.summary, "body": e.body} for e in reversed(store.progress(slug))]
     from sophie_code.projects.research import pages_by_project
 
-    row = _row(p, pages_by_project(stores or {}).get(slug, []), tabs)
+    row = _row(p, pages_by_project(stores or {}, slug).get(slug, []), tabs)
     tab = next((t for t in tabs if t.kind and t.kind == p.kind), None)
     try:
         studies, error = tab.studies(home, slug) if tab and tab.studies else [], ""

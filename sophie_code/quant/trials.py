@@ -69,6 +69,12 @@ class TrialLedger:
             return conn.execute("SELECT COUNT(DISTINCT design) FROM trials WHERE program = ? AND kind = ?",
                                 (program, kind)).fetchone()[0]
 
+    def count_between(self, program: str, start: str, end: str) -> int:
+        """Distinct designs tried from `start` up to `end` (times as in `created`)."""
+        with closing(self._conn()) as conn:
+            return conn.execute("SELECT COUNT(DISTINCT design) FROM trials WHERE program = ? AND kind = 'selection' AND created >= ? AND created < ?",
+                                (program, start, end)).fetchone()[0]
+
     def relabel(self, program: str, run_ids, kind: str) -> int:
         """Set the kind of every attempt of `run_ids` in `program` (e.g. mark past twins as "diagnostic")."""
         ids = list(run_ids)

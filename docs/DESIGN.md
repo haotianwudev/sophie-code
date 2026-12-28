@@ -55,7 +55,8 @@ real mistake or a decision the user made; the details are in the sections named.
    **New research goes through nine steps** (question, how others did it, compare and choose, data check, simple test, detailed research,
    validation, AI as a helper, freeze and follow): `projects/steps.py` is the one table of what each step leaves in the wiki.
    `project_update(step=)` refuses a step until the earlier ones have left their pages, the study tools refuse a study before step 5
-   (`study_gate`), and the prompt, `/project check` and the project's page read the same table. Older projects have step 0 and are not held to it.
+   (`study_gate`) and at step 5 until the stop-or-go rule is saved. That rule is recorded (`Project.bars`) and cannot change once the result is in;
+   runs made before it are counted and shown, not blocked. The prompt, `/project check` and the project's page read the same table. Older projects have step 0 and are not held to it.
    The page templates and all the rules: wiki `research/rules`; SOPHIE's prompt leads every new project there. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
 5d. **She proposes her own improvements.** When her tools, engines, data or instructions hold her back (a
    workaround, a proxy for what a tool cannot do, a missing feature, a misleading reply), she finishes the task

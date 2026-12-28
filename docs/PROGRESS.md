@@ -3,6 +3,28 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.30.1: a new research project starts at step 1
+
+- Setting the area of an ordinary project now sets step 1. Before, it stayed at step 0, which is not held to the steps, so a study could be set up
+  at once. Found by asking the installed SOPHIE to skip ahead in a throwaway project.
+- **The stop-or-go rule comes first** (from a review): the page needs all eight lines before a study is set up, not three. SOPHIE records the rule when
+  it is saved (`Project.bars`); saving the result with a changed rule is refused, and a result with no earlier rule says so.
+- **Runs before the rule show up:** `Project.reached` keeps when each step was reached, and the trial ledger is counted against it. The backtest's reply,
+  the prompt and the project's page say how many. Nothing is blocked, and runs that only check another run do not count.
+- **State:** `closed` is allowed at any step and needs a result line; closed before step 5 owes no methods page. `paper` needs everything up to
+  the validation and a Monitor strategy (projects held to the steps).
+- **Replies:** the next step is named only when this one's page is written; `project_update(step=)` returns the page template; without a wiki it says
+  to set `SOPHIE_WIKI_DIR` and asks for no page.
+- **Page checks:** table rows with only blanks or `<hints>` do not count, nor does an empty methods heading; `<0.3` is an answer; `-v2` in a name is left
+  out, and `role:` in a page's frontmatter decides what it is. The store refuses a step outside 0 to 9.
+- **Not done, on purpose:** gap objects with codes and severities (nothing would read them).
+- **Projects page redesigned** around the answer: the result line, then the conclusions page itself (read from the wiki, with Show all), then the other
+  pages, studies and runs. Counts that are zero and empty blocks are gone; Delete moved into Project details. The overview has fixed columns, the next
+  date of what is followed forward, and closed projects last. "Followed on paper" has a neutral dot: green read as "it works" beside a failed study.
+- **Text:** `mdRender` joins lines a file wrapped at a fixed width, and numbered lists hang. The bar above the research tabs no longer repeats the
+  sidebar's page links.
+- **Verified:** full suite and lint, with a test that walks one project from step 1 to 9; `/project check` on the real projects, still empty; a live try.
+
 ## 2026-12-28 — v0.30.0: research in nine steps; viewer pages made of parts
 
 - **Research steps** (`projects/steps.py`): a project has a `step` (1 to 9). Each step names what it leaves in the wiki; `project_update(step=)`

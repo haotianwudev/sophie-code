@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sophie_code.projects.research import METHODS_SECTIONS, PLAN_SECTIONS, TEST_LINES
+from sophie_code.projects.research import METHODS_SECTIONS, PLAN_SECTIONS, TEST_BAR, TEST_LINES
 
 STUDY_STEP = 5  # the first step that runs anything on the question
 
@@ -37,7 +37,7 @@ STEPS = (
          "the simple-test page with its result and decision", (("test", TEST_LINES),)),
     Step("Detailed research", "commit the full plan first; then sweep settings, combine signals, try ML; count every try",
          "the study records and a complete methods page", (("methods", METHODS_SECTIONS),)),
-    Step("Validation", "fair opponent, fresh data, where the profit comes from, someone else tries to break it; open the reserved data once",
+    Step("Validation", "fair opponent, fresh data, where the profit comes from, a fresh session given only the plan, the code and the data tries to break it; open the reserved data once",
          "the grade, on the conclusions page", (("conclusions", ()),)),
     Step("AI as a helper", "optional: dated text into a narrow score, beside the same strategy without AI; only results after the model's cutoff count",
          "a forward record"),
@@ -69,6 +69,58 @@ def unmet(pages: list[dict], step: int) -> list[tuple[str, str]]:
     return list(dict.fromkeys(x for n in range(1, step) for x in lacking(pages, n)))
 
 
+TEMPLATES = {
+    1: "## Question\n<what we want to know, why it might work, what would prove it wrong, is it worth it if true>\n\n"
+       "## How others did it\n| Source | Data | Method | Workflow | Validation | Result | Weak points |\n|---|---|---|---|---|---|---|\n\n"
+       "## Comparison and choice\n- **They agree on:**\n- **Our data can copy:**\n- **Nobody tested:**\n- **We choose:**",
+    4: "\n\n".join(f"## {s}" for s in METHODS_SECTIONS),
+    5: "\n".join(f"- **{s}:**" for s in TEST_BAR) + "\n- **Result and decision:** (filled in afterwards)",
+}
+
+
+def template(step: int) -> str:
+    """The page a step fills, with exactly the headings and labels the checks look for; "" when the step starts no page."""
+    page = {1: "plan", 4: "methods", 5: "simple-test"}.get(step)
+    return f"\n\nTemplate for topic '{page}':\n\n{TEMPLATES[step]}" if page else ""
+
+
+def early_runs(home, p) -> int:
+    """Designs run for this study before its stop-or-go rule was saved (from the trial ledger). They cannot be undone, so
+    this is said on the project's page and in the prompt, and is not a gap to fix. Checks of another run do not count."""
+    start = p.reached.get("1")
+    if not p.step or not start:
+        return 0
+    try:
+        from pathlib import Path
+
+        from sophie_code.quant.home import QuantHome
+        from sophie_code.quant.trials import TrialLedger
+
+        root = Path(home) / "quant"
+        ledger = TrialLedger(QuantHome(root=root, data_dir=root, qlib_python=root))
+        if not ledger.path.is_file():
+            return 0
+        saved = [b["at"] for b in p.bars.values() if b["at"] >= start]  # a rule kept in SOPHIE's own wiki has no such record: the step counts
+        end = min(saved or [at for n, at in p.reached.items() if int(n) >= STUDY_STEP] or ["9999"])
+        return ledger.count_between(p.slug, start, end)
+    except ImportError:
+        return 0
+
+
+def early_note(home, p) -> str:
+    n = early_runs(home, p)
+    return f"{n} design(s) were run before the stop-or-go rule was saved: say so in the conclusions." if n else ""
+
+
+def run_note(home, slug: str | None) -> str:
+    """For the reply of a backtest or sweep: the note above, while the project is not past its simple test."""
+    from sophie_code.projects.store import ProjectStore
+
+    p = ProjectStore(home).get(slug) if slug else None
+    note = early_note(home, p) if p and 0 < p.step <= STUDY_STEP else ""
+    return f"\n\n**The project is at {title(p.step)}.** {note} Write the rule first (project_research_save topic 'simple-test')." if note else ""
+
+
 def study_gate(settings) -> str:
     slug = getattr(settings, "project", None)
     if not slug:
@@ -76,13 +128,26 @@ def study_gate(settings) -> str:
     from sophie_code.projects.store import ProjectStore
 
     p = ProjectStore(settings.home).get(slug)
-    if p is None or not 0 < p.step < STUDY_STEP:
+    if p is None or not 0 < p.step <= STUDY_STEP:
         return ""
+    if p.step == STUDY_STEP:
+        from pathlib import Path
+
+        from sophie_code.projects.research import pages_by_project, wikis
+
+        stores = wikis(settings, Path.cwd())
+        if stores[""] is None:
+            return ""
+        tests = [x for x in pages_by_project(stores, slug).get(slug, []) if x["role"] == "test"]
+        if any(not set(TEST_BAR) & set(x["missing"]) for x in tests):
+            return ""
+        return ("Error: write the stop-or-go rule before anything runs: project_research_save(topic='simple-test') with "
+                + ", ".join(TEST_BAR) + ".")
     return (f"Error: this project is at {title(p.step)}. A study is set up from step {STUDY_STEP} (Simple test) on: finish the earlier steps, "
             f"then project_update(step={p.step + 1}).")
 
 
-def section(p, pages: list[dict]) -> dict | None:
+def section(p, pages: list[dict], home=None) -> dict | None:
     """The steps as a section of the project's page (extensions/viewer.py: sections)."""
     if not p.step:
         return None
@@ -91,5 +156,8 @@ def section(p, pages: list[dict]) -> dict | None:
     for n, s in enumerate(STEPS, 1):
         gone = lacking(pages, n) if n <= p.step else []
         state = "now" if n == p.step and not done else "later" if n > p.step else "missing" if gone else "done"
-        rows.append([str(n), s.name, {"state": state}, "; ".join(a for a, _ in gone) if state == "missing" else s.leaves])
+        says = "; ".join(a for a, _ in gone) if state == "missing" else s.leaves
+        if n == STUDY_STEP and home is not None and (note := early_note(home, p)):
+            says += ". " + note
+        rows.append([str(n), s.name, {"state": state}, says])
     return {"id": "steps", "title": "Research steps", "kind": "table", "columns": ["", "step", "state", "what it leaves"], "rows": rows}

@@ -18,6 +18,7 @@ VALID_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 # "## 2026-12-24 07:52 — summary"; hand edits with "-" or "–", or a date without a time, count too.
 ENTRY_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?) +[—–-] +(.*)$", re.M)
 MAX_THREADS = 200
+LAST_STEP = 9  # projects/steps.py STEPS
 _LOCK = threading.Lock()
 
 
@@ -59,6 +60,8 @@ class Project:
     outcome: str = ""                # one line: what came out of it so far
     monitors: list[str] = field(default_factory=list)     # its strategies on the Monitor tab, by card id
     step: int = 0                    # where the research is, 1..9 (projects/steps.py); 0: not held to the steps
+    reached: dict = field(default_factory=dict)           # {"5": when that step was reached}; starts over with step 1
+    bars: dict = field(default_factory=dict)              # {wiki path of a stop-or-go page: {"at", "sha"}}: its rule, as saved before the result
     views: list[str] = field(default_factory=list)        # optional parts of its area's tab this project uses
 
 
@@ -143,6 +146,10 @@ class ProjectStore:
             raise ProjectError(f"state is one of {', '.join(STATES)}")
         if changes.get("kind") and not VALID_SLUG.match(changes["kind"]):
             raise ProjectError("kind is an area's name in lowercase, e.g. options")
+        if (step := changes.get("step")) is not None:
+            if type(step) is not int or not 0 <= step <= LAST_STEP:
+                raise ProjectError(f"step is 1 to {LAST_STEP} (0: not held to the steps)")
+            p.reached = {"1": now()} if step == 1 else {**(p.reached or ({"1": now()} if step else {})), **({str(step): now()} if step and str(step) not in p.reached else {})}
         if changes.get("monitors"):
             changes["monitors"] = list(dict.fromkeys(m.strip() for m in changes["monitors"] if m.strip()))
         for k, v in changes.items():

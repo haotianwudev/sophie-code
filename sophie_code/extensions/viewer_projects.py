@@ -15,26 +15,26 @@ let LIST = [], PROBLEMS = [], CARDS = null;
 const followed = () => CARDS ||= fetch("/api/monitor").then(r => r.ok ? r.json() : {cards: []}).then(r => Object.fromEntries((r.cards || []).map(c => [c.id, c]))).catch(() => ({}));
 const card = (label, html, n) => `<div class="card"><div class="label">${label}${n == null ? "" : ` (${n})`}</div>${html}</div>`;
 const fold = (label, html) => `<details class="card"><summary class="label" style="margin:0">${label}</summary><div style="margin-top:10px">${html}</div></details>`;
-const areas = () => [...new Set(LIST.map(p => p.area))].map(a => [a, LIST.filter(p => p.area === a)]);
+const areas = () => [...new Set(LIST.map(p => p.area))].map(a => [a, LIST.filter(p => p.area === a).sort((x, y) => (x.state === "closed") - (y.state === "closed"))]);  // closed ones last
 function drawList(slug) {
   const el = document.getElementById("projList");
   el.innerHTML = `<button class="item${slug ? "" : " active"}" data-slug=""><span class="t">All projects</span><span class="m">${LIST.length} projects${PROBLEMS.length ? ` · ${PROBLEMS.length} to connect` : ""}</span></button>` +
     areas().map(([a, ps]) => `<div class="label">${esc(a)}</div>` + ps.map(p => `<button class="item${p.slug === slug ? " active" : ""}" data-slug="${esc(p.slug)}"><span class="t">${esc(p.name)}</span>` +
-      `<span class="m">${p.kind ? esc(p.state) + " · " : ""}${p.runs} runs · ${p.updated.slice(0, 10)}</span></button>`).join("")).join("");
+      `<span class="m">${p.kind ? statusBadge(p.state) + (p.step && p.state === "active" ? ` · step ${p.step}` : "") : "updated " + p.updated.slice(0, 10)}</span></button>`).join("")).join("");
   el.querySelectorAll(".item").forEach(b => b.onclick = () => go(b.dataset.slug));
 }
 function monitorCell(p, cards) {
-  return p.monitors.map(m => cards[m] ? `<a class="link" href="/monitor?id=${encodeURIComponent(m)}">${statusBadge(cards[m].status)}</a>${cards[m].overdue ? ' <span class="late">overdue</span>' : ""}` : esc(m)).join("<br>") || "–";
+  return p.monitors.map(m => cards[m] ? `<a class="link" href="/monitor?id=${encodeURIComponent(m)}">${statusBadge(cards[m].status)}</a>${cards[m].overdue ? ' <span class="late">overdue</span>' : ""}${cards[m].next ? `<div class="muted">next ${esc(cards[m].next[0])}</div>` : ""}` : esc(m)).join("<br>") || "–";
 }
 // The project list's columns; `when`: only for research areas (true) or only for the others (false).
 const COLUMNS = [
-  {name: "project", html: p => `<a href="/projects?slug=${esc(p.slug)}" class="link go" data-slug="${esc(p.slug)}"><strong>${esc(p.name)}</strong></a>`},
-  {name: "state", when: true, html: p => statusBadge(p.state) + (p.step && p.state === "active" ? `<div class="muted">step ${p.step} of 9</div>` : "")},
-  {name: "result so far", when: true, style: "min-width:180px", html: p => esc(p.outcome || "–")},
-  {name: "followed forward", when: true, html: (p, cards) => monitorCell(p, cards)},
-  {name: "wiki", when: true, html: p => p.pages.map(x => `<a class="link" href="${pageUrl(x)}" title="${esc(x.title)}">${esc(x.label)}</a>`).join("<br>") || "–"},
+  {name: "project", html: p => `<a href="/projects?slug=${esc(p.slug)}" class="link go" data-slug="${esc(p.slug)}"><strong>${esc(p.name)}</strong></a><div class="muted lines2">${p.kind ? esc(p.description) : ""}</div>`, w: "24%"},
+  {name: "state", when: true, html: p => statusBadge(p.state) + (p.step && p.state === "active" ? `<div class="muted">step ${p.step} of 9</div>` : ""), w: "14%"},
+  {name: "result so far", when: true, html: p => `<div style="min-width:210px">${esc(p.outcome || "–")}</div>`},
+  {name: "followed forward", when: true, html: (p, cards) => monitorCell(p, cards), w: "13%"},
+  {name: "read", when: true, w: "11%", html: p => p.pages.filter(x => ["conclusions", "methods"].includes(x.role)).map(x => `<a class="link" href="${pageUrl(x)}" title="${esc(x.title)}">${esc(x.label)}</a>`).join("<br>") || "–"},
   {name: "latest", when: false, html: p => esc(p.latest || p.description)},
-  {name: "runs", num: true, html: p => p.runs.toLocaleString("en-US")},
+  {name: "runs", num: true, w: "7%", html: p => p.runs ? p.runs.toLocaleString("en-US") : "–"},
 ];
 async function overview() {
   const el = document.getElementById("detail");
@@ -63,7 +63,8 @@ async function load(keepDetail) {
 addEventListener("popstate", route);
 // ---- one project's page: its parts, top to bottom. A new part is one more entry; `{p, here}`: the project, and whether it is
 // still the one on screen. A part from Python (the core's steps, a plugin's ViewerTab.sections) needs no entry: "sections" draws them.
-const HEAD_NUMBERS = p => [["Runs", p.runs_total.toLocaleString("en-US")], p.kind && ["Studies", p.studies.length], ["Wiki pages", p.pages.length], ["Progress entries", p.progress.length]];
+// How much there is, each leading to its part below; what there is none of is left out: [label, count, part].
+const HEAD_NUMBERS = p => [["studies", p.studies.length, "studies"], ["backtest runs", p.runs_total, "runs"], ["wiki pages", p.pages.length, "wiki"], ["progress entries", p.progress.length, "progress"], ["conversations", p.threads.length, "conversations"]];
 const RUN_COLUMNS = p => [
   {name: "run", html: r => `<a class="link" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a>`},
   {name: "engine · data", html: r => `${esc(r.engine)} · ${esc(r.data)}`},
@@ -77,31 +78,47 @@ const codes = (xs, none) => xs.length ? xs.map(s => `<code>${esc(s)}</code>`).jo
 function headPart({p}) {
   const mine = PROBLEMS.filter(x => x.project === p.slug);
   return `<div class="card"><div class="head"><strong style="font-size:17px">${esc(p.name)}</strong>${p.kind ? `<span class="pill info">${esc(p.area)}</span> ${statusBadge(p.state)}` : ""}` +
-    `<span class="end">${p.tab ? `<a class="btn primary sm" href="${p.tab.path}?project=${esc(p.slug)}">Results in the ${esc(p.tab.name)} tab</a>` : ""}<button class="btn danger sm" id="delBtn" title="See what would be deleted, then confirm">Delete project…</button></span></div>` +
-    (p.outcome ? `<div style="margin-top:10px;font-size:14px"><strong>Result so far:</strong> ${esc(p.outcome)}</div>` : "") +
-    (p.description ? `<div class="text" style="margin-top:8px">${esc(p.description)}</div>` : "") +
+    `<span class="end">${p.tab ? `<a class="btn primary sm" href="${p.tab.path}?project=${esc(p.slug)}">Open in the ${esc(p.tab.name)} tab</a>` : ""}</span></div>` +
+    (p.outcome ? `<div class="result">${esc(p.outcome)}</div>` : "") +
+    (p.description ? `<div class="text" style="margin-top:10px;color:var(--text-soft)">${esc(p.description)}</div>` : "") +
     (mine.length ? `<div style="margin-top:8px">${mine.map(x => `<div class="late" style="font-weight:600">To connect: ${esc(x.problem)}</div>`).join("")}</div>` : "") +
-    kpis(HEAD_NUMBERS(p)) +
-    `<div class="muted" style="margin-top:10px">${esc(p.slug)} · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0, 10))}</div></div>`;
+    `<div class="facts">${HEAD_NUMBERS(p).filter(x => x && x[1]).map(([label, n, part]) => `<button data-go="${part}"><b>${n.toLocaleString("en-US")}</b> ${esc(n === 1 ? label.replace(/ies$/, "y").replace(/s$/, "") : label)}</button>`).join("")}</div></div>`;
+}
+const goTo = (_, box) => box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const to = document.querySelector(`[data-part="${b.dataset.go}"]`); if (to) { to.querySelectorAll(":scope > details").forEach(d => d.open = true); to.scrollIntoView({behavior: "smooth", block: "start"}); } });
+// The conclusions page itself, from the wiki: what a finished project is for.
+const conclusions = p => p.pages.find(x => x.role === "conclusions");
+const conclusionsPart = ({p}) => { const x = conclusions(p); return x ? `<div class="card wraps"><div class="head"><span class="label" style="margin:0">Conclusions</span><span class="end"><a class="link" href="${pageUrl(x)}">Open in the wiki</a></span></div>` +
+  `<div class="text clamp" id="concl"><div class="muted">Loading…</div></div><button class="btn sm" id="conclMore" style="margin-top:10px" hidden>Show all</button></div>` : ""; };
+async function drawConclusions({p, here}, box) {
+  const x = conclusions(p), r = await fetch(`/api/page?${x.wiki ? "wiki=" + x.wiki + "&" : ""}path=${encodeURIComponent(x.path)}`).then(a => a.json());
+  if (!here()) return;
+  const el = box.querySelector("#concl"), more = box.querySelector("#conclMore");
+  el.innerHTML = r.error ? `<div class="err">${esc(r.error)}</div>` : mdRender(r.body, {wikilink: (path, t) => `<a class="link" href="${pageUrl({wiki: x.wiki, path: path.split("#")[0]})}">${t || path}</a>`});
+  const long = el.scrollHeight > el.clientHeight + 40;
+  el.classList.toggle("clamp", long); more.hidden = !long;
+  more.onclick = () => { more.textContent = el.classList.toggle("clamp") ? "Show all" : "Show less"; };
 }
 async function drawForward({p, here}) {
   const cards = await followed(), box = document.getElementById("forward");
   if (box && here()) { box.className = ""; box.innerHTML = p.monitors.map(m => { const c = cards[m]; return !c ? `<div class="err">${esc(m)}: not on the Monitor tab</div>` :
-      `<div style="margin-bottom:8px"><a class="link" href="/monitor?id=${encodeURIComponent(m)}"><strong>${esc(c.name)}</strong></a> ${statusBadge(c.status)}${c.overdue ? ' <span class="late">overdue</span>' : ""}<div class="muted">${c.kpis.length ? `${esc(c.kpis[0][0])} ${esc(c.kpis[0][1])} · ` : ""}${c.next ? `next ${esc(c.next[0])}: ${esc(c.next[1])}` : ""}</div></div>`; }).join(""); }
+      `<div style="font-size:13.5px"><a class="link" href="/monitor?id=${encodeURIComponent(m)}"><strong>${esc(c.name)}</strong></a> &nbsp;${statusBadge(c.status)}${c.overdue ? ' <span class="late">overdue</span>' : ""}<div class="muted">${c.kpis.length ? `${esc(c.kpis[0][0])} ${esc(c.kpis[0][1])} · ` : ""}${c.next ? `next ${esc(c.next[0])}: ${esc(c.next[1])}` : ""}</div></div>`; }).join(""); }
 }
-const wikiPart = ({p}) => card("In the wiki", p.pages.length ? p.pages.map(x => `<div style="margin-bottom:8px"><a class="link" href="${pageUrl(x)}"><strong>${esc(x.title)}</strong></a>${x.role ? ` <span class="pill info">${esc(x.role)}</span>` : ""}` +
-      `<div class="muted">${esc(x.summary)}</div></div>`).join("") : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves findings as wiki pages (<code>project_research_save</code>) and they show here."
-        : "No wiki is configured (SOPHIE_WIKI_DIR): research summaries are wiki pages."}</div>`, p.pages.length);
+const wikiPart = ({p}) => { const x = conclusions(p), rest = p.pages.filter(y => y !== x);
+  if (x && !rest.length) return "";
+  return card(x ? "More in the wiki" : "In the wiki", rest.length ? `<div class="pagelist">` + rest.map(y => `<span class="pill info">${esc(y.role || "page")}</span><div style="min-width:0"><a class="link" href="${pageUrl(y)}"><strong>${esc(y.title)}</strong></a>` +
+      `<div class="muted lines2" title="${esc(y.summary)}">${esc(y.summary)}</div></div>`).join("") + `</div>` : `<div class="muted">${p.has_wiki ? "None yet: SOPHIE saves findings as wiki pages (<code>project_research_save</code>) and they show here."
+        : "No wiki is configured (SOPHIE_WIKI_DIR): research summaries are wiki pages."}</div>`, rest.length); };
 const studiesPart = ({p}) => p.studies_error ? `<div class="card err">${esc(p.studies_error)}</div>` : p.studies.length ? `<div class="card wraps"><div class="label">Studies (${p.studies.length})</div>` + tableHtml([
   {name: "study", id: true, html: s => `<a class="link" href="${esc(s.href)}">${esc(s.name)}</a>`},
-  {name: "state", html: s => esc(String(s.status || "").replace(/[*_]+/g, " "))},
-  {name: "what", html: s => md(s.note)}], p.studies) + `</div>` : "";
+  {name: "state", html: s => { const t = String(s.status || "").replace(/\*+/g, "").replace(/_/g, " ").trim(); return stateLook(t) == null ? esc(t) : statusBadge(t); }},
+  {name: "what", style: "max-width:none", html: s => `<div class="lines2" title="${esc(s.note)}">${md(s.note)}</div>`}], p.studies) + `</div>` : "";
 const runsPart = ({p}) => p.runs_total ? `<div class="card"><div class="label">Newest runs</div>` +
   tableHtml(RUN_COLUMNS(p), p.runs.filter(r => !/#\d+$/.test(r.name || "")), "max-height:340px") +  // sweep trials (<study>#<n>) are in the Runs tab
   `<div style="margin-top:8px;font-size:12.5px"><a class="link" href="/runs?project=${encodeURIComponent(p.slug)}">All ${p.runs_total.toLocaleString("en-US")} in the Runs tab</a></div></div>` : "";
-const progressPart = ({p}) => card("Progress, newest first", p.progress.map((e, i) => `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary><strong>${esc(e.summary)}</strong> <span class="muted">${esc(e.when)}</span></summary>` +
+const progressPart = ({p}) => !p.progress.length && p.kind ? "" : card("Progress, newest first", p.progress.map((e, i) => `<details ${i === 0 ? "open" : ""} style="margin-bottom:10px"><summary><strong>${esc(e.summary)}</strong> <span class="muted">${esc(e.when)}</span></summary>` +
       `<div style="margin-top:6px;font-size:13px;line-height:1.55">${md(e.body)}</div></details>`).join("") || `<div class="muted">No progress saved yet.</div>`);
 function threadsPart({p}) {
+  if (!p.threads.length) return "";
   const threads = p.threads.length ? `<div class="table-wrap"><table><thead><tr><th>conversation</th><th>id</th><th>started</th><th>last</th></tr></thead><tbody>` +
       p.threads.map(t => `<tr><td><a href="#" class="conv link" data-id="${esc(t.id)}">${esc(t.title || "untitled")}</a></td><td>${esc(t.id)}</td><td>${day(t.started)}</td><td>${day(t.last)}</td></tr>`).join("") + `</tbody></table></div>` +
       `<div class="muted" style="margin-top:6px">Click one to read it here; reopen it in SOPHIE with <code>/resume</code> or <code>/project resume</code>.</div>` : `<div class="muted">No conversations yet.</div>`;
@@ -109,6 +126,7 @@ function threadsPart({p}) {
 }
 function notebooklmPart({p}) {
   const b = p.bundle, fileUrl = f => `/projects/file?slug=${encodeURIComponent(p.slug)}&path=${encodeURIComponent(f.path)}`, files = p.notebooklm_files || [], nbs = p.notebooks || [];
+  if (!b && !files.length && !nbs.length) return "";
   const bundle = b ? `<div class="muted" style="margin-bottom:8px"><code>${esc(b.path)}</code> · compiled ${day(b.compiled)}${b.stale ? " · <strong>out of date</strong>: the project changed since" : ""} · refresh with <code>/project bundle</code></div>` +
       `<div style="font-size:13px;margin-bottom:6px">Sent to NotebookLM: ${b.sent && b.sent.length ? b.sent.map(x => `<strong>${esc(x.notebook)}</strong> <span class="muted">${day(x.added)}</span>`).join(", ") : `<span class="muted">not yet</span>`}` +
       ` · <a class="btn sm" href="/projects/bundle?slug=${encodeURIComponent(p.slug)}" target="_blank">Open full bundle.md ↗</a></div><details><summary style="font-size:13px">Preview</summary><pre class="box">${esc(b.preview)}</pre></details>`
@@ -119,16 +137,17 @@ function notebooklmPart({p}) {
   return fold(`NotebookLM: research bundle, ${nbs.length} notebook(s), ${files.length} file(s)`, bundle + nlm);
 }
 const PARTS = [
-  {id: "head", html: headPart, after: ({p}) => { document.getElementById("delBtn").onclick = () => confirmDelete(p.slug); }},
+  {id: "head", html: headPart, after: goTo},
   {id: "sections", html: ({p}) => p.sections.map(s => `<div data-section="${esc(s.id)}">${sectionHtml(s)}</div>`).join("")},
   {id: "forward", html: ({p}) => p.monitors.length ? `<div class="card"><div class="label">Followed forward</div><div id="forward" class="muted">Loading…</div></div>` : "", after: drawForward},
+  {id: "conclusions", html: conclusionsPart, after: drawConclusions},
   {id: "wiki", html: wikiPart},
   {id: "studies", html: studiesPart},
   {id: "runs", html: runsPart},
   {id: "progress", html: progressPart},
   {id: "conversations", html: threadsPart, after: ({p}, box) => box.querySelectorAll("a.conv").forEach(a => a.onclick = e => { e.preventDefault(); showConversation(p.slug, a.dataset.id); })},
   {id: "notebooklm", html: notebooklmPart},
-  {id: "skills", html: ({p}) => fold("Skills", `<div class="muted">Read at the start of every session: ${codes(p.skills, "none yet")}</div><div class="muted" style="margin-top:4px">This project's own: ${codes(p.project_skills, "none")}</div>`)},
+  {id: "details", after: ({p}) => { document.getElementById("delBtn").onclick = () => confirmDelete(p.slug); }, html: ({p}) => fold("Project details", `<div class="muted" style="margin-bottom:4px">Name <code>${esc(p.slug)}</code> · folder <code>${esc(p.folder || "?")}</code> · created ${esc(p.created.slice(0, 10))}</div>` + `<div class="muted">Read at the start of every session: ${codes(p.skills, "none yet")}</div><div class="muted" style="margin-top:4px">This project's own: ${codes(p.project_skills, "none")}</div><button class="btn danger sm" id="delBtn" style="margin-top:12px" title="See what would be deleted, then confirm">Delete project…</button>`)},
 ];
 async function show(slug) {
   const here = () => new URLSearchParams(location.search).get("slug") === slug;  // still this project once an answer arrives?

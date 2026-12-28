@@ -17,6 +17,7 @@ A page's name says its role: `...-conclusions` (what we know now), `...-methods`
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -26,7 +27,9 @@ TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 ROLES = ("conclusions", "methods", "program", "debates", "plan", "test", "trials")  # reading order; any other page follows
 METHODS_SECTIONS = ("Data", "Cleaning", "Signals and models", "Backtest and costs", "Tests", "Code and rerun", "Known limits")
 PLAN_SECTIONS = ("Question", "How others did it", "Comparison and choice")   # steps 1 to 3 (projects/steps.py)
-TEST_LINES = ("Known result to reproduce", "Go on if", "Stop if", "Result and decision")
+TEST_BAR = ("Known result to reproduce", "Plainest version of our idea", "Data used, data reserved", "Costs", "Smallest edge this data can show",
+            "Go on if", "Stop if", "Tries so far, this one included")        # written and saved before the test runs
+TEST_LINES = (*TEST_BAR, "Result and decision")
 
 
 def page_path(slug: str, topic: str) -> str:
@@ -41,9 +44,12 @@ def research_pages(store, slug: str) -> list:
     return sorted(pages, key=lambda p: (str(p.raw_frontmatter.get("date") or ""), p.path), reverse=True)
 
 
-def role(path: str) -> str:
-    """What a page is, by the last or the first word of its name: spx-methods, trials-risk-models."""
-    words = path.rsplit("/", 1)[-1].split("-")
+def role(path: str, said: str = "") -> str:
+    """What a page is: what it says itself (frontmatter `role:`), else the last or the first word of its name, a version
+    left out: spx-methods, trials-risk-models, spx-simple-test-v2."""
+    if said in ROLES:
+        return said
+    words = re.sub(r"-v?\d+$", "", path.rsplit("/", 1)[-1]).split("-")
     return next((w for w in (words[-1], words[0]) if w in ROLES), "")
 
 
@@ -57,27 +63,52 @@ def label(page: dict, pages: list[dict]) -> str:
 
 def missing_sections(body: str) -> list[str]:
     """The METHODS_SECTIONS a methods page does not have (a heading may say more: "## Data: what we used")."""
-    heads = [h.strip().lower() for h in re.findall(r"^##+ +(.+)$", body, re.M)]
-    return [s for s in METHODS_SECTIONS if not any(h.startswith(s.lower()) for h in heads)]
+    return [s for s in METHODS_SECTIONS if not any(h.startswith(s.lower()) and _written(t) for h, t in _sections(body))]
+
+
+def _sections(body: str) -> list[tuple[str, str]]:
+    """[(heading in lowercase, its text with everything below it), ...]"""
+    heads = list(re.finditer(r"^(##+) +(.+)$", body, re.M))
+    out = []
+    for i, h in enumerate(heads):
+        end = next((n.start() for n in heads[i + 1:] if len(n[1]) <= len(h[1])), len(body))
+        out.append((h[2].strip().lower(), body[h.end():end]))
+    return out
+
+
+def _hint(text: str) -> bool:
+    """Nothing, or a template's hint: <...> or (filled in afterwards). "<0.3" is an answer."""
+    return not text.strip() or bool(re.fullmatch(r"<[^<>]*>|\(filled in[^)]*\)", text.strip(), re.S))
 
 
 def _written(text: str) -> bool:
     """Is there more here than the page template: a hint in <...>, a label with nothing after it, a table with no rows?"""
     lines = [x.strip() for x in text.splitlines() if x.strip()]
-    rows = [x for x in lines if x.startswith("|")]
-    return len(rows) > 2 or any(not x.startswith(("|", "<", "#")) and not re.fullmatch(r"[-*] \*\*[^*]+\*\*:?\s*(<.*>)?", x) for x in lines)
+    rows = [x for x in lines if x.startswith("|")][2:]  # after the header and its rule
+    return any(not _hint(c) for x in rows for c in x.strip("|").split("|")) or any(not x.startswith(("|", "<", "#")) and not re.fullmatch(r"[-*] \*\*[^*]+\*\*:?\s*(<.*>)?", x) for x in lines)
 
 
 def missing_plan(body: str) -> list[str]:
     """The PLAN_SECTIONS a plan page does not have, or has only as an empty template."""
-    parts = re.split(r"^## +(.+)$", body, flags=re.M)
-    return [s for s in PLAN_SECTIONS if not any(h.strip().lower().startswith(s.lower()) and _written(t) for h, t in zip(parts[1::2], parts[2::2]))]
+    return [s for s in PLAN_SECTIONS if not any(h.startswith(s.lower()) and _written(t) for h, t in _sections(body))]
 
 
 def missing_test(body: str) -> list[str]:
     """The TEST_LINES of a stop-or-go page that are not filled in."""
-    said = {k.strip().lower(): v.strip() for k, v in re.findall(r"^\s*[-*] \*\*([^*:]+):?\*\*:?[ \t]*(.*)$", body, re.M)}
-    return [s for s in TEST_LINES if said.get(s.lower(), "")[:1] in ("", "<", "(")]
+    said = _labels(body)
+    return [s for s in TEST_LINES if _hint(said.get(s.lower(), ""))]
+
+
+def _labels(body: str) -> dict[str, str]:
+    """{label in lowercase: its text} of a list of `- **Label:** text`; the text may go on over several lines."""
+    parts = re.split(r"^[-*] \*\*([^*:]+):?\*\*:?|^#+ .*$", body, flags=re.M)
+    return {k.strip().lower(): v.strip() for k, v in zip(parts[1::2], parts[2::2]) if k}
+
+
+def bar_sha(body: str) -> str:
+    """A mark of the stop-or-go rule on the page (TEST_BAR, not the result), to see whether it was changed later."""
+    said = _labels(body)
+    return hashlib.sha256("\n".join(" ".join(said.get(s.lower(), "").split()) for s in TEST_BAR).encode()).hexdigest()[:16]
 
 
 MISSING = {"methods": missing_sections, "plan": missing_plan, "test": missing_test}  # by page role: what the page still lacks
@@ -92,14 +123,14 @@ def wikis(settings, cwd) -> dict:
     return {"": WikiStore(user) if user else None, "sophie": WikiStore(own) if own else None}
 
 
-def pages_by_project(stores: dict) -> dict[str, list[dict]]:
-    """Each project's pages in every wiki of `stores` ({key: store or None}), in reading order, without their text."""
+def pages_by_project(stores: dict, only: str = "") -> dict[str, list[dict]]:
+    """Each project's pages in every wiki of `stores` ({key: store or None}), in reading order, without their text; `only`: just that project's."""
     out: dict[str, list[dict]] = {}
     for key, store in stores.items():
         for p in store.load_pages().values() if store is not None else ():
             slug = str(p.raw_frontmatter.get("project") or "")
-            if slug:
-                r = role(p.path)
+            if slug and only in ("", slug):
+                r = role(p.path, str(p.raw_frontmatter.get("role") or ""))
                 out.setdefault(slug, []).append({"wiki": key, "path": p.path, "title": p.title, "summary": p.summary, "date": p.date, "role": r,
                                                  "missing": MISSING[r](p.body) if r in MISSING else []})
     for pages in out.values():
@@ -110,18 +141,20 @@ def pages_by_project(stores: dict) -> dict[str, list[dict]]:
 
 
 def save_research(store, slug: str, topic: str, title: str, summary: str, body: str,
-                  sources: list[str] | None = None, related: list[str] | None = None) -> str:
-    """Write (or rewrite) the project's summary page for `topic`; returns its wiki path."""
+                  sources: list[str] | None = None, related: list[str] | None = None, role: str = "") -> str:
+    """Write (or rewrite) the project's summary page for `topic`; returns its wiki path. `role`: one of ROLES, when the topic does not say it."""
     topic = topic.strip().lower()
     if not TOPIC.match(topic):
         raise ValueError("topic: lowercase letters, digits and dashes, e.g. rule-studies or notebooklm-explanation")
+    if role and role not in ROLES:
+        raise ValueError(f"role is one of {', '.join(ROLES)}")
     if len(body.strip()) < 40:
         raise ValueError("body: the summary itself (Markdown), not a pointer to a file")
     path = page_path(slug, topic)
     known = set(store.load_pages())
     store.write_page(path=path, title=title.strip(), body=body, page_type="synthesis", summary=summary.strip(),
                      labels=[LABEL], topics=[slug], related=[r for r in (related or []) if r in known],
-                     sources=sources or None, extra={"project": slug}, log_action="query",
+                     sources=sources or None, extra={"project": slug, **({"role": role} if role else {})}, log_action="query",
                      log_note=f"research summary for project {slug}: {title.strip()}")
     return path
 

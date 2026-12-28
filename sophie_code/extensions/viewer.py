@@ -619,10 +619,12 @@ function mdRender(text, opts = {}) {
     .replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;:])/g, "$1<em>$2</em>")
     .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, (m, p, t) => wl(p, t)).replace(/\[\[([^\]]+)\]\]/g, (m, p) => wl(p, ""))
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, `<a class="link" href="$2" target="_blank" rel="noopener">$1</a>`);
-  const out = []; let table = null;
+  const out = []; let table = null, fence = false;
   const lines = String(text ?? "").split("\n");
+  // A file wrapped at a fixed width is one paragraph: a long line goes on in the next, unless that starts something of its own.
+  const goesOn = (a, b) => !fence && b != null && a.length >= 80 && b.trim() && !/^\s*([-*] |\d+[.)] |#|\||>|```)/.test(b) && !mathBlockOpen(b);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    let line = lines[i];
     const block = mathBlockOpen(line) ? mathBlock(lines, i) : null;
     if (block) {
       if (table) { out.push(table + "</tbody></table></div>"); table = null; }
@@ -636,10 +638,13 @@ function mdRender(text, opts = {}) {
       table += `<tr>${cells.map(c => `<td>${inline(c)}</td>`).join("")}</tr>`; continue;
     }
     if (table) { out.push(table + "</tbody></table></div>"); table = null; }
+    if (/^\s*```/.test(line)) fence = !fence;
+    if (!/^#/.test(line)) while (goesOn(lines[i], lines[i + 1])) line += " " + lines[++i].trim();
     if (/^### /.test(line)) out.push(`<h4 style="margin:12px 0 4px">${inline(line.slice(4))}</h4>`);
     else if (/^## /.test(line)) out.push(`<h3 style="margin:16px 0 6px">${inline(line.slice(3))}</h3>`);
     else if (/^# /.test(line)) out.push(`<h2>${inline(line.slice(2))}</h2>`);
-    else if (/^\s*[-*] /.test(line)) out.push(`<div style="padding-left:14px">• ${inline(line.replace(/^\s*[-*] /, ""))}</div>`);
+    else if (/^\s*[-*] /.test(line)) out.push(`<div style="padding-left:14px;text-indent:-10px">• ${inline(line.replace(/^\s*[-*] /, ""))}</div>`);
+    else if (/^\d+[.)] /.test(line)) out.push(`<div style="padding-left:21px;text-indent:-17px;margin:3px 0">${inline(line)}</div>`);
     else out.push(line.trim() ? `<div>${inline(line)}</div>` : `<div style="height:6px"></div>`);
   }
   if (table) out.push(table + "</tbody></table></div>");
@@ -650,9 +655,11 @@ function stageStrip(stages, current) {
   return stages.map(s => `<span style="padding:2px 7px;border-radius:6px;font-size:11px;${s === current ? "background:var(--accent-soft);color:var(--accent);font-weight:700" : "color:var(--muted)"}">${esc(s)}</span>`).join("›");
 }
 // The state of a study, project or followed strategy, in one look on every tab.
-const STATE_LOOK = {accepted: "ok", ok: "ok", paper: "ok", rejected: "breach", breach: "breach", watch: "watch", waiting: "waiting", closed: "off", dropped: "off", done: "ok", missing: "breach", later: "off"};
+const STATE_LOOK = {accepted: "ok", ok: "ok", paper: "", rejected: "breach", breach: "breach", watch: "watch", waiting: "waiting", closed: "off", dropped: "off", done: "ok", missing: "breach", later: "off", lead: ""};
 const STATE_WORDS = {ok: "on track", watch: "watch", breach: "limit broken", waiting: "not started", paper: "followed on paper"};
-const statusBadge = s => s ? `<span class="st ${STATE_LOOK[s] || ""}"><i></i>${esc(STATE_WORDS[s] || String(s).replace(/_/g, " "))}</span>` : "";
+// A state may say more than its word ("dropped for now"): the first word gives the look.
+const stateLook = s => STATE_LOOK[s] ?? STATE_LOOK[String(s).toLowerCase().split(/[^a-z]/)[0]];
+const statusBadge = s => s ? `<span class="st ${stateLook(s) || ""}"><i></i>${esc(STATE_WORDS[s] || String(s).replace(/_/g, " "))}</span>` : "";
 const pageUrl = p => `/?${p.wiki ? "wiki=" + p.wiki + "&" : ""}page=${encodeURIComponent(p.path)}`;
 // The research project chosen in the bar under the header (tabs with a `kind`); await window.PROJECTS for its details.
 const PROJECT = new URLSearchParams(location.search).get("project") || "";
@@ -674,9 +681,9 @@ async function wikiPageHtml(p, link) {
 // ---- page parts: a new number, column or section is one more entry in a list ----
 // Headline numbers: [[label, value], ...]; an entry that is null or false is left out.
 const kpis = items => `<div class="kpis">${items.filter(Boolean).map(([label, value]) => `<div class="kpi"><b>${esc(value ?? "–")}</b><span>${esc(label)}</span></div>`).join("")}</div>`;
-// A table from its columns: [{name, html: row => ..., num, id, style}] (id: the row's name, never wrapped); `html` returns HTML, so it escapes its own text.
+// A table from its columns: [{name, html: row => ..., num, id, style, w}] (id: the row's name, never wrapped; w: its width, "20%"); `html` returns HTML, so it escapes its own text.
 const tableHtml = (columns, rows, style = "") => { const cols = columns.filter(Boolean);
-  return `<div class="table-wrap"${style ? ` style="${style}"` : ""}><table><thead><tr>${cols.map(c => `<th${c.num ? ' class="num"' : ""}>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>` +
+  return `<div class="table-wrap"${style ? ` style="${style}"` : ""}><table><thead><tr>${cols.map(c => `<th${c.num ? ' class="num"' : ""}${c.w ? ` style="width:${c.w}"` : ""}>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>` +
     rows.map(r => `<tr>${cols.map(c => `<td${c.num ? ' class="num"' : c.id ? ' class="id"' : ""}${c.style ? ` style="${c.style}"` : ""}>${c.html(r)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`; };
 // A page from its parts, in order: [{id, html: ctx => ..., after: ctx => ...}]. An empty part is left out; one that fails
 // says so in its place and the others still show. `after` runs once the page is there (clicks, late data).
@@ -1397,6 +1404,7 @@ _HEAD = r"""<!doctype html>
   .btn:hover:not(:disabled) { background: var(--panel-3); border-color: var(--border-strong); }
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn:focus-visible { outline: none; box-shadow: var(--ring); }
+  .btn[hidden] { display: none; }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn .ico { font-size: 13px; line-height: 1; opacity: .9; }
   .btn.primary { background: linear-gradient(135deg, var(--accent), var(--violet)); border-color: transparent; color: #fff;
@@ -1452,6 +1460,15 @@ _HEAD = r"""<!doctype html>
   .card.danger { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
   .head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .head .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .head .end a.link { font-size: 12.5px; font-weight: 600; }
+  .result { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 0 9px 9px 0; background: var(--accent-soft); font-size: 14.5px; line-height: 1.5; font-weight: 600; }
+  .facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+  .facts button { all: unset; cursor: pointer; } .facts button:hover, .facts button:focus-visible { color: var(--accent); text-decoration: underline; } .facts b { color: var(--text); font-size: 13.5px; }
+  .lines2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .clamp { max-height: 460px; overflow: hidden; position: relative; }
+  .clamp::after { content: ""; position: absolute; inset: auto 0 0 0; height: 70px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
+  .pagelist { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 14px; align-items: baseline; font-size: 13px; }
+  .pagelist .pill { justify-content: center; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
   .kpi { flex: 1; min-width: 110px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; }
   .kpi b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
@@ -1485,7 +1502,7 @@ _HEAD = r"""<!doctype html>
   :root { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }
   [data-theme="light"] { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; }
   nav.tabs .gap { width: 1px; margin: 5px 5px; background: var(--border-strong); }
-  .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .st i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--accent); }
   .st.ok i { background: var(--green); } .st.watch i { background: var(--amber); } .st.breach i { background: var(--red); }
   .st.waiting i { background: none; box-shadow: inset 0 0 0 2px var(--muted); } .st.off i { background: var(--border-strong); }
@@ -1519,7 +1536,6 @@ _PROJECT_BAR = r"""<div id="projbar" data-kind="__KIND__" data-path="__PATH__"><
     const p = list.find(x => x.slug === current), chip = (href, name, on, cls) => `<a class="chip${on ? " active" : ""}${cls}" href="${href}">${esc(name)}</a>`;
     if (list.length) bar.innerHTML = `<div class="chips">${list.length > 1 ? chip(path, "All projects", !current, "") : ""}${list.map(x => chip(`${path}?project=${x.slug}`, x.name, x.slug === current, x.state === "closed" ? " closed" : "")).join("")}</div>` +
       (p ? `<div class="about"><span>${statusBadge(p.state)}</span>${p.outcome ? `<span>${esc(p.outcome)}</span>` : ""}<span><a class="link" href="/projects?slug=${p.slug}">project page</a></span>` +
-        p.pages.map(x => `<span><a class="link" href="/?${x.wiki ? "wiki=" + x.wiki + "&" : ""}page=${encodeURIComponent(x.path)}">${esc(x.label)}</a></span>`).join("") +
         p.monitors.map((m, i) => `<span><a class="link" href="/monitor?id=${encodeURIComponent(m)}">followed forward${p.monitors.length > 1 ? " " + (i + 1) : ""}</a></span>`).join("") + `</div>` : "");
     return {list, current, project: p || null, error: ""};
   }).catch(err => {

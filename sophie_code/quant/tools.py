@@ -14,6 +14,7 @@ import json
 
 from langchain_core.tools import tool
 
+from sophie_code.projects.steps import run_note
 from sophie_code.quant import datasets, engines, runner, setup, tearsheet
 from sophie_code.quant import sweep as sweep_mod
 from sophie_code.quant.home import QuantHome
@@ -155,7 +156,7 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
             return f"Error: {exc}"
         except RuntimeError as exc:
             return f"The engine failed: {exc}"
-        return runner.format_run(run, home)
+        return runner.format_run(run, home) + run_note(home.root.parent, project)
 
     @tool
     def sweep(spec: dict | str, grid: dict, oos_start: str = "", objective: str = "sharpe", n_trials: int = 0,
@@ -175,7 +176,7 @@ def make_tools(home: QuantHome, project: str | None = None) -> list:
             return f"Error: {exc}"
         except RuntimeError as exc:
             return f"The engine failed: {exc}"
-        return sweep_mod.format_sweep(res, home)
+        return sweep_mod.format_sweep(res, home) + run_note(home.root.parent, project)
 
     @tool
     def runs(action: str = "list", ids: list[str] | None = None, name: str = "", engine: str = "",

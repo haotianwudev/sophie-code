@@ -19,7 +19,7 @@ from langchain_core.tools import tool
 
 from sophie_code.extensions.plugins import Plugin, PluginContext
 from sophie_code.projects import steps
-from sophie_code.projects.store import ProjectError, ProjectStore
+from sophie_code.projects.store import ProjectError, ProjectStore, now
 
 PROGRESS_IN_PROMPT = 2500   # characters of the latest progress entry shown in the prompt
 EARLIER_IN_PROMPT = 6       # earlier entries listed by headline
@@ -42,17 +42,25 @@ def user_wiki(settings, cwd):
 
 
 RULES_PAGE = "research/rules"  # in SOPHIE's own wiki
-RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read) and follow its nine steps, starting with project_update(step=1): the "
+RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read) and follow its nine steps, starting at step 1: the "
                   "question, how others did it (data, method, workflow, validation), compare and choose, data check, a simple stop-or-go test, "
                   "then the detailed research.")
 
 
-def step_text(p, pages: list[dict]) -> str:
+STOP = " If the answer is no, stop here: write why on the conclusions page, then project_update(state='closed', outcome=...)."
+NO_WIKI = "there is no wiki to keep the research pages in: set SOPHIE_WIKI_DIR in SOPHIE's .env (ask the user), then /reload"
+
+
+def step_text(p, pages: list[dict], has_wiki: bool = True) -> str:
     """Where the research is and what the step still has to leave, for the prompt and project_update's reply."""
     s, gone = steps.STEPS[p.step - 1], steps.lacking(pages, p.step)
+    if not has_wiki:
+        return f"Research {steps.title(p.step)}. First: {NO_WIKI}."
     return (f"Research {steps.title(p.step)}. Do: {s.do}. It leaves: {s.leaves}."
             + (" Still to write: " + "; ".join(f"{a} → {b}" for a, b in gone) + "." if gone else "")
-            + (f" Then project_update(step={p.step + 1})." if p.step < len(steps.STEPS) else "") + f" How, with templates: `{RULES_PAGE}` in your own wiki.")
+            + (f" Its page is written: next, project_update(step={p.step + 1})." if not gone and s.needs else
+               f" When it is done: project_update(step={p.step + 1})." if not gone and p.step < len(steps.STEPS) else "")
+            + (STOP if p.step <= 7 else "") + f" How, with templates: `{RULES_PAGE}` in your own wiki.")
 
 
 def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
@@ -84,12 +92,13 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
         lines.append("\nNo progress saved yet: this is the project's first session.")
     from sophie_code.projects.research import METHODS_SECTIONS, pages_by_project, wikis
 
-    pages = pages_by_project(wikis(settings, cwd)).get(slug, [])
+    stores = wikis(settings, cwd)
+    has_wiki, pages = stores[""] is not None, pages_by_project(stores, slug).get(slug, [])
     lines.append("\n**Research summaries go in the wiki, one copy each**: findings, NotebookLM's explanation, a "
                  "study's write-up are saved with project_research_save (a `synthesis` page), never as a file in "
                  "the project folder; the viewer's Projects tab shows the wiki page.")
     if p.kind:
-        lines.append(f"**{step_text(p, pages)}**" if p.step and p.state == "active" else
+        lines.append(f"**{step_text(p, pages, has_wiki)}**" if p.step and p.state == "active" else
                      f"A new study here starts at step 1 of the nine steps (`{RULES_PAGE}`): project_update(step=1, state='active').")
         lines.append("A research project keeps two pages current: topic `conclusions` (what we know now) and topic `methods`, the "
                      f"technical record, with the sections {', '.join(METHODS_SECTIONS)}. After a study: rewrite both where they "
@@ -97,7 +106,9 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
                      f"`{RULES_PAGE}` in your own wiki.")
         from sophie_code.projects.check import project_gaps
 
-        if gaps := project_gaps(p, pages):
+        if note := steps.early_note(settings.home, p):
+            lines.append(note)
+        if gaps := project_gaps(p, pages, has_wiki=has_wiki):
             lines.append("**Still missing in this project** (`/project check`): " + "; ".join(f"{a} → {b}" for a, b in gaps))
     if pages:
         lines.append("This project's research pages: " + "; ".join(f"`{x['path']}` ({x['title']}{', in your own wiki' if x['wiki'] else ''})" for x in pages[:12]))
@@ -131,7 +142,12 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
     def wiki_pages() -> list[dict]:
         from sophie_code.projects.research import pages_by_project, wikis
 
-        return pages_by_project(wikis(settings, cwd)).get(slug, [])
+        return pages_by_project(wikis(settings, cwd), slug).get(slug, [])
+
+    def has_wiki() -> bool:
+        from sophie_code.projects.research import wikis
+
+        return wikis(settings, cwd)[""] is not None
 
     @tool
     def project_progress(summary: str, done: list[str] | None = None, next_steps: list[str] | None = None,
@@ -155,7 +171,7 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         portfolio: which viewer tab shows its results), state (active, paper = rules frozen and followed forward,
         closed), outcome (one line: what came out of it so far) and monitors (the ids of its strategies on the
         viewer's Monitor tab; the whole list), step (1 to 9: where the research is; a step is refused until the
-        ones before it have left their wiki pages, and 1 starts a new study). An empty argument changes nothing; to empty a field, name it in
+        ones before it have left their wiki pages, and 1 starts a new study; setting the area of a new project starts at 1). An empty argument changes nothing; to empty a field, name it in
         clear (description, area, outcome, monitors)."""
         fields = {"description": "description", "area": "kind", "outcome": "outcome", "monitors": "monitors"}
         if wrong := [c for c in clear or [] if c not in fields]:
@@ -167,9 +183,23 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
                 return f"Error: step is 1 to {len(steps.STEPS)}"
             if not kind:
                 return "Error: only research has steps: set its area too, project_update(area=..., step=1)"
+            if step > 1 and not has_wiki():
+                return f"Error: {NO_WIKI}. Nothing was changed."
             if step > p.step and (gone := steps.unmet(wiki_pages(), step)):
                 return (f"Error: not yet {steps.title(step)}. Earlier steps left undone: " + "; ".join(f"{a} → {b}" for a, b in gone)
                         + ". Nothing was changed.")
+        to, result = state.strip().lower(), " ".join(outcome.split()) or ("" if "outcome" in (clear or []) else p.outcome)
+        if kind and to in ("paper", "closed") and to != p.state:
+            if not result:
+                return f"Error: say what came out of it (outcome=, one line) to set it to {to}. Nothing was changed."
+            if to == "paper" and (step or p.step):  # rules frozen: everything up to the validation is there, and a card follows it
+                gone = steps.unmet(wiki_pages(), 8) if has_wiki() else []
+                if not (p.monitors if monitors is None else monitors):
+                    gone.append(("no strategy on the Monitor tab", "monitors=[...]"))
+                if gone:
+                    return "Error: not ready to be followed forward: " + "; ".join(f"{a} → {b}" for a, b in gone) + ". Nothing was changed."
+        if kind and not p.kind and not step:
+            step = 1  # an ordinary project becomes research: it is held to the steps from here on
         new_area = bool(area.strip()) and area.strip().lower() != p.kind
         names = list(p.skills)
         known = _skills(settings, cwd)
@@ -189,7 +219,7 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         if p.kind:
             out += f" Area {p.kind}, {p.state}. Result: {p.outcome or 'not written yet (outcome=)'}."
         if step:
-            out += " " + step_text(p, wiki_pages())
+            out += " " + step_text(p, wiki_pages(), has_wiki()) + steps.template(step)
         elif new_area:
             out += " " + RESEARCH_START
         return out + (f" Not found (not added): {', '.join(missing)}." if missing else "")
@@ -241,24 +271,39 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
 
     @tool
     def project_research_save(topic: str, title: str, summary: str, body: str, sources: list[str] | None = None,
-                              related: list[str] | None = None) -> str:
+                              related: list[str] | None = None, role: str = "") -> str:
         """Save a research summary of this project (a study's findings, NotebookLM's explanation of the
         bundle, what was learned) as a page in the user's wiki: `synthesis/<project>-<topic>`, marked as this
         project's. It is the only copy: don't also write it to a file in the project folder; the Projects tab
         and the Wiki tab both show this page. Saving the same topic again rewrites the page. topic: lowercase
         with dashes (plan, simple-test, methods, conclusions, or a name such as rule-studies). summary: one sentence. body: the Markdown summary
-        ($...$ math is fine). sources: where it came from (run ids, notebook, files). related: wiki paths."""
+        ($...$ math is fine). sources: where it came from (run ids, notebook, files). related: wiki paths. role: only when the topic does not end in what the page is: conclusions, methods, plan, test
+        (e.g. topic simple-test-momentum, role test). Save a simple-test page with its rule before the test runs, and
+        again with the result: the rule cannot change then."""
+        from sophie_code.projects import research
         from sophie_code.projects.research import save_research
 
         wiki = user_wiki(settings, cwd)
         if wiki is None:
             return "Error: no wiki (set SOPHIE_WIKI_DIR): research summaries are saved as wiki pages."
         try:
-            path = save_research(wiki, slug, topic, title, summary, body, sources, related)
+            path, p, note = research.page_path(slug, topic.strip().lower()), store.get(slug), ""
+            if p.step and research.role(path, role) == "test":  # the rule is fixed before the result is known
+                gone, sha, old = research.missing_test(body), research.bar_sha(body), p.bars.get(path)
+                if "Result and decision" not in gone:
+                    if old and old["sha"] != sha:
+                        return ("Error: the rule on this page is not the one saved before the test. Keep those lines as they were and add only "
+                                f"the result, or test the new rule on a page of its own (topic {topic}-2). Nothing was changed.")
+                    note = "" if old else " This rule was not saved before its result: say so in the conclusions."
+            path = save_research(wiki, slug, topic, title, summary, body, sources, related, role)
+            if p.step and research.role(path, role) == "test" and gone == ["Result and decision"] and (not old or old["sha"] != sha):
+                store.update(slug, bars={**p.bars, path: {"at": now(), "sha": sha}})
+                note = " The rule is recorded: it cannot change once the result is in."
         except (ValueError, OSError) as exc:
             return f"Error: {exc}"
         return (f"Saved [[{path}|{title.strip()}]] in the wiki ({wiki.root}). It shows in the Projects tab under "
-                "Research. Note it in project_progress (the page path, not a copy).")
+                "Research. Note it in project_progress (the page path, not a copy)." + note
+                + (" " + step_text(p, wiki_pages()) if p.step and p.state == "active" else ""))
 
     return [project_progress, project_update, project_skill_save, project_bundle, project_research_save]
 

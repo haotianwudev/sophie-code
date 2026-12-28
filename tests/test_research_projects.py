@@ -146,7 +146,7 @@ def test_a_broken_study_list_does_not_take_the_page_down(home):
 
 
 def test_a_page_is_named_by_its_last_or_first_word():
-    names = {"spx-methods": "methods", "trials-risk-models": "trials", "puts-research-plan": "plan", "spx-methods-draft": "", "plan-notes-conclusions": "conclusions"}
+    names = {"spx-methods": "methods", "trials-risk-models": "trials", "puts-research-plan": "plan", "spx-methods-draft": "", "spx-simple-test-v2": "test", "plan-notes-conclusions": "conclusions"}
     assert {n: research.role("synthesis/" + n) for n in names} == names
 
 
@@ -173,7 +173,7 @@ def test_a_new_project_is_led_to_the_rules_and_a_research_project_to_its_gaps(ho
     assert "If this project is research" in prompt() and plugin.RULES_PAGE in prompt()
     assert plugin.RULES_PAGE in tools["project_update"].invoke({"area": "options"})  # says what comes next, once
     assert plugin.RULES_PAGE not in tools["project_update"].invoke({"area": "options", "outcome": "x"})
-    assert "no methods page in the wiki" in prompt()
+    assert "step 1 of 9" in prompt() and "no plan page in the wiki" in prompt()
     assert "its methods page lacks: Cleaning" in _project(home, wikis, "puts")[1]()
 
 
@@ -203,8 +203,14 @@ Does it work, and why?
 """
 TEST = """## Simple test: x
 - **Known result to reproduce:** 0.5 in the paper
+- **Plainest version of our idea:** buy the losers
+- **Data used, data reserved:** 2000 to 2015; 2016 on is kept
+- **Costs:**
+  10 basis points a trade
+- **Smallest edge this data can show:** 0.25
 - **Go on if:** 0.3
-- **Stop if:** below 0.3
+- **Stop if:** <0.3
+- **Tries so far, this one included:** 1
 - **Result and decision:** (filled in afterwards)
 """
 
@@ -213,6 +219,8 @@ def test_a_page_that_is_only_the_template_counts_as_missing():
     assert research.missing_plan(PLAN) == []
     empty = PLAN.replace("| A paper | US stocks |\n", "").replace("Does it work, and why?", "<What we want to know.>").replace("the simple one", "<direction>")
     assert research.missing_plan(empty) == list(research.PLAN_SECTIONS)
+    assert research.missing_plan(PLAN.replace("| A paper | US stocks |", "| | |\n| <link> | <years> |")) == ["How others did it"]
+    assert research.missing_sections("## Data\n\n## Cleaning\n\n### Prices\nNone removed.")[:2] == ["Data", "Signals and models"]
     assert research.missing_test(TEST) == ["Result and decision"] and research.missing_test("") == list(research.TEST_LINES)
     assert research.missing_test(TEST.replace("(filled in afterwards)", "0.4, go on")) == []
 
@@ -224,7 +232,7 @@ def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypa
 
     (tmp_path / "w" / "wiki").mkdir(parents=True)
     user, ps = WikiStore(tmp_path / "w"), ProjectStore(home)
-    monkeypatch.setattr(research, "wikis", lambda settings, cwd: {"": user})
+    monkeypatch.setattr(research, "wikis", lambda settings, cwd: {"": user, "sophie": None})
     settings = SimpleNamespace(home=home, project="notes", wiki_dir=None, self_wiki_dir=None)
     update = next(t for t in plugin.make_tools(ps, "notes", settings, tmp_path) if t.name == "project_update")
     say = lambda **kw: update.invoke(kw)  # noqa: E731
@@ -232,13 +240,17 @@ def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypa
 
     assert "only research has steps" in say(step=1) and ps.get("notes").step == 0
     assert "step 1 of 9: Question" in say(area="options", step=1) and "no plan page" in say(step=2)
+    ps.create("fresh")
+    fresh = next(t for t in plugin.make_tools(ps, "fresh", settings, tmp_path) if t.name == "project_update")
+    assert "step 1 of 9" in fresh.invoke({"area": "factors"}) and ps.get("fresh").step == 1  # becoming research starts the steps
     save("plan", PLAN.split("## Comparison")[0])
     assert "step 3 of 9" in say(step=3) and "Comparison and choice" in say(step=4) and ps.get("notes").step == 3
     assert "step 3 of 9" in steps.study_gate(settings)
     save("plan", PLAN)
     save("methods", "## Data\n\nPrices from one source.\n\n## Cleaning\n\nNothing removed.")
-    assert "step 5 of 9" in say(step=5) and steps.study_gate(settings) == ""
+    assert "step 5 of 9" in say(step=5) and "stop-or-go rule" in steps.study_gate(settings)
     save("simple-test", TEST)
+    assert steps.study_gate(settings) == ""
     assert "Result and decision" in say(step=6)
     save("simple-test", TEST.replace("(filled in afterwards)", "0.4, go on"))
     assert "its methods page lacks: Signals and models" in say(step=6)  # said as the step's own work still to do
@@ -267,3 +279,92 @@ def test_sections_come_from_the_core_and_from_plugins(home):
     assert views.project_payload(home, "calls", {}, [_tab()])["sections"] == []  # a project without steps shows none
     for kind in ("kpis", "table", "text", "chart", "error"):
         assert f"  {kind}: s =>" in COMMON_JS
+
+
+def _research(home, tmp_path, slug="idea"):
+    from types import SimpleNamespace
+
+    from sophie_code.projects import plugin
+
+    (tmp_path / "u" / "wiki").mkdir(parents=True)
+    ps = ProjectStore(home)
+    ps.create(slug)
+    settings = SimpleNamespace(home=home, project=slug, wiki_dir=str(tmp_path / "u"), self_wiki_dir=str(tmp_path / "none"), skills_dirs=())
+    tools = {t.name: t for t in plugin.make_tools(ps, slug, settings, tmp_path)}
+    save = lambda topic, body, **kw: tools["project_research_save"].invoke({"topic": topic, "title": topic, "summary": "S.", "body": body, **kw})  # noqa: E731
+    return ps, settings, lambda **kw: tools["project_update"].invoke(kw), save
+
+
+def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
+    from sophie_code.projects import plugin, steps
+
+    ps, settings, say, save = _research(home, tmp_path)
+    out = say(area="options")
+    assert "## How others did it" in say(step=1) and "step 1 of 9" in out
+    assert "not ready to be followed forward" in say(state="paper", outcome="Great.") and "say what came out" in say(state="closed")
+    assert "next, project_update(step=2)" in save("plan", PLAN)
+    assert "Template for topic 'methods'" in say(step=4)
+    save("methods", METHODS)
+    assert all(f"**{s}:**" in say(step=5) for s in research.TEST_LINES)
+    done = TEST.replace("(filled in afterwards)", "0.4, go on")
+    assert "The rule is recorded" in save("simple-test", TEST)
+    assert "Nothing was changed" in save("simple-test", done.replace("**Go on if:** 0.3", "**Go on if:** 0.1"))
+    assert "next, project_update(step=6)" in save("simple-test", done)
+    assert "was not saved before its result" in save("simple-test-other", done, role="test")
+    assert not say(step=6).startswith("Error") and not say(step=7).startswith("Error")
+    assert "no conclusions page" in say(step=8)
+    save("conclusions", "It works a little, in the years we kept aside.")
+    assert not say(step=8).startswith("Error") and not say(step=9).startswith("Error")
+    assert "no strategy on the Monitor tab" in say(state="paper", outcome="Works a little.")
+    assert not say(state="paper", outcome="Works a little.", monitors=["lost"]).startswith("Error")
+    p, pages = ps.get("idea"), research.pages_by_project(research.wikis(settings, tmp_path), "idea")["idea"]
+    assert check.project_gaps(p, pages, {"options"}, {"lost"}) == [] and list(p.reached) == ["1", "4", "5", "6", "7", "8", "9"]
+    assert steps.lacking(pages, 5) == [] and "followed" not in plugin.step_text(p, pages).lower().split("do:")[0].replace("freeze and follow forward", "")
+
+
+def test_a_weak_idea_closes_early_and_owes_only_what_it_did(home, tmp_path):
+    ps, settings, say, save = _research(home, tmp_path)
+    say(area="options")
+    save("plan", PLAN)
+    say(step=3)
+    assert not say(state="closed", outcome="Too small to pay the costs.").startswith("Error")
+    pages = research.pages_by_project(research.wikis(settings, tmp_path))["idea"]
+    assert [a for a, _ in check.project_gaps(ps.get("idea"), pages)] == ["no conclusions page in the wiki"]
+
+
+def test_without_a_wiki_the_project_says_so_once(home, tmp_path):
+    from sophie_code.projects import plugin
+
+    ps, settings, say, _ = _research(home, tmp_path)
+    settings.wiki_dir = str(tmp_path / "nowhere")
+    assert "SOPHIE_WIKI_DIR" in say(area="options", step=1) and say(step=2).startswith("Error: there is no wiki")
+    assert [a for a, _ in check.project_gaps(ps.get("idea"), [], has_wiki=False)] == ["there is no wiki to keep its pages in"]
+    assert "project_research_save(topic='plan')" not in plugin.build_prompt(ps, "idea", settings, tmp_path)
+
+
+def test_runs_before_the_rule_are_counted(home, tmp_path):
+    from types import SimpleNamespace
+
+    from sophie_code.projects import steps
+    from sophie_code.quant.home import QuantHome
+    from sophie_code.quant.trials import TrialLedger
+
+    ps, settings, say, save = _research(home, tmp_path)
+    say(area="options")
+    ledger = TrialLedger(QuantHome(root=home / "quant", data_dir=home, qlib_python=home))
+    ledger.record("idea", SimpleNamespace(design_hash=lambda: "d1", to_dict=dict), "r1", "ok")
+    ps.update("idea", step=5)
+    ps.update("idea", reached={"1": "2020-01-01T00:00:00", "5": "2099-01-01T00:00:00"})
+    assert steps.early_runs(home, ps.get("idea")) == 1 and "1 design(s)" in steps.run_note(home, "idea")
+    ps.update("idea", bars={"synthesis/idea-simple-test": {"at": "2020-01-02T00:00:00", "sha": "x"}})
+    assert steps.early_runs(home, ps.get("idea")) == 0 and steps.run_note(home, None) == ""
+
+
+def test_the_store_checks_the_step(home):
+    from sophie_code.projects import steps, store
+
+    assert store.LAST_STEP == len(steps.STEPS)
+    assert list(ProjectStore(home).update("puts", step=2).reached) == ["1", "2"]  # it began somewhere: runs are counted from then
+    for bad in (-1, 10, "3", True):
+        with pytest.raises(ProjectError):
+            ProjectStore(home).update("puts", step=bad)
