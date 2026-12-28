@@ -601,7 +601,8 @@ month". It adds:
 - **studies**, run in a fixed order: the hypothesis and kill criteria first, then in-sample variants, an optional
   walk-forward, and ONE holdout that decides accepted or rejected. Each study has a record, `STRATEGY.md`, in the
   open project's `strategies/<name>/`. `/options` lists them; the viewer's **Options** tab shows them with the
-  chain's coverage and freshness.
+  chain's coverage and freshness, and holds the research program: conclusions, program and debates (read from your
+  wiki), the strategy library and the studies run by script.
 - the `options_roll` engine: short puts with defensive, offensive or time rolls, marked to market every day; with
   fees, stressed fills on days you name ("fills at the whole spread when VIX is over 30"), T-bill interest on the
   account (as the PUT index earns), and every open position's daily mark saved with the run; put and call credit

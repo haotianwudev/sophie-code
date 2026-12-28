@@ -3,6 +3,10 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.28.54: locks sophie-option-research 0.19.0
+
+- Plugin 0.19.0: the Options tab holds the research program (its wiki pages, the script-run studies, the strategy library); it had shown no studies. No core change.
+
 ## 2026-12-27 — v0.28.53: locks sophie-factor-research 0.13.0
 
 - Plugin 0.11.0 to 0.13.0: Form 13F watchlist (`holdings_13f`, `holdings_13f_sync`), the follow-the-winners test (`holdings_13f_follow`), the paper record of copied filers (`holdings_13f_paper`). No core change.
