@@ -299,6 +299,8 @@ def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
     from sophie_code.projects import plugin, steps
 
     ps, settings, say, save = _research(home, tmp_path)
+    assert "not ready to be followed forward" in say(area="options", state="paper", outcome="Great.", monitors=["lost"]) and ps.get(
+        "idea").kind == ""  # becoming research and followed forward in one go is no way around the steps
     out = say(area="options")
     assert "## How others did it" in say(step=1) and "step 1 of 9" in out
     assert "not ready to be followed forward" in say(state="paper", outcome="Great.") and "say what came out" in say(state="closed")
@@ -311,12 +313,17 @@ def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
     assert "Nothing was changed" in save("simple-test", done.replace("**Go on if:** 0.3", "**Go on if:** 0.1"))
     assert "next, project_update(step=6)" in save("simple-test", done)
     assert "was not saved before its result" in save("simple-test-other", done, role="test")
+    save("momentum-rule", TEST, role="test")  # known only by its role, also when it is saved again without saying so
+    assert "Nothing was changed" in save("momentum-rule", done.replace("**Go on if:** 0.3", "**Go on if:** 0.1"))
     assert not say(step=6).startswith("Error") and not say(step=7).startswith("Error")
     assert "no conclusions page" in say(step=8)
     save("conclusions", "It works a little, in the years we kept aside.")
     assert not say(step=8).startswith("Error") and not say(step=9).startswith("Error")
     assert "no strategy on the Monitor tab" in say(state="paper", outcome="Works a little.")
     assert not say(state="paper", outcome="Works a little.", monitors=["lost"]).startswith("Error")
+    say(clear=["area"])
+    say(area="options")
+    assert ps.get("idea").step == 9  # its area was only corrected: the steps do not start over
     p, pages = ps.get("idea"), research.pages_by_project(research.wikis(settings, tmp_path), "idea")["idea"]
     assert check.project_gaps(p, pages, {"options"}, {"lost"}) == [] and list(p.reached) == ["1", "4", "5", "6", "7", "8", "9"]
     assert steps.lacking(pages, 5) == [] and "followed" not in plugin.step_text(p, pages).lower().split("do:")[0].replace("freeze and follow forward", "")

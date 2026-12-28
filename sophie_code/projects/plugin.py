@@ -188,6 +188,8 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
             if step > p.step and (gone := steps.unmet(wiki_pages(), step)):
                 return (f"Error: not yet {steps.title(step)}. Earlier steps left undone: " + "; ".join(f"{a} → {b}" for a, b in gone)
                         + ". Nothing was changed.")
+        if kind and not p.kind and not step and not p.step:
+            step = 1  # an ordinary project becomes research: it is held to the steps from here on
         to, result = state.strip().lower(), " ".join(outcome.split()) or ("" if "outcome" in (clear or []) else p.outcome)
         if kind and to in ("paper", "closed") and to != p.state:
             if not result:
@@ -198,8 +200,6 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
                     gone.append(("no strategy on the Monitor tab", "monitors=[...]"))
                 if gone:
                     return "Error: not ready to be followed forward: " + "; ".join(f"{a} → {b}" for a, b in gone) + ". Nothing was changed."
-        if kind and not p.kind and not step:
-            step = 1  # an ordinary project becomes research: it is held to the steps from here on
         new_area = bool(area.strip()) and area.strip().lower() != p.kind
         names = list(p.skills)
         known = _skills(settings, cwd)
@@ -288,7 +288,9 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
             return "Error: no wiki (set SOPHIE_WIKI_DIR): research summaries are saved as wiki pages."
         try:
             path, p, note = research.page_path(slug, topic.strip().lower()), store.get(slug), ""
-            if p.step and research.role(path, role) == "test":  # the rule is fixed before the result is known
+            old_page = wiki.get_page(path)
+            is_test = research.role(path, role or str(old_page.raw_frontmatter.get("role") or "" if old_page else "")) == "test"
+            if p.step and is_test:  # the rule is fixed before the result is known
                 gone, sha, old = research.missing_test(body), research.bar_sha(body), p.bars.get(path)
                 if "Result and decision" not in gone:
                     if old and old["sha"] != sha:
@@ -296,7 +298,7 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
                                 f"the result, or test the new rule on a page of its own (topic {topic}-2). Nothing was changed.")
                     note = "" if old else " This rule was not saved before its result: say so in the conclusions."
             path = save_research(wiki, slug, topic, title, summary, body, sources, related, role)
-            if p.step and research.role(path, role) == "test" and gone == ["Result and decision"] and (not old or old["sha"] != sha):
+            if p.step and is_test and gone == ["Result and decision"] and (not old or old["sha"] != sha):
                 store.update(slug, bars={**p.bars, path: {"at": now(), "sha": sha}})
                 note = " The rule is recorded: it cannot change once the result is in."
         except (ValueError, OSError) as exc:

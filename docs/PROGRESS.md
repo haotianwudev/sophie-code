@@ -3,6 +3,14 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.30.2: four holes from a second review
+
+- Setting the area and `paper` in one call went around the readiness check; it is refused now.
+- A stop-or-go page known only by `role: test` could be saved again with another rule: the role on the page counts now.
+- Clearing and setting the area again no longer starts the steps over.
+- Projects page: "1 wiki page" leads to the conclusions when that is the page; Delete's question is scrolled to (its button is at the bottom).
+- **Verified:** full suite with a test for each of the first three, lint.
+
 ## 2026-12-28 — v0.30.1: a new research project starts at step 1
 
 - Setting the area of an ordinary project now sets step 1. Before, it stayed at step 0, which is not held to the steps, so a study could be set up

@@ -64,7 +64,7 @@ addEventListener("popstate", route);
 // ---- one project's page: its parts, top to bottom. A new part is one more entry; `{p, here}`: the project, and whether it is
 // still the one on screen. A part from Python (the core's steps, a plugin's ViewerTab.sections) needs no entry: "sections" draws them.
 // How much there is, each leading to its part below; what there is none of is left out: [label, count, part].
-const HEAD_NUMBERS = p => [["studies", p.studies.length, "studies"], ["backtest runs", p.runs_total, "runs"], ["wiki pages", p.pages.length, "wiki"], ["progress entries", p.progress.length, "progress"], ["conversations", p.threads.length, "conversations"]];
+const HEAD_NUMBERS = p => [["studies", p.studies.length, "studies"], ["backtest runs", p.runs_total, "runs"], ["wiki pages", p.pages.length, p.pages.length === 1 && conclusions(p) ? "conclusions" : "wiki"], ["progress entries", p.progress.length, "progress"], ["conversations", p.threads.length, "conversations"]];
 const RUN_COLUMNS = p => [
   {name: "run", html: r => `<a class="link" href="/runs?id=${esc(r.id)}&project=${esc(p.slug)}">${esc(r.name || r.id)}</a>`},
   {name: "engine · data", html: r => `${esc(r.engine)} · ${esc(r.data)}`},
@@ -182,6 +182,7 @@ async function showConversation(slug, id) {  // a read-only transcript (core/tra
 async function confirmDelete(slug) {  // what goes, typed confirmation, then the server deletes (projects/purge.py)
   const pl = await fetch(`/api/project/delete-plan?slug=${encodeURIComponent(slug)}`).then(r => r.json());
   const el = document.getElementById("detail");
+  el.scrollTop = 0;  // the button is at the bottom of the page, the question at its top
   if (pl.error) { el.insertAdjacentHTML("afterbegin", `<div class="card err">${esc(pl.error)}</div>`); return; }
   const li = (n, what) => n ? `<li>${what}</li>` : "";
   const nbs = pl.notebooks || [];
