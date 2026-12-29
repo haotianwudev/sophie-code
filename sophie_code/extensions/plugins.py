@@ -21,7 +21,7 @@ slash command with a card per row). Others live where they belong: `core/files.p
 from __future__ import annotations
 
 import importlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any, Callable
@@ -33,7 +33,8 @@ ENTRY_POINT_GROUP = "sophie_code.plugins"
 # require_api, atomic_write, shared viewer header + mdRender/stageStrip, walkforward, filter_dates/check_filter).
 # 2 = v0.29.0 (ViewerTab.kind and .studies, the area's project bar, chartHtml, statusBadge, researchList, wikiPageHtml,
 # study_rows, RunStore.open). 3 = v0.30.0 (page parts: ViewerTab.sections, kpis, tableHtml, drawParts, sectionHtml; projects/steps.py).
-PLUGIN_API = 3
+# 4 = v0.31.0 (Plugin.kinds: which research areas a plugin's tools are for).
+PLUGIN_API = 4
 
 
 class PluginError(RuntimeError):
@@ -143,6 +144,10 @@ class Plugin:
     banner: str = ""
     # A few words next to its name in the startup banner's plugin grid ("14 datasets", "ready").
     badge: str = ""
+    # The research areas (Project.kind) this plugin is for; () = every project. In a project of another area its tools,
+    # prompt and subagents are left out (`fit`), its commands stay. Empty: taken from its package's viewer tabs (ViewerTab.kind).
+    kinds: tuple[str, ...] = ()
+    left_out: bool = False   # set by `fit`
     # Something only the user can fix ("not signed in: /nlm login"), shown in yellow under the grid.
     attention: str = ""
 
@@ -151,6 +156,43 @@ def _load_spec(spec: str) -> Callable[[PluginContext], Plugin]:
     module, _, attr = spec.partition(":")
     obj = importlib.import_module(module)
     return getattr(obj, attr or "load")
+
+
+def package_kinds(ep) -> tuple[str, ...]:
+    """The areas the viewer tabs of an entry point's package show: a package with the Options tab is for options."""
+    dist = getattr(ep, "dist", None)
+    kinds = []
+    for tab in entry_points(group="sophie_code.viewer_tabs") if dist else ():
+        if tab.dist and tab.dist.name == dist.name:
+            try:
+                kinds.append(tab.load()().kind)
+            except Exception:  # noqa: BLE001 - viewer_tabs() reports a broken tab; here it only means "no area"
+                continue
+    return tuple(dict.fromkeys(k for k in kinds if k))
+
+
+def fit(plugins: list[Plugin], settings: Settings) -> list[Plugin]:
+    """The plugins as the open project needs them: in a research project, those for other areas keep only their
+    commands (every tool's description is sent with every request, and a local model's window is small). Everything
+    stays outside a project, in one without an area, in an area no plugin is for, and for names in Project.tools."""
+    slug = getattr(settings, "project", None)
+    if not slug:
+        return plugins
+    from sophie_code.projects.store import ProjectStore
+
+    p = ProjectStore(settings.home).get(slug)
+    if p is None or not p.kind or "all" in p.tools or not any(p.kind in x.kinds for x in plugins):
+        return plugins
+    return [x if not x.kinds or p.kind in x.kinds or x.name in p.tools else
+            replace(x, tools=[], prompt="", subagents=[], ask_before=[], left_out=True, badge="tools off here",
+                    banner=f"for {', '.join(x.kinds)}: its tools are left out in this {p.kind} project (/project tools {x.name})")
+            for x in plugins]
+
+
+def left_out_prompt(plugins: list[Plugin]) -> str:
+    names = [p.name for p in plugins if p.left_out]
+    return ("## Tools left out here\nThis project's area does not need the tools of: " + ", ".join(names) + ". If the task does, "
+            "say so and ask the user to run `/project tools <name>`; never work around a missing tool.") if names else ""
 
 
 def discover(settings: Settings, extra: tuple[str, ...] = ()) -> list[tuple[str, Callable]]:
@@ -162,13 +204,23 @@ def discover(settings: Settings, extra: tuple[str, ...] = ()) -> list[tuple[str,
             if ep.value in seen:
                 continue
             seen.add(ep.value)
-            found.append((ep.name, ep.load))
+            found.append((ep.name, lambda e=ep: _with_kinds(e)))
     for spec in (*settings.plugins, *extra):
         if spec in seen:
             continue
         seen.add(spec)
         found.append((spec, lambda s=spec: _load_spec(s)))
     return found
+
+
+def _with_kinds(ep) -> Callable[[PluginContext], Plugin | None]:
+    load = ep.load()
+
+    def run(ctx):
+        plugin = load(ctx)
+        return replace(plugin, kinds=package_kinds(ep)) if isinstance(plugin, Plugin) and not plugin.kinds else plugin
+
+    return run
 
 
 def load_plugins(ctx: PluginContext, extra: tuple[str, ...] = ()) -> tuple[list[Plugin], list[str]]:
@@ -182,4 +234,4 @@ def load_plugins(ctx: PluginContext, extra: tuple[str, ...] = ()) -> tuple[list[
             continue
         if plugin is not None:
             plugins.append(plugin)
-    return plugins, errors
+    return fit(plugins, ctx.settings), errors

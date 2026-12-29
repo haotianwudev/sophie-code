@@ -223,6 +223,7 @@ commands included):
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |
 | `/btw <question>` | side question answered from the conversation, without interrupting |
 | `/mcp`, `/mcp tools` | MCP servers, their tools and errors |
+| `/mcp allow [server\|all] [trust]`, `/mcp forget <server>` | start a server this folder's `.mcp.json` asks for, or stop allowing it (only you can) |
 | `/project`, `/project <n\|name>\|list [all]\|status\|off\|resume\|save\|viewer\|archive [n\|name]\|delete <n\|name>` | projects: a numbered list; open (or create) one with its skills, progress, conversations and runs; its card; delete; leave; reopen its last conversation; save progress now; see it in the browser (§12) |
 | `/viewer`, `/viewer wiki\|sql [path]\|runs [id]\|<plugin tab> [query]\|<port>\|off` | the local web viewer: Wiki, Data (SQLite, Parquet, CSV), backtest runs with charts, projects, and each plugin's tab, e.g. `/viewer factors` (read-only, opens your browser); light/dark theme on every tab (button or `t`), saved in `~/sophie-code-cache/viewer.json` so every viewer opens the way you left it |
 | `/terminal [command]` | opens a new terminal window in the current folder, running the command and staying open: for sign-ins (`notebooklm login`, `gh auth login`) and anything interactive. SOPHIE can open one too (`open_terminal`, asks first) and checks the result when you say you are done |
@@ -480,6 +481,7 @@ stopped.
 | `/project resume` | reopens the project's most recent conversation |
 | `/project bundle` | compiles `projects/<name>/bundle.md`: description, skills, progress log and the tagged backtest runs (comparison, specs, red flags, sample trades), ready to upload to NotebookLM ("add the bundle to my NotebookLM notebook"); the viewer's Projects page previews it and says when it is out of date |
 | `/project viewer` | the project in the browser: progress log, runs, conversations |
+| `/project tools [name…\|all\|auto]` | which plugins' tools this project loads (below) |
 | `/project check` | is every research project connected? Lists what is missing and how to fix it |
 | `/project off` | leaves the project |
 | `/project archive [name]` | hides a project from the list and the viewer (the open one by default); opening it again unarchives it |
@@ -517,6 +519,14 @@ and its default skills are in her instructions, so “continue” is enough.
 - **Conversations:** each one is recorded with its title; `/resume` or `/project resume` reopens them.
 - From a terminal: `sophie --project "spx puts"` (also opens the project's viewer page).
 
+### Tools for the project's area
+
+Every tool's description is sent with every request, so a research project loads only what its area (options, factors,
+portfolio) needs: the other areas' tools and the repo and media lists stay out, their slash commands still work.
+Outside a project, and in one without an area, everything loads. `/project tools` shows what is loaded,
+`/project tools factor` adds one, `all` loads everything, `auto` goes back. An area set during a conversation counts
+from the next time the project is opened.
+
 ## 13. MCP servers
 
 SOPHIE calls external [MCP](https://modelcontextprotocol.io) servers, configured exactly like Claude
@@ -536,7 +546,15 @@ Code:
 - **Turning one off:** add `"disabled": true`.
 - **Tool names:** `mcp__<server>__<tool>`.
 - **Approvals:** MCP tools ask before running in ask and plan modes, because they can change things
-  outside your machine. `"trust": true` skips that for a server you trust.
+  outside your machine. `"trust": true` in your own `mcp.json` skips that for a server you trust.
+- **A folder's own `.mcp.json` waits for you.** It comes with the folder (a cloned repo's too) and starting a server
+  runs a program, so nothing in it runs until you allow it: `/mcp allow` shows what each server would start, send and
+  read; `/mcp allow <server>` starts it. Add `trust` to skip approvals; the file's own `"trust"` is ignored. If its
+  entry changes, SOPHIE asks again. `/mcp forget <server>` takes it back. This compares the entry, not the program
+  behind it. `sophie -n` leaves waiting servers off. Your choices are in `~/sophie-code-cache/mcp-approved.json`.
+- **Fewer tools:** `"tools": ["search_*", "read"]` loads only the tools whose names match. Do this for a server with
+  many: every tool takes room in the model's window.
+- **Only in some projects:** `"projects": ["spx-puts"]` starts the server only while one of those SOPHIE projects is open.
 - **Checking:** `/mcp` shows what loaded and what failed. A broken server never stops SOPHIE. Each
   stdio server's log is in `~/sophie-code-cache/logs/mcp-<server>.log`.
 
@@ -863,6 +881,19 @@ mydata = "my_pkg.sophie_plugin:load"
 Run `sophie` in an environment where both packages are installed, or pass
 `--plugin my_pkg.sophie_plugin:load`. Use `ctx.llm` to share the session's model. A plugin that
 fails to load shows under `/plugins`; it never stops SOPHIE.
+
+### Checking a model: the evals
+
+Thirteen small tasks for a real model: does it pick the right tool, copy numbers exactly, refuse to skip research steps? Run
+them by hand, from the repo, after changing a model or a prompt:
+
+```bash
+uv run python -m evals.run --provider llamacpp --model qwen4 --jobs 2   # a hosted model is billed
+uv run python -m evals.run --task copy-from-a-table --repeat 3
+```
+
+Each task runs in a temporary home, folder and wiki; nothing of yours is read or changed. Results are kept in
+`~/sophie-code-cache/evals/`, and a run says what changed since the same model's last one.
 
 ## 19. Troubleshooting
 

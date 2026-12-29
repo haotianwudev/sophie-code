@@ -474,7 +474,7 @@ def views_listed(store):
     return views.listed(store)[0]
 
 
-@command("/project", "[n | name | list [all] | status | check | off | resume | save | bundle | viewer | archive [n|name] | delete <n|name> [yes]]",
+@command("/project", "[n | name | list [all] | status | check | off | resume | save | bundle | viewer | tools [name…|all|auto] | archive [n|name] | delete <n|name> [yes]]",
          "projects: list them (numbered), open or create one, delete one, leave, save progress",
          group="Project & knowledge")
 def _project(app, arg):
@@ -503,6 +503,8 @@ def _project(app, arg):
         from sophie_code.projects import check
 
         app.markdown(check.text(check.check_home(a.settings, a.cwd)))
+    elif key == "tools":
+        _project_tools(app, store, store.get(active) if active else None, rest.lower().replace(",", " ").split())
     elif key in ("off", "close", "leave") and not rest:
         if not active:
             app.info("no project is open")
@@ -615,6 +617,32 @@ def _project(app, arg):
             app.show_project_viewer()
 
         app.open_project(slug, then=shown)
+
+
+def _project_tools(app, store, p, names: list[str]) -> None:
+    """/project tools: which plugins' tools this project loads (extensions/plugins.py:fit)."""
+    if p is None:
+        app.info("no project is open: every plugin's tools are loaded")
+        return
+    plugins = app.agent.plugins
+    if not names:
+        size = {x.name: len(x.tools) for x in plugins if x.tools}
+        out = [x for x in plugins if x.left_out]
+        app.markdown(f"**Tools loaded in {p.name}** ({sum(size.values())} from plugins): "
+                     + ", ".join(f"{n} {k}" for n, k in size.items())
+                     + "\n\n" + ("**Left out** (for other areas): " + ", ".join(x.name for x in out)
+                               + "\n\n`/project tools <name>` adds one, `all` loads everything, `auto` goes back to the area's own."
+                               if out else "Nothing is left out. `/project tools auto` loads only what the area needs."))
+        return
+    if names not in (["all"], ["auto"]):
+        areas = [x.name for x in plugins if x.kinds]
+        if wrong := [n for n in names if n not in areas]:
+            app.info(f"no plugin {wrong[0]!r} to add; choose from: {', '.join(areas) or 'none'} (or all, auto)", "error")
+            return
+        names = list(dict.fromkeys([*p.tools, *names]))
+    store.update(p.slug, tools=[] if names == ["auto"] else names)
+    said = {"all": "every plugin's tools are loaded", "auto": "only the area's own tools are loaded"}.get(names[0], f"also loading: {', '.join(names)}")
+    app.rebuild(said=f"project {p.name}: {said}", told=f"/project tools: {said} in this project from now on.")
 
 
 @command("/tokens", "", "token usage", group="Model & settings")

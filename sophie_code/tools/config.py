@@ -171,9 +171,10 @@ def make_config_tools(settings: Settings, cwd: Path, local_model: bool) -> list:
     def mcp_add_server(name: str, server_config: str, scope: str = "personal") -> str:
         """Add or replace an MCP server. `server_config` is JSON in Claude Code's format:
         {"command": "npx", "args": ["-y", "pkg"], "env": {...}} for a local server, or
-        {"type": "http", "url": "https://…", "headers": {...}} for a remote one; add "trust": true to
-        skip approvals for its tools. scope: "personal" (every project) or "project" (this folder's
-        .mcp.json). Applies after /reload."""
+        {"type": "http", "url": "https://…", "headers": {...}} for a remote one. Optional: "tools": ["search_*"] loads
+        only the matching tools (do this for a server with many), "projects": ["<slug>"] starts it only in those
+        SOPHIE projects, "trust": true skips approvals for its tools (personal scope only). scope: "personal"
+        (mcp.json) or "project" (this folder's .mcp.json, which the user must allow). Applies after /reload."""
         from sophie_code.extensions.mcp import connection
 
         try:
@@ -191,7 +192,8 @@ def make_config_tools(settings: Settings, cwd: Path, local_model: bool) -> list:
             replaced = name in data["mcpServers"]
             data["mcpServers"][name] = conf
             _atomic_write(path, json.dumps(data, indent=2) + "\n")
-        return f"{'replaced' if replaced else 'added'} MCP server {name!r} in {path}. Ask the user to run /reload."
+        return (f"{'replaced' if replaced else 'added'} MCP server {name!r} in {path}. Ask the user to run "
+                + (f"/mcp allow {name}: a project's servers start only once the user allows them." if scope == "project" else "/reload."))
 
     @tool
     def mcp_remove_server(name: str, scope: str = "personal") -> str:

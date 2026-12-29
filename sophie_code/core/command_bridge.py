@@ -44,6 +44,8 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
     first = arg.split(" ", 1)[0].lower() if arg else ""
     if name in NEVER:
         return "never", NEVER[name]
+    if name == "/mcp" and first in ("allow", "forget"):
+        return "never", "which of a folder's MCP servers may start is the user's decision"
     if name in READ:
         return "read", ""
     if name in AFTER:
@@ -65,8 +67,10 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
     if name == "/project":
         if first == "delete":
             return "never", "deleting a project is the user's to do"
-        if first in ("", "list", "status", "check"):
+        if first in ("", "list", "status", "check") or arg.strip().lower() == "tools":
             return "read", ""
+        if first == "tools":
+            return "after", "rebuilds SOPHIE with other tools"
         if first == "save":
             return "never", "use project_progress"
         if first in ("bundle", "archive", "viewer"):

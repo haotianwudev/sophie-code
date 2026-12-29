@@ -101,6 +101,12 @@ real mistake or a decision the user made; the details are in the sections named.
     and `COMMON_JS`: a page that shows Markdown renders `$…$` through it (`mdRender` does).
 12e. **Startup shows plugins as a grid**: a plugin sets `badge` (a few words beside its name) and `attention`
     (what only the user can fix, in yellow); `banner` is the one line `/plugins` shows.
+12f. **What a folder brings is not trusted**: a program or permission named in a project's own files (`.mcp.json`) starts
+    only after the user allowed exactly that entry; the choice is kept in SOPHIE_HOME, never in the folder, and only the user
+    can make it (`command_bridge`: `never`).
+12g. **A plugin for one research area says so** (`Plugin.kinds`; taken from its viewer tab's `kind` when empty): `plugins.fit` leaves
+    its tools, prompt and subagents out of projects of other areas. Tool descriptions are the largest part of every request.
+    A plugin every project needs has no kinds; one that does several jobs is several plugins.
 12c. **A large feature that is a domain of its own is a separate package, in its own repo**, found by SOPHIE
     through entry points: `sophie_code.plugins` (tools, prompt, commands), `sophie_code.quant_engines` (an
     engine) and `sophie_code.viewer_tabs` (a viewer tab: `ViewerTab`, page via `tab_html`). It imports SOPHIE's
@@ -212,6 +218,7 @@ sophie_code/
   quant/              datasets, engines (optopsy, qlib, isolated), runner, store, sweeps, tearsheets, studies
   ui/                 the Textual app: the only package that imports Textual
   telegram.py         the phone bridge
+evals/                small tasks for a real model, run by hand (`python -m evals.run`); checks are plain Python
 ```
 
 ### 3.2 A turn
@@ -242,7 +249,7 @@ own package, found through entry points:
 ```
 SOPHIE core (sophie-code)                         one environment: sophie-code/.venv
  ├─ built-in plugins: mcp · wiki · selfwiki · viewer · notebooklm · quant · project
- ├─ the kit (PLUGIN_API 3): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
+ ├─ the kit (PLUGIN_API 4): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
  │    COMMON_JS mdRender/stageStrip/kpis/tableHtml/drawParts, .sections · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
  │    · filter_dates/check_filter · Study · atomic_write · WikiStore OWNED_PAGES · notebooklm create/add_file/ask
  ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs (Papers, Books) (papers extra)
@@ -359,6 +366,9 @@ with `sophie_wiki_read`.
   CSV/JSON out) keeps the worker free of `sophie_code` imports.
 - **A plugin kit in the core, not a template repo** (2026-12-24 review): a template copies the shared pieces
   into every plugin, so a fix needs one commit per repo; the core owns them once (`docs/plans/plugin-kit.md`).
+- **Evals are our own Python, not promptfoo** (2026-12-28): the checks need SOPHIE's real agent, files and project state in a
+  sandbox, and no Node. They are run by hand (a model's answers vary and hosted ones cost money); CI tests only the runner and
+  that no check passes when nothing was done.
 - **Research summaries in the user's wiki, not in projects** (2026-12-25, the user's call): two copies drift
   (spx-write-rules had its findings only as project files the wiki never saw). The wiki is what the user reads,
   links and searches; projects and viewer tabs point at its pages.

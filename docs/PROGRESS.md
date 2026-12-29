@@ -3,6 +3,23 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — v0.31.0: MCP servers wait for the user, tools by area, evals
+
+- **MCP:** a folder's own `.mcp.json` started its programs as soon as SOPHIE opened there, and could set `"trust": true`
+  itself. Now nothing in it runs, and no `${VAR}` is filled in, until the user allows that server (`/mcp allow`, never
+  the model); a changed entry asks again, its own `trust` is ignored. `"tools"` and `"projects"` lists narrow any server.
+- **Tools by area:** in a project with an area, plugins for other areas keep only their commands (`Plugin.kinds`,
+  `plugins.fit`, kit 4); `/project tools` shows and changes it. All plugin tools are about 21,400 tokens (chars / 4) of every
+  request. With sophie-paper-research 0.9.0, which splits its repo and media tools into the plugin `catalogue`, an options project
+  sends about 18,600, factors 17,900, portfolio 15,500. Until that release is in this lock, those two lists still load everywhere.
+- **Evals** (`evals/`, `python -m evals.run`): 13 tasks on tool choice, exact numbers and not skipping steps, each in a
+  temporary home. Qwen4 (local): 13/13 in one run each, 53 to 179 s a task with 2 at a time.
+- **DeepWiki tried** through the MCP client on optopsy and qlib: 3 of 4 answers exact, one wrong about how optopsy 2.4.2 caps early
+  exits. Not configured by default: a first look at a public repo, not a source for behaviour.
+- **Verified:** the full suite, offline tests for all three parts, the live eval run, DeepWiki live. The approval flow was tested
+  in the headless app, not by hand in a terminal.
+- **Next:** release sophie-paper-research 0.9.0 and lock it here; harder eval tasks (Qwen4 passes all of these).
+
 ## 2026-12-28 — sophie-paper-research 0.8.0: Repos and Media reviewed
 
 - `repo_*` and `media_*` tools with the viewer's **Repos** and **Media** tabs (added in 1362a20), reviewed.

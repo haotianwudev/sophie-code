@@ -24,7 +24,7 @@ from sophie_code.config import Settings, ensure_home_dirs
 from sophie_code.core.errors import Reporter, fault_tolerance
 from sophie_code.core.midturn import Inbox, InboxMiddleware
 from sophie_code.models import build_model
-from sophie_code.extensions.plugins import Plugin, PluginContext, load_plugins
+from sophie_code.extensions.plugins import Plugin, PluginContext, left_out_prompt, load_plugins
 from sophie_code.core.prompts import build_prompt
 from sophie_code.extensions.skills import Skill, discover
 from sophie_code.tools import DEFAULT_TOOLS, make_workspace_tools
@@ -179,7 +179,7 @@ def build_agent(
                    if virtual.startswith(EXTRA_SKILLS_ROUTE) and folder.is_dir()}},
     )
 
-    extra = [p.prompt for p in plugins if p.prompt]
+    extra = [x for x in (*(p.prompt for p in plugins), left_out_prompt(plugins)) if x]
     if as_of:
         extra.append(f"## Point-in-time mode\nas_of={as_of}. Use only data up to that date; the shell is off.")
     prompt = build_prompt(cwd=cwd, home_route=HOME_ROUTE, shell=shell, extra_sections=extra)

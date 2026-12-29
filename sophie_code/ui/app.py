@@ -578,8 +578,10 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             self.info(escape(err), "error")
         self._status()
 
-    def rebuild(self, **changes) -> None:
-        if self._busy("switching the model"):
+    def rebuild(self, said: str = "", told: str = "", **changes) -> None:
+        """The agent again with `changes` to its settings (/model, /think), or with none and `said` (shown) and `told`
+        (for the model) when something else it is built from changed (/project tools, /mcp allow)."""
+        if self._busy("rebuilding" if said else "switching the model"):
             return
         try:
             self.agent = build_agent(
@@ -591,6 +593,13 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
             )
         except Exception as exc:  # noqa: BLE001 - show any build failure to the user
             self.info(f"could not rebuild: {escape(str(exc))}", "error")
+            return
+        for err in self.agent.plugin_errors if said else ():
+            self.info(escape(err), "error")
+        if said:
+            self.info(escape(said))
+            self.tell_model(told or said)
+            self._status()
             return
         s = self.agent.settings
         self.info(f"model → {s.provider}/{s.model} · thinking {'on' if s.think else 'off'}")

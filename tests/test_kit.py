@@ -275,3 +275,47 @@ def test_engine_load_waits_for_a_load_in_progress(monkeypatch):
     for t in threads:
         t.join()
     assert len(seen) == 4 and all("slow_engine" in s for s in seen) and engines._loaded
+
+
+def test_a_research_project_loads_only_its_areas_tools(settings, workspace):
+    from sophie_code.extensions.plugins import Plugin, fit, left_out_prompt
+    from sophie_code.projects.store import ProjectStore
+
+    store = ProjectStore(settings.home)
+    store.create("spx", folder=workspace)
+    ps = [Plugin("wiki", tools=[1]), Plugin("options", tools=[1, 2], prompt="o", kinds=("options",), commands=["/options"]),
+          Plugin("factor", tools=[3], prompt="f", ask_before=["x"], kinds=("factors",), commands=["/factor"])]
+    names = lambda s=settings.with_(project="spx"): [p.name for p in fit(ps, s) if p.tools]  # noqa: E731
+    assert fit(ps, settings) is ps and names() == ["wiki", "options", "factor"]  # no project; a project without an area
+    store.update("spx", kind="macro")
+    assert len(names()) == 3  # an area no plugin is for
+    store.update("spx", kind="options")
+    assert names() == ["wiki", "options"]
+    out = fit(ps, settings.with_(project="spx"))
+    assert out[2].left_out and out[2].commands == ["/factor"] and not out[2].prompt and not out[2].ask_before
+    assert "factor" in left_out_prompt(out) and "/project tools" in left_out_prompt(out) and ps[2].tools == [3]
+    store.update("spx", tools=["factor"])
+    assert len(names()) == 3
+    store.update("spx", tools=["all"])
+    assert len(names()) == 3
+
+
+def test_project_tools_command(settings, workspace):
+    from types import SimpleNamespace
+
+    from sophie_code.core.command_bridge import access
+    from sophie_code.extensions.plugins import Plugin
+    from sophie_code.projects.store import ProjectStore
+    from sophie_code.ui.commands import _project_tools
+
+    store = ProjectStore(settings.home)
+    store.create("spx", folder=workspace)
+    ps = [Plugin("options", tools=[1], kinds=("options",)), Plugin("factor", kinds=("factors",), left_out=True)]
+    said = []
+    app = SimpleNamespace(agent=SimpleNamespace(plugins=ps), info=lambda t, *a: said.append(t), markdown=said.append,
+                          rebuild=lambda **k: said.append(k["said"]))
+    run = lambda *names: (_project_tools(app, store, store.get("spx"), list(names)), store.get("spx").tools)[1]  # noqa: E731
+    assert run() == [] and "options 1" in said[-1] and "factor" in said[-1]
+    assert run("nope") == [] and "factor" in said[-1]
+    assert run("factor") == ["factor"] and run("all") == ["all"] and run("auto") == []
+    assert access("/project", "tools")[0] == "read" and access("/project", "tools factor")[0] == "after"

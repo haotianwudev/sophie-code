@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 RESERVED = {"list", "off", "close", "leave", "stop", "viewer", "view", "resume", "save", "status", "new", "bundle",
-            "archive", "unarchive", "delete", "all", "check"}
+            "archive", "unarchive", "delete", "all", "check", "tools"}
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 STATES = ("active", "paper", "closed")   # being worked on | rules frozen and followed forward | finished
 VALID_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
@@ -62,6 +62,7 @@ class Project:
     step: int = 0                    # where the research is, 1..9 (projects/steps.py); 0: not held to the steps
     reached: dict = field(default_factory=dict)           # {"5": when that step was reached}; starts over with step 1
     bars: dict = field(default_factory=dict)              # {wiki path of a stop-or-go page: {"at", "sha"}}: its rule, as saved before the result
+    tools: list[str] = field(default_factory=list)        # plugins for other areas whose tools it loads too; "all" (plugins.fit)
     views: list[str] = field(default_factory=list)        # optional parts of its area's tab this project uses
 
 
