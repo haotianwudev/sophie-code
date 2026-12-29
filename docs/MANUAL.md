@@ -58,7 +58,11 @@ built-in default. In `.env`, put values containing spaces or backslashes in **si
 
 ## 3. Start the model
 
-SOPHIE defaults to **Qwen4-35B-A3B on llama.cpp** at `http://127.0.0.1:8080/v1`.
+SOPHIE defaults to **`deepseek-flash` on DeepSeek's API**: put `DEEPSEEK_API_KEY` in `.env` and start her. It is
+hosted, so your prompts and the files she reads go to DeepSeek and are billed to your key.
+
+To run **locally** instead, set `SOPHIE_PROVIDER=llamacpp` and `SOPHIE_MODEL=qwen4` in `.env`. She then uses
+Qwen4-35B-A3B on llama.cpp at `http://127.0.0.1:8080/v1`:
 
 1. Get a recent llama.cpp build with Qwen4 support. On Windows with CUDA, use
    `llama-<build>-bin-win-cuda-12.4-x64.zip` plus the matching `cudart` zip.
@@ -241,9 +245,9 @@ commands included):
 
 | Provider | Example | Notes |
 |---|---|---|
-| `llamacpp` (default) | `--model qwen4` | Any OpenAI-compatible server; `--base-url` for another host or port. Aliases: `llama`, `vllm`, `openai-compatible`. |
+| `llamacpp` | `--provider llamacpp --model qwen4` | Any OpenAI-compatible server; `--base-url` for another host or port. Aliases: `llama`, `vllm`, `openai-compatible`. |
 | `ollama` | `--provider ollama --model qwen3.5:latest` | Sets `num_ctx` from `SOPHIE_NUM_CTX` |
-| `deepseek` | `--provider deepseek --model deepseek-reasoner` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
+| `deepseek` (default) | `--model deepseek-flash` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
 | `gemini` | `--provider gemini --model gemini-4-hydrogen` | Google AI Studio. Key: `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in `.env`, from aistudio.google.com; billed to your AI Studio credit. `/model` lists the key's three newest Gemini models; the window comes from Google's list; thinking is shown. Aliases: `google`, `aistudio`. |
 | `opencode` | `--provider opencode --model flint-v1.1-free` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
@@ -551,6 +555,8 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
   `wiki_append_log`.
 - **Format:** pages live at `wiki/<category>/<slug>.md` with `[[category/slug|Title]]` wikilinks
   and `related:` frontmatter. `raw/` is never modified.
+- **At startup** the viewer opens in your browser by itself (`SOPHIE_VIEWER_ON_START=0` in `.env` turns that off).
+  Its tabs are in two rows: Research, Library and Lab, then the pages of the one you are in.
 - **Web viewer:** `/viewer` (Wiki tab) opens a local read-only browser UI (`127.0.0.1`) with
   full-text search, category filters, clickable wikilinks, KaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`;
   `\$` is a dollar sign, also inside math; the Papers, Factors, Options and Projects tabs render math the same

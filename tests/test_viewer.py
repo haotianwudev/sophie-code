@@ -1,14 +1,24 @@
 """Offline tests for the unified `/viewer` (Wiki + read-only SQLite explorer)."""
 
+import asyncio
 import http.client
 import json
+import re
 import sqlite3
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+import pytest
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+
+from sophie_code.core.agent import build_agent
 from sophie_code.extensions import viewer, wiki
+from sophie_code.ui.app import SophieApp
 from sophie_code.ui.commands import COMMANDS
+
+from .conftest import scripted
 
 
 def _seed_db(path: Path) -> Path:
@@ -460,3 +470,33 @@ def test_two_level_nav_groups_tabs_and_preserves_wiki_buttons():
     assert 'data-active-group="library"' in wout
     assert 'data-tab="home"' in wout and 'href="/"' in wout and 'href="/papers"' in wout
 
+
+def test_nav_leaves_out_wiki_and_runs_this_viewer_does_not_have():
+    html = viewer.tab_html("Data", '<div class="layout">x</div>', active="/sqlite")
+    links = lambda **has: re.findall(r'href="([^"]*)"', viewer.two_level_nav(viewer.ordered_nav(html, []), [], **has))  # noqa: E731
+    assert links() == ["/projects", "/", "/runs", "/runs", "/sqlite"]
+    assert links(has_wiki=False, has_runs=False) == ["/projects", "/sqlite", "/sqlite"]  # no Library, Lab opens on Data
+    assert "getElementById" not in html.split("</header>", 1)[1]  # no script looks for a link that may not be there
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_the_viewer_opens_at_startup_and_never_stops_it(settings, workspace, no_browser, monkeypatch, broken):
+    """The suite turns SOPHIE_VIEWER_ON_START off; this is the one test of the real startup path."""
+    if broken:
+        monkeypatch.setattr(viewer, "start_viewer", lambda **k: 1 / 0)
+    agent = build_agent(settings.with_(viewer_on_start=True), cwd=workspace, checkpointer=InMemorySaver(),
+                        llm=scripted(AIMessage(content="x")))
+    app, said = SophieApp(agent, agent.graph.checkpointer), []
+    monkeypatch.setattr(app, "info", lambda text, *a: said.append(text))
+
+    async def go():
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            return app.is_running
+
+    try:
+        assert asyncio.run(go())
+        assert len(no_browser) == (0 if broken else 1)
+        assert any(("ZeroDivisionError" if broken else no_browser[0]) in t for t in said)
+    finally:
+        viewer.stop_viewer(workspace)

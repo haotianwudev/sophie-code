@@ -494,25 +494,18 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         return True
 
     def show_viewer(self) -> None:
-        """Launch (or reuse) the local viewer in the browser on startup (unless SOPHIE_VIEWER_ON_START=0)."""
+        """Open the local viewer in the browser at startup (unless SOPHIE_VIEWER_ON_START=0). It is a convenience:
+        whatever goes wrong is shown in the log and SOPHIE starts anyway."""
         if not getattr(self.agent.settings, "viewer_on_start", True):
             return
-        from sophie_code.extensions import viewer
-        from sophie_code.extensions.wiki import WikiStore, resolve_wiki_root
-
-        root = resolve_wiki_root(self.agent.settings.wiki_dir, self.agent.cwd)
-        store = WikiStore(root) if root else None
         try:
-            _, reused, url = viewer.start_viewer(
-                home=self.agent.settings.home,
-                cwd=self.agent.cwd,
-                store=store,
-                open_browser=True,
-            )
-        except OSError as exc:
-            self.info(f"could not start the viewer: {escape(str(exc))}", "error")
+            from sophie_code.extensions import viewer
+
+            url = viewer.open_viewer(self.agent.settings, self.agent.cwd)
+        except Exception as exc:  # noqa: BLE001 - never stops the startup
+            self.info(f"could not start the viewer: {escape(f'{type(exc).__name__}: {exc}')}", "error")
             return
-        self.info(f"viewer{' (reused)' if reused else ''}: {url}  (/viewer stop closes it)")
+        self.info(f"viewer: {url}  (/viewer off closes it; SOPHIE_VIEWER_ON_START=0 keeps it closed at startup)")
 
     def show_project_viewer(self) -> None:
         """Open the open project's page in the local viewer (unless SOPHIE_PROJECT_VIEWER=0)."""

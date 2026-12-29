@@ -126,10 +126,14 @@ def _deepseek(s: Settings) -> BaseChatModel:
     except ImportError as exc:  # optional extra
         raise RuntimeError("DeepSeek support needs: pip install 'sophie-code[deepseek]'") from exc
 
-    kwargs = {"api_key": s.api_key} if s.api_key else {}
-    if s.base_url:
-        kwargs["api_base"] = s.base_url
-    return ChatDeepSeek(model=s.model, temperature=0, stream_usage=True, **kwargs)
+    import os
+
+    key = s.api_key or os.environ.get("DEEPSEEK_API_KEY")
+    if not key:
+        raise RuntimeError("DeepSeek (the default model) needs a key: DEEPSEEK_API_KEY in ~/sophie-code-cache/.env. "
+                           "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
+    kwargs = {"api_base": s.base_url} if s.base_url else {}
+    return ChatDeepSeek(model=s.model, api_key=key, temperature=0, stream_usage=True, **kwargs)
 
 
 # ---- OpenCode Zen -------------------------------------------------------------------------------

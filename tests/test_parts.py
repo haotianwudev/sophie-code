@@ -1,3 +1,4 @@
+import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 
 from sophie_code.ui.commands import COMMANDS, help_markdown
@@ -19,6 +20,12 @@ def test_deepseek_is_default_and_llamacpp_declares_context(monkeypatch):
     assert llm.profile["max_input_tokens"] == 12345
     assert "127.0.0.1:8080" in str(llm.openai_api_base)
     assert llm.extra_body["chat_template_kwargs"]["enable_thinking"] is True
+
+
+def test_deepseek_without_a_key_says_what_to_do(monkeypatch):
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="DEEPSEEK_API_KEY.*llamacpp"):
+        build_model(Settings(provider="deepseek", model="deepseek-flash", api_key=None))
 
 
 def test_provider_aliases():

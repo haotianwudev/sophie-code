@@ -612,7 +612,7 @@ _HTML = r"""<!doctype html>
   nav.tabs[data-level="1"] a.active { color: var(--text); background: var(--panel-3); box-shadow: 0 1px 2px rgba(0,0,0,.22), inset 0 -2px 0 var(--accent); }
   nav.subtabs {
     display: flex; align-items: center; gap: 6px; padding: 0 20px; min-height: 38px;
-    background: var(--panel-2); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto;
+    background: var(--panel-2); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow: auto hidden;
     scrollbar-width: thin; z-index: 4;
   }
   nav.subtabs .subtabs-group { display: flex; align-items: center; gap: 4px; }
@@ -625,7 +625,7 @@ _HTML = r"""<!doctype html>
   nav.subtabs a:hover, nav.subtabs button:hover { color: var(--text); background: var(--accent-soft); }
   nav.subtabs a.active, nav.subtabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; background: transparent; }
   nav.subtabs .subgap { width: 1px; height: 18px; margin: 0 10px; background: var(--border); flex: none; }
-  * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
   .spacer { flex: 1; }
   .icon-btn {
     height: 34px; min-width: 34px; padding: 0 10px; border-radius: 9px;

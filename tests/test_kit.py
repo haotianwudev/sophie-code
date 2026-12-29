@@ -153,7 +153,7 @@ def test_shared_tab_header_nav_and_common_js():
     page = nav_with_tabs(tab_html("Papers", '<div class="layout">x</div>', active="/papers"), tabs)
     assert page.count("<header>") == 1 and page.count("<body>") == 1 and page.rstrip().endswith("</html>")
     assert '<a class="active" href="/papers">Papers</a><a href="/options">Options</a></nav>' in page
-    assert 'id="wikiTab"' in page and "__HAS_RUNS__" in page and 'id="themeBtn"' in page
+    assert 'id="wikiTab"' in page and "__HAS_" not in page and 'id="themeBtn"' in page
     old = tab_html("Old", "<body><header>mine</header></body></html>")  # a tab that brings its own header
     assert old.count("<header>") == 1 and "mine" in old
     assert "function mdRender(" in COMMON_JS and "function stageStrip(" in COMMON_JS and "/runs?id=$1" in COMMON_JS

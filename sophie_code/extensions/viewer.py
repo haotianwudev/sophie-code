@@ -542,7 +542,7 @@ CORE_TABS = (("Wiki", "/", "wikiTab"), ("Data", "/sqlite", ""), ("Runs", "/runs"
 
 def tab_header(active: str, pill: str = '<span class="pill">read-only</span>') -> str:
     """The header every tab shares: brand, the core tabs (plugin tabs are added by nav_with_tabs, `active` marked),
-    the read-only pill and the theme button; Wiki and Runs hide when this viewer has none."""
+    the read-only pill and the theme button; two_level_nav leaves out Wiki and Runs when this viewer has none."""
     def link(name, path, elem_id):
         attrs = (f' id="{elem_id}"' if elem_id else "") + (' class="active"' if path == active else "")
         return f'<a{attrs} href="{path}">{name}</a>'
@@ -551,9 +551,7 @@ def tab_header(active: str, pill: str = '<span class="pill">read-only</span>') -
     return (f'<header>\n  <div class="brand"><span class="mark">S</span> SOPHIE Viewer</div>\n'
             f'  <nav class="tabs" data-active="{active}">{links}</nav>\n  {pill}\n'
             '  <button class="btn sm theme-btn" id="themeBtn" title="Toggle light/dark theme (t)"><span class="ico">◐</span> '
-            '<span id="themeLabel">Light</span></button>\n</header>\n'
-            '<script>if (!__HAS_WIKI__) document.getElementById("wikiTab").style.display = "none";\n'
-            'if (!__HAS_RUNS__) document.getElementById("runsTab").style.display = "none";</script>\n')
+            '<span id="themeLabel">Light</span></button>\n</header>\n')
 
 
 def tab_html(title: str, body: str, active: str | None = None, kind: str = "", pill: str | None = None) -> str:
@@ -604,11 +602,13 @@ def ordered_nav(html: str, tabs: list[ViewerTab]) -> str:
     return re.sub(r'(<nav class="tabs"[^>]*>)(.*?)(</nav>)', sort, html, count=1, flags=re.S)
 
 
-def two_level_nav(html: str, tabs: list[ViewerTab], default_active: str = "", has_runs: bool = True) -> str:
+def two_level_nav(html: str, tabs: list[ViewerTab], default_active: str = "", has_runs: bool = True,
+                  has_wiki: bool = True) -> str:
     """Upgrade the single-row nav into 2 levels:
     Level 1 (in <header>): Research | Library | Lab
     Level 2 (under </header>, <nav class="subtabs">): the sibling tabs in the active group
-    (plus any Wiki inner <button> tabs on the Wiki page)."""
+    (plus any Wiki inner <button> tabs on the Wiki page). Wiki and Runs are left out when this viewer has none,
+    so a group never opens on a page that is not there."""
     import re
 
     m_nav = re.search(r'<nav class="tabs"([^>]*)>(.*?)</nav>', html, re.S)
@@ -644,8 +644,11 @@ def two_level_nav(html: str, tabs: list[ViewerTab], default_active: str = "", ha
     path_to_group = {p: gid for gid, _, paths in group_defs for p in paths}
 
     grouped: dict[str, list[tuple[int, str, str]]] = {gid: [] for gid, _, _ in group_defs}
+    missing = {path for path, there in (("/", has_wiki), ("/runs", has_runs)) if not there}
     for idx, a in enumerate(links):
         h = href_of(a)
+        if h in missing:
+            continue
         gid = path_to_group.get(h, "library")
         # Order within group follows the group's list, unknowns at end
         paths = next(ps for g, _, ps in group_defs if g == gid)
@@ -676,8 +679,6 @@ def two_level_nav(html: str, tabs: list[ViewerTab], default_active: str = "", ha
         if not items:
             continue
         target = items[0][1]
-        if gid == "lab" and not has_runs and any(h == "/sqlite" for _, h, _ in items):
-            target = "/sqlite"
         cls = ' class="active"' if gid == active_group else ""
         l1_parts.append(f'<a{cls} data-group="{gid}" href="{target}">{gname}</a>')
     l1_nav = f'<nav class="tabs" data-level="1" data-active-group="{active_group}">' + "".join(l1_parts) + "</nav>"
@@ -1285,7 +1286,8 @@ class UnifiedViewerServer:
 
     def page(self, html: str) -> bytes:
         """A tab page with the nav set to what this server has and the saved theme applied."""
-        html = two_level_nav(ordered_nav(nav_with_tabs(html, self.tabs), self.tabs), self.tabs, has_runs=self.has_runs)
+        html = two_level_nav(ordered_nav(nav_with_tabs(html, self.tabs), self.tabs), self.tabs,
+                             has_runs=self.has_runs, has_wiki=self.wiki("") is not None)
         html = (with_prefs(html, load_prefs(self.home), prefs_saved(self.home))
                 .replace("</body>", THEME_SCRIPT.replace("__ADOPT__", ADOPT_JS) + "</body>", 1))
         return (html.replace("__COMMON_JS__", COMMON_JS).replace("__HAS_WIKI__", "true" if self.wiki("") is not None else "false")
@@ -1388,18 +1390,21 @@ def start_viewer(
     return server, reused, target
 
 
+def open_viewer(settings, cwd: Path, route: str = "") -> str:
+    """Start (or reuse) the viewer, with the configured wiki, and open `route` in the browser. The URL."""
+    from sophie_code.extensions.wiki import resolve_wiki_root
+
+    root = resolve_wiki_root(getattr(settings, "wiki_dir", None), cwd)
+    return start_viewer(home=settings.home, cwd=cwd, store=WikiStore(root) if root else None, route=route)[2]
+
+
 def open_project_viewer(settings, cwd: Path, slug: str | None, force: bool = False) -> str | None:
     """Start (or reuse) the viewer, with the configured wiki, and open project `slug`'s page (the
     project list when None) in the browser. The URL, or None when SOPHIE_PROJECT_VIEWER=0 and not
     `force` (an explicit /project viewer)."""
     if not force and not getattr(settings, "project_viewer", True):
         return None
-    from sophie_code.extensions.wiki import resolve_wiki_root
-
-    root = resolve_wiki_root(getattr(settings, "wiki_dir", None), cwd)
-    _, _, url = start_viewer(home=settings.home, cwd=cwd, store=WikiStore(root) if root else None,
-                             open_browser=True, route="/projects" + (f"?slug={slug}" if slug else ""))
-    return url
+    return open_viewer(settings, cwd, "/projects" + (f"?slug={slug}" if slug else ""))
 
 
 def stop_viewer(cwd: Path) -> bool:
@@ -1495,7 +1500,7 @@ _HEAD = r"""<!doctype html>
   nav.tabs[data-level="1"] a { padding: 0 18px; font-weight: 600; letter-spacing: .01em; }
   nav.subtabs {
     display: flex; align-items: center; gap: 6px; padding: 0 20px; min-height: 38px;
-    background: var(--panel-2); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto;
+    background: var(--panel-2); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow: auto hidden;
     scrollbar-width: thin; z-index: 4;
   }
   nav.subtabs .subtabs-group { display: flex; align-items: center; gap: 4px; }
@@ -1510,7 +1515,6 @@ _HEAD = r"""<!doctype html>
   nav.subtabs a:focus-visible, nav.subtabs button:focus-visible { outline: none; box-shadow: var(--ring); }
   nav.subtabs .subgap { width: 1px; height: 18px; margin: 0 10px; background: var(--border-strong); flex: none; }
   @media (max-width: 1180px) { header .pill { display: none; } nav.tabs a { padding: 0 10px; } .brand { white-space: nowrap; } }
-  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; grid-template-rows: minmax(180px, 34vh) 1fr; } aside { border-right: none; border-bottom: 1px solid var(--border); } main { padding: 14px 14px 48px; } }
   * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 
   .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--green);
@@ -1566,6 +1570,7 @@ _HEAD = r"""<!doctype html>
   .layout { flex: 1; display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
   aside { background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: 14px; }
   main { overflow: auto; padding: 18px 22px 60px; display: flex; flex-direction: column; gap: 14px; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; grid-template-rows: minmax(180px, 34vh) 1fr; } aside { border-right: none; border-bottom: 1px solid var(--border); } main { padding: 14px 14px 48px; } }
   [data-part] { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin: 14px 0 7px; }
   .label:first-child { margin-top: 0; }

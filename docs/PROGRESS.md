@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — Review of the 2-level tabs, viewer at startup and the DeepSeek default
+
+- **Nav:** each page still ran a script that hid the Wiki and Runs links by id; with two levels they are often not on
+  the page, so it threw. Now `two_level_nav` leaves them out (`has_wiki`, `has_runs`) and the script is gone. Without a
+  wiki, Library no longer opens the Data page.
+- **Startup:** any error in the viewer is shown in the log and SOPHIE starts anyway (only `OSError` was caught).
+  `show_viewer` and `open_project_viewer` share `viewer.open_viewer`.
+- **Scrollbars:** no stray one in the second tab row; the Wiki's follow the theme again (it used a colour it does not define).
+- **Narrow screens:** the one-column layout rule came before the base rules, so it never applied; it follows them now.
+- **DeepSeek default:** without a key, the error says which key to set and how to use the local model. MANUAL, README
+  and `--model` help name the new default.
+- **Tests:** the real startup path (the suite turns it off everywhere else), working and broken; the nav without wiki
+  and runs; DeepSeek without a key.
+
 ## 2026-12-28 — Viewer: 2-level tab navigation
 
 - Upgraded the unified viewer header (`extensions/viewer.py:two_level_nav`, styled in both `viewer.py` and `wiki_viewer.py`) from one crowded flat row into two clean levels:

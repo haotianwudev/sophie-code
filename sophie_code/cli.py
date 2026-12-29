@@ -112,7 +112,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("-n", "--non-interactive", metavar="TASK", help="run one task without the UI")
     p.add_argument("-q", "--quiet", action="store_true", help="with -n or piped input: print only the answer")
     p.add_argument("--cwd", default=None, help="workspace root (default: current directory)")
-    p.add_argument("--model", default=None, help="model name (default: $SOPHIE_MODEL or qwen4)")
+    p.add_argument("--model", default=None, help="model name (default: $SOPHIE_MODEL or deepseek-flash)")
     p.add_argument("--provider", default=None, help="llamacpp, ollama, anthropic, openai, deepseek, ...")
     p.add_argument("--base-url", default=None, help="endpoint for OpenAI-compatible providers")
     p.add_argument("--think", choices=("on", "off"), default=None, help="model thinking (default on)")
