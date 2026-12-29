@@ -13,7 +13,7 @@ Everything SOPHIE keeps lives in one folder, SOPHIE_HOME (default ~/sophie-code-
 Precedence: CLI flag > process environment > SOPHIE_HOME/.env > built-in default.
 
 Environment variables (all optional):
-    SOPHIE_MODEL / SOPHIE_PROVIDER   model name and provider (default: qwen4 on llamacpp)
+    SOPHIE_MODEL / SOPHIE_PROVIDER   model name and provider (default: deepseek-flash on deepseek)
     SOPHIE_BASE_URL / SOPHIE_API_KEY endpoint for OpenAI-compatible providers (llamacpp, vllm, ...)
     SOPHIE_NUM_CTX                   context window of a local model (default 32768)
     SOPHIE_THINK=0                   turn the model's thinking off (on by default; shown in the UI)
@@ -54,8 +54,8 @@ def _skill_dirs() -> tuple[str, ...]:
 # Written to SOPHIE_HOME/.env on first run. Values already in the process environment are filled in.
 ENV_TEMPLATE = [
     ("Model", [
-        ("SOPHIE_MODEL", "qwen4", "model name"),
-        ("SOPHIE_PROVIDER", "llamacpp", "llamacpp, ollama, deepseek, anthropic, openai, ..."),
+        ("SOPHIE_MODEL", "deepseek-flash", "model name"),
+        ("SOPHIE_PROVIDER", "deepseek", "llamacpp, ollama, deepseek, anthropic, openai, ..."),
         ("SOPHIE_BASE_URL", "", "OpenAI-compatible endpoint; empty = http://127.0.0.1:8080/v1 for llamacpp"),
         ("SOPHIE_API_KEY", "", "key for SOPHIE_BASE_URL, if it needs one"),
         ("SOPHIE_NUM_CTX", "32768", "the local model's context window; match the server's -c"),
@@ -75,6 +75,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_SELF_WIKI_DIR", "", "SOPHIE's own wiki (about herself), its own folder and repo; empty = sophie-wiki next to the sophie-code repo"),
         ("SOPHIE_MONITORS", "", "Python file with the strategies the viewer's Monitor tab follows (CARDS = {id: function}); empty = no tab"),
         ("SOPHIE_SKILL_DIRS", DEFAULT_SKILL_DIRS, "other agents' skill folders, read in place: label=folder, separated by ; (empty = none)"),
+        ("SOPHIE_VIEWER_ON_START", "1", "1 = launch the local viewer in the browser when SOPHIE starts, 0 = don't"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
         ("SOPHIE_NLM_MAX_NOTEBOOKS", "80", "cap on NotebookLM notebooks; nlm_create refuses at it, nlm_purge lists what can go"),
@@ -154,8 +155,8 @@ def init_home(home: Path) -> Path:
 
 @dataclass(frozen=True)
 class Settings:
-    model: str = field(default_factory=lambda: _env("SOPHIE_MODEL", "qwen4"))
-    provider: str = field(default_factory=lambda: _env("SOPHIE_PROVIDER", "llamacpp"))
+    model: str = field(default_factory=lambda: _env("SOPHIE_MODEL", "deepseek-flash"))
+    provider: str = field(default_factory=lambda: _env("SOPHIE_PROVIDER", "deepseek"))
     base_url: str | None = field(default_factory=lambda: _env("SOPHIE_BASE_URL"))
     api_key: str | None = field(default_factory=lambda: _env("SOPHIE_API_KEY"))
     # A local model's real context window. It is also declared as the model's max_input_tokens, so
@@ -191,6 +192,8 @@ class Settings:
     project: str | None = None
     # Other skill folders (SOPHIE_SKILL_DIRS): Claude Code's and Antigravity's unless the .env says otherwise.
     skill_dirs: tuple[str, ...] = field(default_factory=_skill_dirs)
+    # Launch the local viewer in the browser when SOPHIE starts (SOPHIE_VIEWER_ON_START=0 turns it off).
+    viewer_on_start: bool = field(default_factory=lambda: _env("SOPHIE_VIEWER_ON_START", "1") != "0")
     # Opening a project also opens its page in the viewer (extensions/viewer.py).
     project_viewer: bool = field(default_factory=lambda: _env("SOPHIE_PROJECT_VIEWER", "1") != "0")
     # After every turn in a project, save its progress unless the model did (projects/autosave.py).

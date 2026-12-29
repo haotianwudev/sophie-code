@@ -8,10 +8,12 @@ from sophie_code.extensions.plugins import PluginContext, load_plugins
 from sophie_code.tools.web import html_to_text
 
 
-def test_llamacpp_is_default_and_declares_context(monkeypatch):
+def test_deepseek_is_default_and_llamacpp_declares_context(monkeypatch):
     for k in ("SOPHIE_PROVIDER", "SOPHIE_MODEL", "SOPHIE_BASE_URL"):
         monkeypatch.delenv(k, raising=False)
-    s = Settings(num_ctx=12345)
+    d = Settings()
+    assert resolve(d.provider).name == "deepseek" and d.model == "deepseek-flash"
+    s = Settings(provider="llamacpp", model="qwen4", num_ctx=12345)
     assert resolve(s.provider).name == "llamacpp"
     llm = build_model(s)
     assert llm.profile["max_input_tokens"] == 12345
@@ -34,7 +36,7 @@ def test_reasoning_extraction():
 
 
 def test_llamacpp_keeps_streamed_reasoning():
-    llm = build_model(Settings())
+    llm = build_model(Settings(provider="llamacpp", model="qwen4"))
     chunk = {"choices": [{"index": 0, "delta": {"role": "assistant", "content": "", "reasoning_content": "thinking…"}}]}
     gen = llm._convert_chunk_to_generation_chunk(chunk, AIMessageChunk, {})
     assert reasoning_of(gen.message) == "thinking…"

@@ -62,9 +62,11 @@ def test_unified_viewer_serves_wiki_and_sqlite_safely(tmp_path):
 
     server = viewer.UnifiedViewerServer(home=home, cwd=cwd, store=store, port=0).start()
     try:
-        # Both HTML pages load
+        # Both HTML pages load (2-level nav: Research | Library | Lab)
         code, wiki_html = _get(f"{server.url}/")
-        assert code == 200 and "SOPHIE Wiki Viewer" in wiki_html and 'href="/sqlite"' in wiki_html
+        assert code == 200 and "SOPHIE Wiki Viewer" in wiki_html
+        assert 'data-active-group="library"' in wiki_html and 'data-group="lab"' in wiki_html
+        assert 'data-group="research"' in wiki_html and '<nav class="subtabs"' in wiki_html
         code, sql_html = _get(f"{server.url}/sqlite")
         assert code == 200 and "SOPHIE Viewer" in sql_html and "read-only" in sql_html
 
@@ -435,3 +437,26 @@ def test_wiki_tab_switches_to_sophies_own_wiki(tmp_path):
         assert json.loads(_get(f"{alone.url}/api/meta")[1])["total_pages"] == 2
     finally:
         alone.stop()
+
+
+def test_two_level_nav_groups_tabs_and_preserves_wiki_buttons():
+    tabs = [
+        viewer.ViewerTab("Factors", "/factors", lambda: "", "/api/factors", None, shared_header=True, kind="factor"),
+        viewer.ViewerTab("Papers", "/papers", lambda: "", "/api/papers", None, shared_header=True),
+        viewer.ViewerTab("Repos", "/repos", lambda: "", "/api/repos", None, shared_header=True),
+    ]
+    html = viewer.tab_html("Papers", '<div class="layout">x</div>', active="/papers")
+    out = viewer.two_level_nav(viewer.ordered_nav(viewer.nav_with_tabs(html, tabs), tabs), tabs)
+    assert 'data-active-group="library"' in out
+    assert '<nav class="subtabs"' in out
+    assert 'data-group="research"' in out and 'data-group="library"' in out and 'data-group="lab"' in out
+    # Active group shows only its own subtabs
+    sub = out.split('<nav class="subtabs"', 1)[1].split("</nav>", 1)[0]
+    assert 'href="/papers"' in sub and 'href="/repos"' in sub and 'href="/factors"' not in sub and 'href="/sqlite"' not in sub
+    # Wiki inner buttons stay accessible in the subtabs bar
+    wiki = ('<header><nav class="tabs" id="tabs"><button data-tab="home" class="active">Home</button>'
+            '<a href="/projects">Projects</a><a href="/sqlite">Data</a></nav></header>')
+    wout = viewer.two_level_nav(viewer.ordered_nav(viewer.nav_with_tabs(wiki, tabs), tabs), tabs, default_active="/")
+    assert 'data-active-group="library"' in wout
+    assert 'data-tab="home"' in wout and 'href="/"' in wout and 'href="/papers"' in wout
+

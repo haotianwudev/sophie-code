@@ -604,6 +604,107 @@ def ordered_nav(html: str, tabs: list[ViewerTab]) -> str:
     return re.sub(r'(<nav class="tabs"[^>]*>)(.*?)(</nav>)', sort, html, count=1, flags=re.S)
 
 
+def two_level_nav(html: str, tabs: list[ViewerTab], default_active: str = "", has_runs: bool = True) -> str:
+    """Upgrade the single-row nav into 2 levels:
+    Level 1 (in <header>): Research | Library | Lab
+    Level 2 (under </header>, <nav class="subtabs">): the sibling tabs in the active group
+    (plus any Wiki inner <button> tabs on the Wiki page)."""
+    import re
+
+    m_nav = re.search(r'<nav class="tabs"([^>]*)>(.*?)</nav>', html, re.S)
+    if not m_nav:
+        return html
+    attrs, inner = m_nav.group(1), m_nav.group(2)
+    m_act = re.search(r'data-active="([^"]*)"', attrs)
+    active = m_act.group(1) if m_act else default_active
+
+    links = re.findall(r"<a\b[^>]*>.*?</a>", inner, re.S)
+    buttons = re.findall(r"<button\b[^>]*>.*?</button>", inner, re.S)
+    if not links:
+        return html
+
+    def href_of(a: str) -> str:
+        hs = re.findall(r'href="([^"]*)"', a)
+        return hs[0] if hs else ""
+
+    def label_of(a: str) -> str:
+        return re.sub(r"<[^>]+>", "", a).strip()
+
+    # Map each link to one of the 3 top-level groups
+    areas = [t.path for t in tabs if t.kind]
+    research_paths = ["/projects", *areas, "/monitor"]
+    lab_paths = ["/runs", "/sqlite"]
+    others = [t.path for t in tabs if not t.kind and t.path != "/monitor"]
+    library_paths = ["/", *others]
+    group_defs = [
+        ("research", "Research", research_paths),
+        ("library", "Library", library_paths),
+        ("lab", "Lab", lab_paths),
+    ]
+    path_to_group = {p: gid for gid, _, paths in group_defs for p in paths}
+
+    grouped: dict[str, list[tuple[int, str, str]]] = {gid: [] for gid, _, _ in group_defs}
+    for idx, a in enumerate(links):
+        h = href_of(a)
+        gid = path_to_group.get(h, "library")
+        # Order within group follows the group's list, unknowns at end
+        paths = next(ps for g, _, ps in group_defs if g == gid)
+        order = paths.index(h) if h in paths else 99 + idx
+        grouped[gid].append((order, h, a))
+
+    for gid in grouped:
+        grouped[gid].sort(key=lambda row: row[0])
+
+    # On Wiki page (`/`), ensure there is an explicit active "Wiki" link inside Library subtabs
+    if active == "/" and not any(h == "/" for _, h, _ in grouped["library"]):
+        grouped["library"].insert(0, (-1, "/", '<a id="wikiTab" class="active" href="/">Wiki</a>'))
+
+    # Determine which Level-1 group is active
+    active_group = path_to_group.get(active, "")
+    if not active_group:
+        for gid, _, _ in group_defs:
+            if any('class="active"' in a or " active" in a for _, _, a in grouped[gid]):
+                active_group = gid
+                break
+    if not active_group:
+        active_group = next((gid for gid, _, _ in group_defs if grouped[gid]), "research")
+
+    # Build Level-1 group links (each goes to its first visible tab)
+    l1_parts = []
+    for gid, gname, _ in group_defs:
+        items = grouped[gid]
+        if not items:
+            continue
+        target = items[0][1]
+        if gid == "lab" and not has_runs and any(h == "/sqlite" for _, h, _ in items):
+            target = "/sqlite"
+        cls = ' class="active"' if gid == active_group else ""
+        l1_parts.append(f'<a{cls} data-group="{gid}" href="{target}">{gname}</a>')
+    l1_nav = f'<nav class="tabs" data-level="1" data-active-group="{active_group}">' + "".join(l1_parts) + "</nav>"
+
+    # Build Level-2 subtabs bar for the active group
+    sub_links = []
+    for _, h, a in grouped[active_group]:
+        # Clean inline style overrides from old wiki_viewer links so subtabs style uniformly
+        clean_a = re.sub(r'\s*style="[^"]*"', "", a)
+        if active and h == active and "active" not in clean_a:
+            clean_a = clean_a.replace("<a ", '<a class="active" ', 1)
+        sub_links.append(clean_a)
+
+    sub_inner = '<div class="subtabs-group">' + "".join(sub_links) + "</div>"
+    if buttons:
+        sub_inner += '<i class="subgap"></i><div class="subtabs-group wiki-views" id="tabs">' + "".join(buttons) + "</div>"
+    sub_nav = f'<nav class="subtabs" aria-label="Section tabs">{sub_inner}</nav>'
+
+    # Replace old <nav class="tabs"> with Level-1 nav, and insert Level-2 bar right after </header>
+    html = html[:m_nav.start()] + l1_nav + html[m_nav.end():]
+    hdr_end = html.find("</header>")
+    if hdr_end != -1:
+        pos = hdr_end + len("</header>")
+        html = html[:pos] + "\n" + sub_nav + html[pos:]
+    return html
+
+
 # Helpers every tab's script uses, put in place of __COMMON_JS__ by UnifiedViewerServer.page.
 COMMON_JS = r"""__MATH_JS__
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -929,7 +1030,10 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
             # Root: Wiki if available, else SQLite explorer
             if route in ("/", "/index.html"):
                 if store is not None:
-                    self._send(200, with_prefs(ordered_nav(nav_with_tabs(_wiki_html_with_sqlite_link(server_obj.has_runs, server_obj.wiki_choices()), server_obj.tabs), server_obj.tabs),
+                    wiki_html = _wiki_html_with_sqlite_link(server_obj.has_runs, server_obj.wiki_choices())
+                    wiki_html = two_level_nav(ordered_nav(nav_with_tabs(wiki_html, server_obj.tabs), server_obj.tabs),
+                                              server_obj.tabs, default_active="/", has_runs=server_obj.has_runs)
+                    self._send(200, with_prefs(wiki_html,
                                                load_prefs(server_obj.home), prefs_saved(server_obj.home)
                                                ).encode("utf-8"), "text/html; charset=utf-8")
                 else:
@@ -1181,7 +1285,8 @@ class UnifiedViewerServer:
 
     def page(self, html: str) -> bytes:
         """A tab page with the nav set to what this server has and the saved theme applied."""
-        html = (with_prefs(ordered_nav(nav_with_tabs(html, self.tabs), self.tabs), load_prefs(self.home), prefs_saved(self.home))
+        html = two_level_nav(ordered_nav(nav_with_tabs(html, self.tabs), self.tabs), self.tabs, has_runs=self.has_runs)
+        html = (with_prefs(html, load_prefs(self.home), prefs_saved(self.home))
                 .replace("</body>", THEME_SCRIPT.replace("__ADOPT__", ADOPT_JS) + "</body>", 1))
         return (html.replace("__COMMON_JS__", COMMON_JS).replace("__HAS_WIKI__", "true" if self.wiki("") is not None else "false")
                 .replace("__HAS_RUNS__", "true" if self.has_runs else "false").encode("utf-8"))
@@ -1386,6 +1491,22 @@ _HEAD = r"""<!doctype html>
   nav.tabs a:hover { color: var(--text); background: var(--panel-2); }
   nav.tabs a.active { color: var(--text); background: var(--panel-3); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
   nav.tabs a:focus-visible { outline: none; box-shadow: var(--ring); }
+  nav.tabs[data-level="1"] a { padding: 0 16px; font-weight: 600; letter-spacing: .01em; }
+  nav.subtabs {
+    display: flex; align-items: center; gap: 6px; padding: 0 18px; min-height: 38px;
+    background: var(--panel-2); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto;
+  }
+  nav.subtabs .subtabs-group { display: flex; align-items: center; gap: 2px; }
+  nav.subtabs a, nav.subtabs button {
+    height: 38px; padding: 0 12px; display: inline-flex; align-items: center; border: none; background: transparent;
+    color: var(--muted); text-decoration: none; font-family: inherit; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: color 120ms, border-color 120ms;
+  }
+  nav.subtabs a:hover, nav.subtabs button:hover { color: var(--text); }
+  nav.subtabs a.active, nav.subtabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  nav.subtabs a:focus-visible, nav.subtabs button:focus-visible { outline: none; box-shadow: var(--ring); }
+  nav.subtabs .subgap { width: 1px; height: 18px; margin: 0 8px; background: var(--border-strong); flex: none; }
   @media (max-width: 1180px) { header .pill { display: none; } nav.tabs a { padding: 0 10px; } .brand { white-space: nowrap; } }
 
   .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--green);

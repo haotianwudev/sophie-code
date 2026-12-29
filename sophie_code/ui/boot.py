@@ -63,3 +63,5 @@ class BootMixin:
             self.resume(self.resume_on_start)
         if getattr(self.agent.settings, "project", None):  # sophie --project: show the project's page
             self.show_project_viewer()
+        else:
+            self.show_viewer()

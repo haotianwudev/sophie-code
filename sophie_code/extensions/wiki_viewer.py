@@ -608,6 +608,22 @@ _HTML = r"""<!doctype html>
     color: var(--text); background: var(--panel-3);
     box-shadow: 0 1px 3px rgba(0,0,0,0.2);
   }
+  nav.tabs[data-level="1"] a { padding: 0 16px; font-weight: 600; letter-spacing: .01em; }
+  nav.tabs[data-level="1"] a.active { color: var(--text); background: var(--panel-3); box-shadow: inset 0 -2px 0 var(--accent); }
+  nav.subtabs {
+    display: flex; align-items: center; gap: 6px; padding: 0 18px; min-height: 38px;
+    background: var(--panel-2); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto;
+  }
+  nav.subtabs .subtabs-group { display: flex; align-items: center; gap: 2px; }
+  nav.subtabs a, nav.subtabs button {
+    height: 38px; padding: 0 12px; display: inline-flex; align-items: center; border: none; background: transparent;
+    color: var(--muted); text-decoration: none; font-family: inherit; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: color 120ms, border-color 120ms;
+  }
+  nav.subtabs a:hover, nav.subtabs button:hover { color: var(--text); }
+  nav.subtabs a.active, nav.subtabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  nav.subtabs .subgap { width: 1px; height: 18px; margin: 0 8px; background: var(--border); flex: none; }
   .spacer { flex: 1; }
   .icon-btn {
     height: 34px; min-width: 34px; padding: 0 10px; border-radius: 9px;

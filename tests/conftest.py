@@ -70,6 +70,7 @@ def no_browser(monkeypatch):
 
     opened: list[str] = []
     monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url) or True)
+    monkeypatch.setenv("SOPHIE_VIEWER_ON_START", "0")
     return opened
 
 
@@ -77,7 +78,7 @@ def no_browser(monkeypatch):
 def settings(tmp_path, monkeypatch):
     monkeypatch.delenv("SOPHIE_PLUGINS", raising=False)
     monkeypatch.delenv("SOPHIE_MONITORS", raising=False)
-    return Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=())
+    return Settings(home=tmp_path / "home", entry_point_plugins=False, plugins=(), provider="llamacpp", model="qwen4")
 
 
 @pytest.fixture

@@ -53,7 +53,9 @@ def test_the_tab_shows_only_when_set(cards_file, tmp_path, monkeypatch):
     server = viewer.UnifiedViewerServer(home=tmp_path, cwd=tmp_path, self_wiki=None).start()
     try:
         get = lambda p: urllib.request.urlopen(server.url + p, timeout=5).read().decode("utf-8")  # noqa: E731
-        assert 'class="active" href="/monitor">Monitor</a>' in get("/monitor") and 'href="/monitor"' in get("/sqlite")
+        assert 'class="active" href="/monitor">Monitor</a>' in get("/monitor")
+        assert 'data-active-group="research"' in get("/monitor")
+        assert 'data-group="research"' in get("/sqlite") and 'href="/monitor"' not in get("/sqlite")
         assert len(json.loads(get("/api/monitor"))["cards"]) == 3
     finally:
         server.stop()

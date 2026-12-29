@@ -493,6 +493,27 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         self.new_thread(shown)
         return True
 
+    def show_viewer(self) -> None:
+        """Launch (or reuse) the local viewer in the browser on startup (unless SOPHIE_VIEWER_ON_START=0)."""
+        if not getattr(self.agent.settings, "viewer_on_start", True):
+            return
+        from sophie_code.extensions import viewer
+        from sophie_code.extensions.wiki import WikiStore, resolve_wiki_root
+
+        root = resolve_wiki_root(self.agent.settings.wiki_dir, self.agent.cwd)
+        store = WikiStore(root) if root else None
+        try:
+            _, reused, url = viewer.start_viewer(
+                home=self.agent.settings.home,
+                cwd=self.agent.cwd,
+                store=store,
+                open_browser=True,
+            )
+        except OSError as exc:
+            self.info(f"could not start the viewer: {escape(str(exc))}", "error")
+            return
+        self.info(f"viewer{' (reused)' if reused else ''}: {url}  (/viewer stop closes it)")
+
     def show_project_viewer(self) -> None:
         """Open the open project's page in the local viewer (unless SOPHIE_PROJECT_VIEWER=0)."""
         slug = getattr(self.agent.settings, "project", None)

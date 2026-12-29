@@ -125,15 +125,23 @@ def test_the_viewer_shows_areas_studies_and_owners(home, wikis, tmp_path, monkey
             with pytest.raises(urllib.error.HTTPError) as no:
                 get(path)
             assert no.value.code == 404, path
-        # the area's tab gets the bar of its projects; every page has its links in the same order
+        # the area's tab gets the bar of its projects; every page uses the 2-level nav (Research | Library | Lab)
         assert 'data-kind="options" data-path="/options"' in get("/options") and "data-kind=" not in get("/sqlite")
-        want = ["/projects", "/options", "/monitor", "/", "/runs", "/sqlite"]
-        for page in ("/options", "/projects", "/monitor", "/sqlite"):
-            nav = re.search(r'<nav class="tabs".*?</nav>', get(page), re.S)[0]
-            assert re.findall(r'href="([^"]*)"', nav) == want, page
-            assert nav.count('class="active"') == 1
-        wiki_nav = re.search(r'<nav class="tabs".*?</nav>', get("/"), re.S)[0]
-        assert re.findall(r'href="([^"]*)"', wiki_nav) == [x for x in want if x != "/"] and "<button" in wiki_nav
+        expected_sub = {
+            "/options": ("research", ["/projects", "/options", "/monitor"]),
+            "/projects": ("research", ["/projects", "/options", "/monitor"]),
+            "/monitor": ("research", ["/projects", "/options", "/monitor"]),
+            "/sqlite": ("lab", ["/runs", "/sqlite"]),
+            "/": ("library", ["/"]),
+        }
+        for page, (grp, sub_want) in expected_sub.items():
+            html = get(page)
+            nav = re.search(r'<nav class="tabs"[^>]*>.*?</nav>', html, re.S)[0]
+            assert f'data-active-group="{grp}"' in nav and nav.count('class="active"') == 1, page
+            sub = re.search(r'<nav class="subtabs"[^>]*>.*?</nav>', html, re.S)[0]
+            assert re.findall(r'href="([^"]*)"', sub) == sub_want, page
+            if page == "/":
+                assert "<button" in sub
     finally:
         server.stop()
 

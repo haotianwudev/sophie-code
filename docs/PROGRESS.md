@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — Viewer: 2-level tab navigation
+
+- Upgraded the unified viewer header (`extensions/viewer.py:two_level_nav`, styled in both `viewer.py` and `wiki_viewer.py`) from one crowded flat row into two clean levels:
+  - **Level 1 (`<header>`):** `Research` (`Projects`, research-area plugin tabs, `Monitor`), `Library` (`Wiki`, `Papers`, `Books`, `Repos`, `Media`), and `Lab` (`Runs`, `Data`).
+  - **Level 2 (`<nav class="subtabs">`):** sibling tabs inside the active group, keeping the Wiki's own view buttons (`Home`, `Pages`, `Catalog`, `Raw`, `Lint`, `Log`) alongside Library tabs on `/`.
+- Kept `nav_with_tabs` and `ordered_nav` unchanged for backward compatibility.
+- **Verified:** `uv run pytest -q tests/test_viewer.py tests/test_kit.py tests/test_research_projects.py` (with new unit test `test_two_level_nav_groups_tabs_and_preserves_wiki_buttons`).
+- Also added **auto-launch viewer on start** (`SOPHIE_VIEWER_ON_START=1` by default, `ui/boot.py` → `ui/app.py:show_viewer`). Starting with `--project` still opens that project's page directly. Set `SOPHIE_VIEWER_ON_START=0` to disable.
+- Changed default model to **`deepseek-flash`** on provider **`deepseek`** (`config.py` + `ENV_TEMPLATE`).
+
 ## 2026-12-28 — v0.30.2: four holes from a second review
 
 - Setting the area and `paper` in one call went around the readiness check; it is refused now.
