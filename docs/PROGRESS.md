@@ -12,6 +12,7 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 - **Verified:** `uv run pytest -q tests/test_viewer.py tests/test_kit.py tests/test_research_projects.py` (with new unit test `test_two_level_nav_groups_tabs_and_preserves_wiki_buttons`).
 - Also added **auto-launch viewer on start** (`SOPHIE_VIEWER_ON_START=1` by default, `ui/boot.py` → `ui/app.py:show_viewer`). Starting with `--project` still opens that project's page directly. Set `SOPHIE_VIEWER_ON_START=0` to disable.
 - Changed default model to **`deepseek-flash`** on provider **`deepseek`** (`config.py` + `ENV_TEMPLATE`).
+- Polished viewer UI styles (`viewer.py`, `wiki_viewer.py`): header/subtab elevation & hover tint, accent-topped KPI tiles with tabular numerals, refined card hover states, responsive narrow-screen sidebar collapse (`<=860px`), and thin themed scrollbars.
 
 ## 2026-12-28 — v0.30.2: four holes from a second review
 
