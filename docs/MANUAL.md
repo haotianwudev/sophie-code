@@ -495,7 +495,8 @@ viewer's Factors, Options or Portfolio tab. She keeps its state (active, paper =
 two wiki pages: **conclusions** (what came out) and **methods** (data, cleaning, models and machine learning, costs, tests, code, limits).
 **New research goes in nine steps**: the question, how others did it, compare and choose, data check, a simple stop-or-go test, detailed
 research, validation, AI as a helper, freeze and follow forward. Say "start a new study" and she begins at step 1; she cannot move on until
-a step's wiki page is written, and the project's page shows where it stands. The stop-or-go rule is saved before the test runs and cannot change
+a step's wiki page is written and its result is on the project's **step results** page (what came out, the decision, where the detail is). The project's page
+shows where it stands and each step's result. The stop-or-go rule is saved before the test runs and cannot change
 afterwards. A weak idea can be closed at any step, with one line on why. To start over for the next idea, ask for step 1 again.
 If its strategy is on the Monitor tab, the two link to each other. The Projects tab shows all of them by area.
 

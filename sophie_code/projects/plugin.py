@@ -58,7 +58,7 @@ def step_text(p, pages: list[dict], has_wiki: bool = True) -> str:
         return f"Research {steps.title(p.step)}. First: {NO_WIKI}."
     return (f"Research {steps.title(p.step)}. Do: {s.do}. It leaves: {s.leaves}."
             + (" Still to write: " + "; ".join(f"{a} → {b}" for a, b in gone) + "." if gone else "")
-            + (f" Its page is written: next, project_update(step={p.step + 1})." if not gone and s.needs else
+            + (f" Its page is written: next, project_update(step={p.step + 1})." if not gone and steps.needs_of(p.step) else
                f" When it is done: project_update(step={p.step + 1})." if not gone and p.step < len(steps.STEPS) else "")
             + (STOP if p.step <= 7 else "") + f" How, with templates: `{RULES_PAGE}` in your own wiki.")
 
@@ -101,7 +101,7 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
         lines.append(f"**{step_text(p, pages, has_wiki)}**" if p.step and p.state == "active" else
                      f"A new study here starts at step 1 of the nine steps (`{RULES_PAGE}`): project_update(step=1, state='active').")
         lines.append("A research project keeps two pages current: topic `conclusions` (what we know now) and topic `methods`, the "
-                     f"technical record, with the sections {', '.join(METHODS_SECTIONS)}. After a study: rewrite both where they "
+                     f"technical record, with the sections {', '.join(METHODS_SECTIONS)}. Topic `step-results` holds the result of every step, written when the step ends. After a study: rewrite both where they "
                      "changed, then project_update(outcome=..., state=...). The rules and page templates: "
                      f"`{RULES_PAGE}` in your own wiki.")
         from sophie_code.projects.check import project_gaps
@@ -276,7 +276,7 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         bundle, what was learned) as a page in the user's wiki: `synthesis/<project>-<topic>`, marked as this
         project's. It is the only copy: don't also write it to a file in the project folder; the Projects tab
         and the Wiki tab both show this page. Saving the same topic again rewrites the page. topic: lowercase
-        with dashes (plan, simple-test, methods, conclusions, or a name such as rule-studies). summary: one sentence. body: the Markdown summary
+        with dashes (plan, simple-test, methods, step-results, conclusions, or a name such as rule-studies). summary: one sentence. body: the Markdown summary
         ($...$ math is fine). sources: where it came from (run ids, notebook, files). related: wiki paths. role: only when the topic does not end in what the page is: conclusions, methods, plan, test
         (e.g. topic simple-test-momentum, role test). Save a simple-test page with its rule before the test runs, and
         again with the result: the rule cannot change then."""

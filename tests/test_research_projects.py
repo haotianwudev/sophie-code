@@ -58,6 +58,8 @@ def test_pages_come_from_both_wikis_in_reading_order(wikis):
 
 
 def test_the_check_names_everything_that_is_not_connected(home, wikis):
+    for slug in ("puts", "calls"):
+        ProjectStore(home).update(slug, created="2026-12-01T00:00:00")  # from before the steps
     found = check.problems(home, research.pages_by_project(wikis), {"options"}, monitor.card_ids())
     said = [(f["project"], f["problem"]) for f in found]
     assert ("puts", "its methods page lacks: Cleaning") in said and len([s for s in said if s[0] == "puts"]) == 1
@@ -209,6 +211,10 @@ Does it work, and why?
 ## Comparison and choice
 - **We choose:** the simple one
 """
+def RESULTS(*steps):  # noqa: N802
+    return "\n\n".join(f"## Step {n}: x\n- **Result:** found {n}\n- **Decision:** go on\n- **Detail:** the page" for n in steps)
+
+
 TEST = """## Simple test: x
 - **Known result to reproduce:** 0.5 in the paper
 - **Plainest version of our idea:** buy the losers
@@ -233,6 +239,27 @@ def test_a_page_that_is_only_the_template_counts_as_missing():
     assert research.missing_test(TEST.replace("(filled in afterwards)", "0.4, go on")) == []
 
 
+def test_a_step_result_needs_its_three_lines():
+    assert research.missing_results(RESULTS(1, 2)) == [f"Step {n}" for n in range(3, 9)]
+    assert "Step 1" in research.missing_results(RESULTS(1).replace("go on", "<go on, change or stop>"))
+    assert research.missing_results("## Step 1: x\n\nIt works.")[0] == "Step 1"
+    assert research.role("synthesis/idea-step-results") == "results"
+
+
+def test_new_research_must_follow_the_steps_and_shows_each_result(home):
+    from sophie_code.projects import steps
+
+    ps = ProjectStore(home)
+    ps.create("late")
+    p = ps.update("late", kind="options")  # made without project_update: nothing started the steps
+    assert any("not held to the nine steps" in a for a, _ in check.project_gaps(p, []))
+    assert not any("nine steps" in a for a, _ in check.project_gaps(ps.update("late", created="2026-12-28T00:00:00"), []))
+    pages = [{"role": "results", "path": "x", "missing": [], "results": {"Step 1": "found 1", "Step 3": "early"}},
+             {"role": "plan", "path": "y", "missing": []}]
+    rows = steps.section(ps.update("late", step=2), pages)["rows"]
+    assert rows[0][3] == "found 1" and rows[1][3] == steps.STEPS[1].leaves and rows[2][3] == steps.STEPS[2].leaves
+
+
 def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
@@ -252,6 +279,10 @@ def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypa
     fresh = next(t for t in plugin.make_tools(ps, "fresh", settings, tmp_path) if t.name == "project_update")
     assert "step 1 of 9" in fresh.invoke({"area": "factors"}) and ps.get("fresh").step == 1  # becoming research starts the steps
     save("plan", PLAN.split("## Comparison")[0])
+    assert "no step-results page" in say(step=3)
+    save("step-results", RESULTS(1))
+    assert "its step-results page lacks: Step 2" in say(step=3) and ps.get("notes").step == 1
+    save("step-results", RESULTS(*range(1, 7)))
     assert "step 3 of 9" in say(step=3) and "Comparison and choice" in say(step=4) and ps.get("notes").step == 3
     assert "step 3 of 9" in steps.study_gate(settings)
     save("plan", PLAN)
@@ -312,7 +343,8 @@ def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
     out = say(area="options")
     assert "## How others did it" in say(step=1) and "step 1 of 9" in out
     assert "not ready to be followed forward" in say(state="paper", outcome="Great.") and "say what came out" in say(state="closed")
-    assert "next, project_update(step=2)" in save("plan", PLAN)
+    assert "with Step 1" in save("plan", PLAN)  # the page is there, its result is not
+    assert "next, project_update(step=2)" in save("step-results", RESULTS(*range(1, 7)))
     assert "Template for topic 'methods'" in say(step=4)
     save("methods", METHODS)
     assert all(f"**{s}:**" in say(step=5) for s in research.TEST_LINES)
@@ -324,8 +356,9 @@ def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
     save("momentum-rule", TEST, role="test")  # known only by its role, also when it is saved again without saying so
     assert "Nothing was changed" in save("momentum-rule", done.replace("**Go on if:** 0.3", "**Go on if:** 0.1"))
     assert not say(step=6).startswith("Error") and not say(step=7).startswith("Error")
-    assert "no conclusions page" in say(step=8)
+    assert "no conclusions page" in say(step=8) and "lacks: Step 7" in say(step=8)
     save("conclusions", "It works a little, in the years we kept aside.")
+    save("step-results", RESULTS(*range(1, 9)))
     assert not say(step=8).startswith("Error") and not say(step=9).startswith("Error")
     assert "no strategy on the Monitor tab" in say(state="paper", outcome="Works a little.")
     assert not say(state="paper", outcome="Works a little.", monitors=["lost"]).startswith("Error")
@@ -341,6 +374,7 @@ def test_a_weak_idea_closes_early_and_owes_only_what_it_did(home, tmp_path):
     ps, settings, say, save = _research(home, tmp_path)
     say(area="options")
     save("plan", PLAN)
+    save("step-results", RESULTS(1, 2))
     say(step=3)
     assert not say(state="closed", outcome="Too small to pay the costs.").startswith("Error")
     pages = research.pages_by_project(research.wikis(settings, tmp_path))["idea"]

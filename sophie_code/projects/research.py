@@ -7,7 +7,7 @@ and the NotebookLM bundle reads them from there. Paper summaries already work th
 wiki page (sophie-paper-research), which the Papers tab renders.
 
 A page's name says its role: `...-conclusions` (what we know now), `...-methods` (the technical record: METHODS_SECTIONS),
-`...-plan` (PLAN_SECTIONS), `...-simple-test` (the stop-or-go page: TEST_LINES), `...-program`, `...-debates`, trials. Pages in SOPHIE's own wiki can carry `project:` too (the long plans do).
+`...-plan` (PLAN_SECTIONS), `...-simple-test` (the stop-or-go page: TEST_LINES), `...-step-results` (what each step found: RESULT_LINES), `...-program`, `...-debates`, trials. Pages in SOPHIE's own wiki can carry `project:` too (the long plans do).
 
     research_pages(store, slug)    the project's pages, newest first
     pages_by_project(wikis)        {project: its pages in every wiki, in reading order}, for the viewer and the check
@@ -24,12 +24,14 @@ from pathlib import Path
 FIELD = "synthesis"
 LABEL = "Project Research"
 TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-ROLES = ("conclusions", "methods", "program", "debates", "plan", "test", "trials")  # reading order; any other page follows
+ROLES = ("conclusions", "results", "methods", "program", "debates", "plan", "test", "trials")  # reading order; any other page follows
 METHODS_SECTIONS = ("Data", "Cleaning", "Signals and models", "Backtest and costs", "Tests", "Code and rerun", "Known limits")
 PLAN_SECTIONS = ("Question", "How others did it", "Comparison and choice")   # steps 1 to 3 (projects/steps.py)
 TEST_BAR = ("Known result to reproduce", "Plainest version of our idea", "Data used, data reserved", "Costs", "Smallest edge this data can show",
             "Go on if", "Stop if", "Tries so far, this one included")        # written and saved before the test runs
 TEST_LINES = (*TEST_BAR, "Result and decision")
+RESULT_STEPS = tuple(f"Step {n}" for n in range(1, 9))   # each step but the last writes its result on the step-results page
+RESULT_LINES = ("Result", "Decision", "Detail")
 
 
 def page_path(slug: str, topic: str) -> str:
@@ -111,7 +113,23 @@ def bar_sha(body: str) -> str:
     return hashlib.sha256("\n".join(" ".join(said.get(s.lower(), "").split()) for s in TEST_BAR).encode()).hexdigest()[:16]
 
 
-MISSING = {"methods": missing_sections, "plan": missing_plan, "test": missing_test}  # by page role: what the page still lacks
+def step_results(body: str) -> dict[str, str]:
+    """{"Step 1": its result, ...}: the steps whose section has every one of RESULT_LINES filled in."""
+    out = {}
+    for h, text in _sections(body):
+        if m := re.match(r"step (\d+)\b", h):
+            said = _labels(text)
+            if not any(_hint(said.get(s.lower(), "")) for s in RESULT_LINES):
+                out[f"Step {m[1]}"] = " ".join(said["result"].split())
+    return out
+
+
+def missing_results(body: str) -> list[str]:
+    said = step_results(body)
+    return [s for s in RESULT_STEPS if s not in said]
+
+
+MISSING = {"methods": missing_sections, "plan": missing_plan, "test": missing_test, "results": missing_results}  # by page role: what the page still lacks
 
 
 def wikis(settings, cwd) -> dict:
@@ -132,7 +150,8 @@ def pages_by_project(stores: dict, only: str = "") -> dict[str, list[dict]]:
             if slug and only in ("", slug):
                 r = role(p.path, str(p.raw_frontmatter.get("role") or ""))
                 out.setdefault(slug, []).append({"wiki": key, "path": p.path, "title": p.title, "summary": p.summary, "date": p.date, "role": r,
-                                                 "missing": MISSING[r](p.body) if r in MISSING else []})
+                                                 "missing": MISSING[r](p.body) if r in MISSING else [],
+                                                 **({"results": step_results(p.body)} if r == "results" else {})})
     for pages in out.values():
         pages.sort(key=lambda x: (ROLES.index(x["role"]) if x["role"] else len(ROLES), x["wiki"], x["path"]))
         for x in pages:

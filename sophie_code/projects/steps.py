@@ -1,6 +1,7 @@
 """The nine steps of a research project (SOPHIE's own wiki, `research/rules`), as one table: what each step does, and what
 it leaves in the wiki before the next one starts. `project_update(step=...)` refuses to pass a step whose pages are missing,
-and the prompt, `/project check` and the project's page read the same table. A project with step 0 (every project from
+and the prompt, `/project check` and the project's page read the same table. Every step but the last also writes its result,
+decision and where the detail is on one page, `step-results` (`needs_of`), so a project can be followed step by step. A project with step 0 (every project from
 before 2026-12-28, and work that is not research) is not held to it.
 
     unmet(pages, step)      what the steps before `step` should have left and did not: [(problem, fix), ...]
@@ -11,8 +12,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sophie_code.projects.research import METHODS_SECTIONS, PLAN_SECTIONS, TEST_BAR, TEST_LINES
+from sophie_code.projects.research import METHODS_SECTIONS, PLAN_SECTIONS, RESULT_LINES, RESULT_STEPS, TEST_BAR, TEST_LINES
 
+HELD_FROM = "2026-12-29"  # research projects created from this day on follow the steps; the check says so when one does not
 STUDY_STEP = 5  # the first step that runs anything on the question
 
 
@@ -50,12 +52,17 @@ def title(step: int) -> str:
     return f"step {step} of {len(STEPS)}: {STEPS[step - 1].name}"
 
 
+def needs_of(step: int) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """What step `step` leaves: its own pages, and its section on the step-results page."""
+    return STEPS[step - 1].needs + ((("results", (RESULT_STEPS[step - 1],)),) if step <= len(RESULT_STEPS) else ())
+
+
 def lacking(pages: list[dict], step: int) -> list[tuple[str, str]]:
     """What step `step` should leave and has not: [(problem, how to fix it), ...]."""
     out = []
-    for role, parts in STEPS[step - 1].needs:
+    for role, parts in needs_of(step):
         have = [x for x in pages if x["role"] == role]
-        topic = "simple-test" if role == "test" else role
+        topic = {"test": "simple-test", "results": "step-results"}.get(role, role)
         if not have:
             out.append((f"no {topic} page in the wiki", f"project_research_save(topic='{topic}')" + (f" with {', '.join(parts)}" if parts else "")))
             continue
@@ -79,9 +86,13 @@ TEMPLATES = {
 
 
 def template(step: int) -> str:
-    """The page a step fills, with exactly the headings and labels the checks look for; "" when the step starts no page."""
+    """The page a step fills, with exactly the headings and labels the checks look for; and the step's section for step-results."""
     page = {1: "plan", 4: "methods", 5: "simple-test"}.get(step)
-    return f"\n\nTemplate for topic '{page}':\n\n{TEMPLATES[step]}" if page else ""
+    out = f"\n\nTemplate for topic '{page}':\n\n{TEMPLATES[step]}" if page else ""
+    if step <= len(RESULT_STEPS):
+        out += (f"\n\nWhen the step is done, its section on topic 'step-results' (one page for all steps: keep the earlier sections):\n\n## {RESULT_STEPS[step - 1]}: {STEPS[step - 1].name}\n"
+                + "\n".join(f"- **{s}:** {h}" for s, h in zip(RESULT_LINES, ("<what came out, with its numbers, failures included>", "<go on, change or stop, and why>", "<pages, run ids, files>"))))
+    return out
 
 
 def early_runs(home, p) -> int:
@@ -152,12 +163,12 @@ def section(p, pages: list[dict], home=None) -> dict | None:
     if not p.step:
         return None
     done = p.state != "active"
-    rows = []
+    rows, found = [], {k: v for x in reversed(pages) for k, v in x.get("results", {}).items()}
     for n, s in enumerate(STEPS, 1):
         gone = lacking(pages, n) if n <= p.step else []
         state = "now" if n == p.step and not done else "later" if n > p.step else "missing" if gone else "done"
-        says = "; ".join(a for a, _ in gone) if state == "missing" else s.leaves
+        says = "; ".join(a for a, _ in gone) if state == "missing" else found.get(f"Step {n}", s.leaves) if n <= p.step else s.leaves
         if n == STUDY_STEP and home is not None and (note := early_note(home, p)):
             says += ". " + note
         rows.append([str(n), s.name, {"state": state}, says])
-    return {"id": "steps", "title": "Research steps", "kind": "table", "columns": ["", "step", "state", "what it leaves"], "rows": rows}
+    return {"id": "steps", "title": "Research steps", "kind": "table", "columns": ["", "step", "state", "result, or what it leaves"], "rows": rows}

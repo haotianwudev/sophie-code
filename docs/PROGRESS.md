@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-29 — v0.32.0: every research step writes down its result
+
+- **Why:** steps 6 and 8 could be passed with nothing written about them, step 7 needed only some conclusions page, and research created
+  outside `project_update` stayed at step 0, held to nothing. The user wants the result of every step documented, enforced.
+- **New page role `results`** (topic `step-results`): `## Step n`, with Result, Decision and Detail. `project_update(step=)` refuses the next step
+  without it, `/project check` names what is missing, the template comes with each step, and the project's page shows each result.
+- `/project check` reports an open research project created since 2026-12-29 that is still at step 0.
+- **Limit:** a second study in the same project (step 1 again) is not told apart: the first study's page still satisfies the check.
+- **Verified:** the full suite, with tests for the refusal, the empty template, the step-0 gap and the table on the project's page.
+- **Next:** nothing open here.
+
 ## 2026-12-29 — v0.31.1: DeepSeek through OpenCode Zen is the default
 
 - **Default model** (the user's call, for cost): `deepseek-v4.1-flash` on provider `opencode` (key `OPENCODE_API_KEY`), instead of
