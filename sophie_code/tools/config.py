@@ -57,13 +57,13 @@ def _read_env_file(path: Path) -> dict[str, str]:
 # What to set for each common request; config_get prints it after the settings, so the model knows
 # which keys go together (a provider needs its key, SOPHIE_PROVIDER and SOPHIE_MODEL).
 RECIPES = """How to set things up (then the user runs /reload):
-- OpenCode Zen: OPENCODE_API_KEY=<key> (without it, the OpenCode CLI's own login is used). As the main
+- OpenCode Zen (the default, with deepseek-v4.1-flash): OPENCODE_API_KEY=<key> (without it, the OpenCode CLI's own login is used). As the main
   model: SOPHIE_PROVIDER=opencode and SOPHIE_MODEL=<model id>. Ids, prices and windows are listed at
   https://opencode.ai/zen/v1/models (web_fetch it); free models end in -free, e.g. flint-v1.1-free.
   The context window is read from that list, nothing to set.
 - Gemini (Google AI Studio): GEMINI_API_KEY=<key>, SOPHIE_PROVIDER=gemini, SOPHIE_MODEL=<id> (/model
   lists the key's newest ones, e.g. gemini-3.5-flash). The window comes from Google's model list.
-- DeepSeek: DEEPSEEK_API_KEY=<key>, SOPHIE_PROVIDER=deepseek, SOPHIE_MODEL=<id> (/model lists the current ones, e.g. deepseek-flash).
+- DeepSeek's own API: DEEPSEEK_API_KEY=<key>, SOPHIE_PROVIDER=deepseek, SOPHIE_MODEL=<id> (/model lists the current ones, e.g. deepseek-flash).
 - Anthropic / OpenAI: ANTHROPIC_API_KEY or OPENAI_API_KEY, SOPHIE_PROVIDER=anthropic or openai, SOPHIE_MODEL=<id>.
 - Local llama.cpp: SOPHIE_PROVIDER=llamacpp, SOPHIE_MODEL=<name>, SOPHIE_NUM_CTX = the server's -c,
   SOPHIE_SERVER_CMD = the command that starts it.

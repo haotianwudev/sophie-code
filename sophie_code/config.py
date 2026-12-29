@@ -13,7 +13,7 @@ Everything SOPHIE keeps lives in one folder, SOPHIE_HOME (default ~/sophie-code-
 Precedence: CLI flag > process environment > SOPHIE_HOME/.env > built-in default.
 
 Environment variables (all optional):
-    SOPHIE_MODEL / SOPHIE_PROVIDER   model name and provider (default: deepseek-flash on deepseek)
+    SOPHIE_MODEL / SOPHIE_PROVIDER   model name and provider (default: deepseek-v4.1-flash on opencode)
     SOPHIE_BASE_URL / SOPHIE_API_KEY endpoint for OpenAI-compatible providers (llamacpp, vllm, ...)
     SOPHIE_NUM_CTX                   context window of a local model (default 32768)
     SOPHIE_THINK=0                   turn the model's thinking off (on by default; shown in the UI)
@@ -54,8 +54,8 @@ def _skill_dirs() -> tuple[str, ...]:
 # Written to SOPHIE_HOME/.env on first run. Values already in the process environment are filled in.
 ENV_TEMPLATE = [
     ("Model", [
-        ("SOPHIE_MODEL", "deepseek-flash", "model name"),
-        ("SOPHIE_PROVIDER", "deepseek", "llamacpp, ollama, deepseek, anthropic, openai, ..."),
+        ("SOPHIE_MODEL", "deepseek-v4.1-flash", "model name"),
+        ("SOPHIE_PROVIDER", "opencode", "opencode, llamacpp, ollama, deepseek, gemini, anthropic, openai, ..."),
         ("SOPHIE_BASE_URL", "", "OpenAI-compatible endpoint; empty = http://127.0.0.1:8080/v1 for llamacpp"),
         ("SOPHIE_API_KEY", "", "key for SOPHIE_BASE_URL, if it needs one"),
         ("SOPHIE_NUM_CTX", "32768", "the local model's context window; match the server's -c"),
@@ -155,8 +155,8 @@ def init_home(home: Path) -> Path:
 
 @dataclass(frozen=True)
 class Settings:
-    model: str = field(default_factory=lambda: _env("SOPHIE_MODEL", "deepseek-flash"))
-    provider: str = field(default_factory=lambda: _env("SOPHIE_PROVIDER", "deepseek"))
+    model: str = field(default_factory=lambda: _env("SOPHIE_MODEL", "deepseek-v4.1-flash"))
+    provider: str = field(default_factory=lambda: _env("SOPHIE_PROVIDER", "opencode"))
     base_url: str | None = field(default_factory=lambda: _env("SOPHIE_BASE_URL"))
     api_key: str | None = field(default_factory=lambda: _env("SOPHIE_API_KEY"))
     # A local model's real context window. It is also declared as the model's max_input_tokens, so

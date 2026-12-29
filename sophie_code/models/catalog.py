@@ -16,7 +16,7 @@ from sophie_code.models.registry import known_window, resolve
 DEEPSEEK_MODELS = ("deepseek-flash", "deepseek-v4-pro")   # when its model list cannot be read
 # OpenCode Zen's paid models worth listing by default: one current model per major family.
 # SOPHIE_MODELS (comma separated ids) replaces it; an id Zen no longer serves is skipped.
-FEATURED = ("glm-5.3", "kimi-k3.1-pro", "claude-sonnet-5-6", "gpt-6.2-sol")   # DeepSeek: its own API
+FEATURED = ("deepseek-v4.1-flash", "glm-5.3", "kimi-k3.1-pro", "claude-sonnet-5-6", "gpt-6.2-sol")   # the default first
 
 
 def featured(settings: Settings) -> tuple[str, ...]:

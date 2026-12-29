@@ -9,11 +9,11 @@ from sophie_code.extensions.plugins import PluginContext, load_plugins
 from sophie_code.tools.web import html_to_text
 
 
-def test_deepseek_is_default_and_llamacpp_declares_context(monkeypatch):
+def test_deepseek_through_opencode_is_default_and_llamacpp_declares_context(monkeypatch):
     for k in ("SOPHIE_PROVIDER", "SOPHIE_MODEL", "SOPHIE_BASE_URL"):
         monkeypatch.delenv(k, raising=False)
     d = Settings()
-    assert resolve(d.provider).name == "deepseek" and d.model == "deepseek-flash"
+    assert resolve(d.provider).name == "opencode" and d.model == "deepseek-v4.1-flash"
     s = Settings(provider="llamacpp", model="qwen4", num_ctx=12345)
     assert resolve(s.provider).name == "llamacpp"
     llm = build_model(s)
@@ -26,6 +26,14 @@ def test_deepseek_without_a_key_says_what_to_do(monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="DEEPSEEK_API_KEY.*llamacpp"):
         build_model(Settings(provider="deepseek", model="deepseek-flash", api_key=None))
+
+
+def test_the_default_without_a_key_says_what_to_do(monkeypatch, tmp_path):
+    for k in ("SOPHIE_PROVIDER", "SOPHIE_MODEL", "SOPHIE_API_KEY", "OPENCODE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))   # no OpenCode CLI login
+    with pytest.raises(RuntimeError, match="OPENCODE_API_KEY.*llamacpp"):
+        build_model(Settings())
 
 
 def test_provider_aliases():

@@ -5,7 +5,7 @@
 SOPHIE is a small, local-first coding agent for the terminal, built on LangChain
 [deepagents](https://github.com/langchain-ai/deepagents). It follows the look and loop of Deep Agents
 Code (`dcode`) and Claude Code, but it is small enough to read in one sitting (about 1,600 lines).
-It runs on DeepSeek by default, or fully locally on Qwen4 served by llama.cpp.
+It runs on DeepSeek (through OpenCode Zen) by default, or fully locally on Qwen4 served by llama.cpp.
 
 ```
  ███████  ██████  ██████  ██   ██ ██ ███████
@@ -48,7 +48,7 @@ sophie --check                   # the model answers with a tool call
 cd your-project && sophie        # go; `sophie -c` continues the last conversation
 ```
 
-- **Model.** By default SOPHIE talks to `deepseek-flash` on DeepSeek's API (`DEEPSEEK_API_KEY` in `.env`).
+- **Model.** By default SOPHIE talks to `deepseek-v4.1-flash` on OpenCode Zen (`OPENCODE_API_KEY` in `.env`).
   Local: `--provider llamacpp --model qwen4`; see the manual for setup. Others: `--provider ollama --model qwen3.5:latest`, or
   anything LangChain's `init_chat_model` knows.
 - **Settings, conversations, plans and memory** live in `~/sophie-code-cache/`; edit its `.env`.

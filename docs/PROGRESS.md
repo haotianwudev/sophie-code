@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-29 — v0.31.1: DeepSeek through OpenCode Zen is the default
+
+- **Default model** (the user's call, for cost): `deepseek-v4.1-flash` on provider `opencode` (key `OPENCODE_API_KEY`), instead of
+  `deepseek-flash` on DeepSeek's own API, which stays available as provider `deepseek`. An existing `.env` keeps what it names.
+- `/model`'s short list includes it (first in `FEATURED`). Without a key, the error names the key and the local model.
+- **Verified:** the full suite; live through Zen: `sophie --check`, and a streamed tool call with its result sent back
+  (thinking kept, window 1M from Zen's list).
+- **Next:** nothing open here.
+
 ## 2026-12-28 — v0.31.0: MCP servers wait for the user, tools by area, evals
 
 - **MCP:** a folder's own `.mcp.json` started its programs as soon as SOPHIE opened there, and could set `"trust": true`

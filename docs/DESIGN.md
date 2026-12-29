@@ -336,6 +336,8 @@ with `sophie_wiki_read`.
   dangling tool calls after an interrupt, HITL, skills, memory. SOPHIE stays a thin shell.
 - **Domain agents behind `task`.** About 35 data tools would crowd a 32k local context; behind
   `task` they cost one line per subagent, and the domain agent keeps its guarantees.
+- **DeepSeek through OpenCode Zen is the default model** (2026-12-29, the user's call, for cost); DeepSeek's own API stays a
+  provider of its own.
 - **Registries, not if/else chains**, for providers, search backends and commands.
 - **Plan mode as a tool plus a UI policy**, as in Claude Code, not a separate agent:
   `exit_plan_mode` reuses the approval flow, and the reminder rides on the user message so the

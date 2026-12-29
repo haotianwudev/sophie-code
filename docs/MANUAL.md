@@ -58,8 +58,11 @@ built-in default. In `.env`, put values containing spaces or backslashes in **si
 
 ## 3. Start the model
 
-SOPHIE defaults to **`deepseek-flash` on DeepSeek's API**: put `DEEPSEEK_API_KEY` in `.env` and start her. It is
-hosted, so your prompts and the files she reads go to DeepSeek and are billed to your key.
+SOPHIE defaults to **DeepSeek (`deepseek-v4.1-flash`) through OpenCode Zen**: put `OPENCODE_API_KEY` in `.env` and
+start her. It is hosted, so your prompts and the files she reads go to OpenCode and the host it uses for DeepSeek, and are
+billed to your key. An `.env` made before v0.31.1 still names its old provider: set `SOPHIE_PROVIDER=opencode` and
+`SOPHIE_MODEL=deepseek-v4.1-flash` to switch. DeepSeek's own API still works: `SOPHIE_PROVIDER=deepseek`,
+`SOPHIE_MODEL=deepseek-flash` and `DEEPSEEK_API_KEY`.
 
 To run **locally** instead, set `SOPHIE_PROVIDER=llamacpp` and `SOPHIE_MODEL=qwen4` in `.env`. She then uses
 Qwen4-35B-A3B on llama.cpp at `http://127.0.0.1:8080/v1`:
@@ -248,14 +251,14 @@ commands included):
 |---|---|---|
 | `llamacpp` | `--provider llamacpp --model qwen4` | Any OpenAI-compatible server; `--base-url` for another host or port. Aliases: `llama`, `vllm`, `openai-compatible`. |
 | `ollama` | `--provider ollama --model qwen3.5:latest` | Sets `num_ctx` from `SOPHIE_NUM_CTX` |
-| `deepseek` (default) | `--model deepseek-flash` | Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
+| `deepseek` | `--provider deepseek --model deepseek-flash` | DeepSeek's own API. Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
 | `gemini` | `--provider gemini --model gemini-4-hydrogen` | Google AI Studio. Key: `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in `.env`, from aistudio.google.com; billed to your AI Studio credit. `/model` lists the key's three newest Gemini models; the window comes from Google's list; thinking is shown. Aliases: `google`, `aistudio`. |
-| `opencode` | `--provider opencode --model flint-v1.1-free` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
+| `opencode` (default) | `--model deepseek-v4.1-flash` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
 
 **Choosing a model.** `/model` shows a short numbered list: the local llama.cpp server if it runs,
 the three newest Gemini models when `GEMINI_API_KEY` is set, DeepSeek's own API models when
-`DEEPSEEK_API_KEY` is set, and four major paid OpenCode Zen models when you have a Zen key (GLM 5.3,
+`DEEPSEEK_API_KEY` is set, and five major paid OpenCode Zen models when you have a Zen key (DeepSeek V4.1 Flash, GLM 5.3,
 Kimi K3.1 Pro, Claude Sonnet 5.6, GPT-6.2 Sol; `SOPHIE_MODELS=<id>,<id>` picks your own), each with its window and price per 1M tokens, and the
 model in use marked. Type a number right after the list to switch for this session; ask SOPHIE
 ("make gemini-4-hydrogen the default") to keep it. `/model all` lists everything: every Gemini and Zen
@@ -263,7 +266,7 @@ model, and Zen's free models (`free*`). A bare number picks from the list just
 shown in `/project`, `/resume` and `/skills` too; anywhere else it is an ordinary message.
 
 **SOPHIE runs commands too.** Ask in words ("which models can I switch to?", "show my projects", "open
-the viewer", "switch to deepseek-flash") and she uses the same commands: lists and status (`/model`,
+the viewer", "switch to deepseek-v4.1-flash") and she uses the same commands: lists and status (`/model`,
 `/resume`, `/project`, `/skills`, `/papers`, `/help`) she runs at once; anything that changes something
 asks you first, like a file edit. A command that switches the model, the conversation or the project
 runs when her answer is finished. She never quits, changes the mode (ask / auto / plan), attaches

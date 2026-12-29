@@ -12,7 +12,7 @@ care that LangChain's generic factory does not give them:
 - `gemini` (aliases: google, google_genai, aistudio): Google AI Studio's Gemini API through
   langchain-google-genai. The key comes from SOPHIE_API_KEY, GEMINI_API_KEY or GOOGLE_API_KEY; each
   model's window from Google's own model list. Thinking is shown when SOPHIE_THINK is on.
-- `opencode` (aliases: zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, including its free
+- `opencode` (the default, with DeepSeek; aliases: zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, including its free
   `*-free` models. The key comes from SOPHIE_API_KEY, OPENCODE_API_KEY, or the OpenCode CLI's own login;
   each model's context window comes from Zen's public catalog.
 
@@ -130,7 +130,7 @@ def _deepseek(s: Settings) -> BaseChatModel:
 
     key = s.api_key or os.environ.get("DEEPSEEK_API_KEY")
     if not key:
-        raise RuntimeError("DeepSeek (the default model) needs a key: DEEPSEEK_API_KEY in ~/sophie-code-cache/.env. "
+        raise RuntimeError("DeepSeek's own API needs a key: DEEPSEEK_API_KEY in ~/sophie-code-cache/.env. "
                            "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     kwargs = {"api_base": s.base_url} if s.base_url else {}
     return ChatDeepSeek(model=s.model, api_key=key, temperature=0, stream_usage=True, **kwargs)
@@ -184,8 +184,9 @@ def _opencode(s: Settings) -> BaseChatModel:
     """OpenCode Zen (OpenAI-compatible). Free models end in -free; `/model` shows the window."""
     key = opencode_key(s)
     if not key:
-        raise RuntimeError("OpenCode Zen needs a key: OPENCODE_API_KEY in ~/sophie-code-cache/.env, or log in "
-                           "with the OpenCode CLI (`opencode auth login`)")
+        raise RuntimeError("OpenCode Zen (the default) needs a key: OPENCODE_API_KEY in ~/sophie-code-cache/.env, or log "
+                           "in with the OpenCode CLI (`opencode auth login`). "
+                           "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     url = s.base_url or ZEN_URL
     llm = _chat_openai_compatible()(model=s.model, base_url=url, api_key=key, stream_usage=True, timeout=600,
                                     temperature=0)

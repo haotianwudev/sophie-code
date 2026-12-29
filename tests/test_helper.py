@@ -199,6 +199,8 @@ def test_model_catalog_and_numbered_model_command(monkeypatch, settings):
     picked = catalog.available(settings.with_(featured_models="pro, gone-model"))   # a featured paid model
     assert [(c.provider, c.model) for c in picked] == [("llamacpp", settings.model), ("deepseek", "deepseek-flash"),
                                                        ("opencode", "pro")]
+    zen["deepseek-v4.1-flash"] = zen["pro"]                                 # the default model is always offered
+    assert ("opencode", "deepseek-v4.1-flash") in [(c.provider, c.model) for c in catalog.available(settings)]
     other = catalog.available(settings.with_(provider="anthropic", model="claude-x"))
     assert (other[0].model, other[0].note) == ("claude-x", "in use")       # the model in use is always listed
     assert other[1].model == "qwen4-35b"                                    # the local server's own name
