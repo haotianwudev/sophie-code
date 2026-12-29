@@ -3,6 +3,14 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-28 — sophie-paper-research 0.8.0: Repos and Media reviewed
+
+- `repo_*` and `media_*` tools with the viewer's **Repos** and **Media** tabs (added in 1362a20), reviewed.
+- **Fixed:** `book_save`, `repo_save` and `media_save` replaced any other page at the same path, without a backup; they
+  refuse now. A rewrite dropped the links, sources, address and language it did not repeat; it keeps them. Only
+  http(s) addresses are stored.
+- **Verified:** the plugin's 35 tests (6 new) and this repo's suite with the new lock.
+
 ## 2026-12-28 — Review of the 2-level tabs, viewer at startup and the DeepSeek default
 
 - **Nav:** each page still ran a script that hid the Wiki and Runs links by id; with two levels they are often not on

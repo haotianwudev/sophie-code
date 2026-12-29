@@ -4226,8 +4226,8 @@ dependencies = [
 
 [[package]]
 name = "sophie-paper-research"
-version = "0.7.6"
-source = { git = "https://github.com/haotianwudev/sophie-paper-research#1362a20572dbe5ecb43578a35e69efc24cf84db8" }
+version = "0.8.0"
+source = { git = "https://github.com/haotianwudev/sophie-paper-research#c8427f51c4757b57933f399b044f229e0c41c548" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain-core" },
