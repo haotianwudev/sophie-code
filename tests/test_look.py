@@ -8,8 +8,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from sophie_code.core.agent import build_agent
 from sophie_code.ui.app import SophieApp
-from sophie_code.ui.widgets import (ACTIVITY_VERBS, DOODLE_WIDTH, VERBS, activity_verbs, doodle,
-                                    spinner_text, splash_text)
+from sophie_code.ui.widgets import (ACTIVITY_VERBS, BRAND_COLOR, DOODLE_WIDTH, SHIMMER, VERBS, activity_verbs,
+                                    doodle, logo_text, spinner_text, splash_text)
 
 from .conftest import scripted
 
@@ -37,6 +37,17 @@ def test_spinner_text_shows_verb_tool_tokens_and_a_tip():
 def test_splash_marks_each_step():
     text = splash_text(3, [("ok", "model up"), ("run", "loading tools"), ("warn", "mcp: broken failed")]).plain
     assert "✔ model up" in text and "loading tools…" in text and "! mcp: broken failed" in text
+
+
+def test_banner_title_matches_cartoon_palette(settings, workspace):
+    title = logo_text()
+    logo_styles = {str(span.style) for span in title.spans if span.style}
+    assert logo_styles and all(any(c in s for c in SHIMMER) for s in logo_styles)
+    assert f"color: {BRAND_COLOR}" in SophieApp.CSS
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="x")))
+    banner = SophieApp(agent, agent.graph.checkpointer)._banner()
+    banner_styles = {str(span.style) for span in banner.spans if span.style}
+    assert any(BRAND_COLOR in s for s in banner_styles) and "cwd" in banner.plain
 
 
 def _builder_app(settings, workspace, builder):

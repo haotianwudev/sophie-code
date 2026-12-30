@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-30 — TUI SOPHIE banner title aligned with splash/doodle palette
+
+- **Why:** the startup splash and pencil-doodle cartoon use the warm terracotta `SHIMMER` palette (`#d97757`…`#f0b29b`), while the ready
+  banner switched the `SOPHIE` title to Textual's blue `$accent`.
+- `ui/widgets.py`: extracted shared `logo_text(tick=0)` and `BRAND_COLOR = SHIMMER[0]`, reused by `splash_text` and `SophieApp._banner`.
+- `ui/app.py`: `.banner` now uses `BRAND_COLOR`, and `_banner()` renders `logo_text()` in the warm `SHIMMER` gradient so the title matches
+  the splash and doodle cartoon seamlessly.
+- **Verified:** new test `test_banner_title_matches_cartoon_palette` in `tests/test_look.py` and full offline suite `uv run pytest -q`.
+- **Next:** none for this.
+
 ## 2026-12-30 — stop-or-go labels may carry a note in brackets
 
 - **Why:** pages wrote `- **Go on if (all three):**` and `- **Result and decision (2026-12-29): FAILS.**`; the parser read neither, so the

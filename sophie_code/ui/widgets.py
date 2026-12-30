@@ -60,6 +60,7 @@ TIPS = (
 )
 SPIN = "·✢✳✶✻✽✻✶✳✢"
 SHIMMER = ("#d97757", "#e08a6d", "#e89e84", "#f0b29b", "#e89e84", "#e08a6d")
+BRAND_COLOR = SHIMMER[0]  # warm terracotta shared by the SOPHIE title and the animated doodle/spinner
 DOODLE_INK = "∿~≈∿≋~∽"   # what the pencil draws
 DOODLE_WIDTH = 14
 
@@ -109,14 +110,20 @@ def spinner_text(*, elapsed: float, verb: str, tool: str | None, tokens: int, ti
     return line
 
 
-def splash_text(tick: int, steps: list[tuple[str, str]], title: str = "") -> Text:
-    """The startup screen: the logo shimmering, a doodle, and each startup step with its state
-    ("run" / "ok" / "warn")."""
+def logo_text(tick: int = 0) -> Text:
+    """The block-letter SOPHIE title in the warm SHIMMER palette (static at tick=0, animated on the splash)."""
     out = Text()
     for row in LOGO.strip("\n").splitlines():
         for i, ch in enumerate(row):
             out.append(ch, style=f"bold {SHIMMER[(i // 2 - tick) % len(SHIMMER)]}" if ch != " " else "")
         out.append("\n")
+    return out
+
+
+def splash_text(tick: int, steps: list[tuple[str, str]], title: str = "") -> Text:
+    """The startup screen: the logo shimmering, a doodle, and each startup step with its state
+    ("run" / "ok" / "warn")."""
+    out = logo_text(tick)
     out.append("\n  ")
     out.append_text(doodle(tick))
     out.append(f"  {title}\n\n" if title else "\n\n", style="dim")

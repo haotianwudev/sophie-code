@@ -51,8 +51,8 @@ from sophie_code.ui.recovery import RecoveryMixin
 from sophie_code.ui.remote import RemoteMixin
 from sophie_code.ui.talk import TalkMixin
 from sophie_code.ui.widgets import (
-    LOGO, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
-    activity_verbs, context_meter, short_args, spinner_text, splash_text,
+    BRAND_COLOR, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
+    activity_verbs, context_meter, logo_text, short_args, spinner_text, splash_text,
 )
 
 from sophie_code.config import Settings
@@ -75,7 +75,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
     CSS = f"""
     Screen {{ background: $surface; }}
     #log {{ height: 1fr; padding: 0 1; scrollbar-size-vertical: 1; }}
-    .banner {{ color: $accent; padding: 0 1; }}
+    .banner {{ color: {BRAND_COLOR}; padding: 0 1; }}
     .user {{ margin: 1 0 0 0; color: $text; background: $boost; padding: 0 1; border-left: outer $accent; }}
     .splash {{ padding: 1 2; }}
     .info {{ color: $text-muted; }}
@@ -206,11 +206,9 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
     # ------------------------------------------------------------------ startup
 
 
-    def _banner(self) -> str:
+    def _banner(self) -> Text:
         a, s = self.agent, self.agent.settings
         lines = [
-            f"[bold]{LOGO}[/]",
-            "",
             f"  [b]cwd[/]     {escape(str(a.cwd))}",
             f"  [b]model[/]   {s.provider}/{s.model}  [dim](thinking {'on' if s.think else 'off'})[/]",
             f"  [b]home[/]    {escape(str(s.home))}  [dim](settings: .env)[/]",
@@ -221,7 +219,11 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         elif not a.shell:
             lines.append("  [b yellow]shell off[/]")
         lines.append("\n  [dim]/help for commands · Shift+Tab mode (ask/auto/plan) · Esc or Ctrl+C interrupt · Ctrl+D quit[/]")
-        return "\n".join(lines)
+        out = Text("\n")
+        out.append_text(logo_text())
+        out.append("\n")
+        out.append_text(Text.from_markup("\n".join(lines)))
+        return out
 
     def _plugin_lines(self, plugins) -> list[str]:
         """The plugins as a grid of names with their badges (not one line each), then what needs the user."""
