@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from sophie_code.extensions import monitor, viewer_projects, wiki_viewer
+from sophie_code.extensions import monitor, viewer_ideas, viewer_projects, wiki_viewer
 from sophie_code.extensions.wiki import WikiStore
 from sophie_code.tools import sql as sql_tools
 from sophie_code.core.text import clip
@@ -537,7 +537,7 @@ def viewer_tabs() -> list[ViewerTab]:
     return tabs
 
 
-CORE_TABS = (("Wiki", "/", "wikiTab"), ("Data", "/sqlite", ""), ("Runs", "/runs", "runsTab"), ("Projects", "/projects", ""))
+CORE_TABS = (("Wiki", "/", "wikiTab"), ("Data", "/sqlite", ""), ("Runs", "/runs", "runsTab"), ("Projects", "/projects", ""), ("Ideas", "/ideas", ""))
 
 
 def tab_header(active: str, pill: str = '<span class="pill">read-only</span>') -> str:
@@ -587,7 +587,7 @@ def ordered_nav(html: str, tabs: list[ViewerTab]) -> str:
 
     areas = [t.path for t in tabs if t.kind]
     others = [t.path for t in tabs if not t.kind and t.path != "/monitor"]
-    groups = [["/projects", *areas, "/monitor"], ["/", *others], ["/runs", "/sqlite"]]
+    groups = [["/projects", "/ideas", *areas, "/monitor"], ["/", *others], ["/runs", "/sqlite"]]
     place = {path: (g, i) for g, paths in enumerate(groups) for i, path in enumerate(paths)}
 
     def sort(m):
@@ -632,7 +632,7 @@ def two_level_nav(html: str, tabs: list[ViewerTab], default_active: str = "", ha
 
     # Map each link to one of the 3 top-level groups
     areas = [t.path for t in tabs if t.kind]
-    research_paths = ["/projects", *areas, "/monitor"]
+    research_paths = ["/projects", "/ideas", *areas, "/monitor"]
     lab_paths = ["/runs", "/sqlite"]
     others = [t.path for t in tabs if not t.kind and t.path != "/monitor"]
     library_paths = ["/", *others]
@@ -1069,6 +1069,14 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 return
             if route in ("/projects", "/projects/") and server_obj.home is not None:
                 self._send(200, server_obj.page(_PROJECTS_HTML), "text/html; charset=utf-8")
+                return
+            if route in ("/ideas", "/ideas/") and server_obj.home is not None:
+                self._send(200, server_obj.page(_IDEAS_HTML), "text/html; charset=utf-8")
+                return
+            if route == "/api/ideas" and server_obj.home is not None:
+                from sophie_code.projects.ideas import payload
+
+                self._json(200, payload(server_obj.wikis()))
                 return
             if route == "/api/projects" and server_obj.home is not None:
                 from sophie_code.projects.views import projects_payload
@@ -1953,6 +1961,7 @@ loadRuns();
 """
 _RUNS_HTML = tab_html("Runs", _RUNS_BODY, active="/runs")
 
+_IDEAS_HTML = tab_html("Ideas", viewer_ideas.BODY, active="/ideas")
 _PROJECTS_HTML = tab_html("Projects", viewer_projects.BODY, active="/projects",
                           pill='<span class="pill" title="Projects can be deleted here; everything else is read-only">local</span>')
 

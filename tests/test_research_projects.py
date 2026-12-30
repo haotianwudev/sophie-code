@@ -130,9 +130,9 @@ def test_the_viewer_shows_areas_studies_and_owners(home, wikis, tmp_path, monkey
         # the area's tab gets the bar of its projects; every page uses the 2-level nav (Research | Library | Lab)
         assert 'data-kind="options" data-path="/options"' in get("/options") and "data-kind=" not in get("/sqlite")
         expected_sub = {
-            "/options": ("research", ["/projects", "/options", "/monitor"]),
-            "/projects": ("research", ["/projects", "/options", "/monitor"]),
-            "/monitor": ("research", ["/projects", "/options", "/monitor"]),
+            "/options": ("research", ["/projects", "/ideas", "/options", "/monitor"]),
+            "/projects": ("research", ["/projects", "/ideas", "/options", "/monitor"]),
+            "/monitor": ("research", ["/projects", "/ideas", "/options", "/monitor"]),
             "/sqlite": ("lab", ["/runs", "/sqlite"]),
             "/": ("library", ["/"]),
         }

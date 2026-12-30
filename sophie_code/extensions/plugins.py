@@ -65,6 +65,7 @@ BUILTIN = (
     "sophie_code.extensions.notebooklm:load",
     "sophie_code.quant.plugin:load",
     "sophie_code.projects.plugin:load",
+    "sophie_code.projects.ideas:load",
 )
 
 

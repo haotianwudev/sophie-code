@@ -501,6 +501,8 @@ shows where it stands and each step's result. The stop-or-go rule is saved befor
 afterwards. A weak idea can be closed at any step, with one line on why. To start over for the next idea, ask for step 1 again.
 If its strategy is on the Monitor tab, the two link to each other. The Projects tab shows all of them by area.
 
+**Ideas and questions for later** go in one register, not in a project: say "add this to the ideas" or "what ideas are open?". SOPHIE writes them with `idea_save` and lists them with `ideas_list`; each row has its area, who proposed it, its status (open, started, dropped, done) and the next step. The register is the page `synthesis/research-ideas` of your wiki (edit it by hand if you like), and the viewer's **Ideas** tab, beside Projects, shows it with filters by status and area. When work on an idea starts it becomes a project.
+
 **How picking up works.** While a project is open SOPHIE saves progress herself, with
 `project_progress`, when a piece of work is done or you stop: a one-line summary, what was done,
 the next steps and notes (decisions, run ids, files). **Progress is also saved automatically after

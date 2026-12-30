@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-30 — research ideas register and the Ideas tab
+
+- **Why:** the user wants every research idea and question in one list. They sat in project pages' "Open" parts, second opinions'
+  answer files and projects parked at step 1. One register, one tab; a parked question is a row, not a project.
+- `projects/ideas.py` (new): the register is one table on `synthesis/research-ideas` in the user's wiki (number, idea, area, from, added,
+  status open/started/dropped/done, next); `parse`/`render`, `save` (add, or change a row by number; refuses the same idea twice; holds a
+  file lock), `payload`; tools `idea_save` and `ideas_list`, as a built-in plugin (`extensions/plugins.py:BUILTIN`) loaded whenever the user
+  has a wiki. `extensions/viewer_ideas.py` (new) + `extensions/viewer.py`: core tab **Ideas** at `/ideas` in the Research group, `/api/ideas`.
+  `projects/steps.py`: step 8 leaves its ideas not taken up in the register (text only, no gate).
+- Docs: DESIGN §0 rule 5e, MANUAL; SOPHIE's wiki `how-it-works/ideas`, `how-to-develop/ideas-internals`, `how-it-works/viewer`, `research/rules`.
+  Two orphan pages in SOPHIE's wiki (made earlier today) linked from `research/overview`, so its lint test passes again.
+- **Verified:** new `tests/test_ideas.py` (6); nav test updated for the new tab; `uv run pytest -q`.
+- **Next:** none for the code. The register was filled the same day from the closed projects, second opinions, the two parked
+  projects (removed) and the user's list.
+
 ## 2026-12-30 — sophie-paper-research: `chinese-a-share` in paper areas
 
 - **Why:** the Papers tab's `all areas` dropdown only listed areas that already had a paper, and `chinese-a-share` was not in `TOPICS`.

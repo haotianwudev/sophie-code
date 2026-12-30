@@ -42,7 +42,7 @@ STEPS = (
     Step("Validation", "fair opponent, fresh data, where the profit comes from, how much known factors explain and what alpha is left, whether a mix of factors is better with it, a fresh session given only the plan, the code and the data tries to break it; open the reserved data once",
          "the grade, on the conclusions page", (("conclusions", ()),)),
     Step("Second opinion", "a model that did not do the work reads the pages: ideas, papers, machine learning, direction, and a check of the work (rules kept, verdicts, sources); open every link that would change a decision; it may send the work back to an earlier step, as a new study with its own pages, earlier verdicts kept",
-         "the second-opinion page: its answer, what was repaired, the decision", (("opinion", ()),)),
+         "the second-opinion page: its answer, what was repaired, the decision; its ideas not taken up go in the ideas register (idea_save)", (("opinion", ()),)),
     Step("AI as a helper", "optional: dated text into a narrow score, beside the same strategy without AI; only results after the model's cutoff count",
          "a forward record"),
     Step("Freeze and follow forward", "size, worst loss and stop rule in writing; the Monitor card; result line and state",
