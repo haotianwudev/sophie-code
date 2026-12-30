@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="560" viewBox="0 0 1088 560" role="img" aria-label="The nine research steps"><title>The nine research steps</title><desc>Question, see how others did it, compare and choose, data check, simple test with a stop or go decision, detailed research, validation, AI as an optional helper, freeze and follow forward. A failed test or validation is written down and closed.</desc><style>text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1c2738}.h{font-size:19px;font-weight:700}.t{font-size:13.5px;font-weight:650}.s{font-size:12px;fill:#55637a}.a{stroke:#8593a8;stroke-width:1.8;fill:none;marker-end:url(#m)}.k{font-size:11.5px;font-weight:700;letter-spacing:.08em}.l{font-size:12px;fill:#55637a;font-style:italic}</style><defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8593a8"/></marker></defs><rect x="1" y="1" width="1086" height="558" rx="16" fill="#fff" stroke="#dde3ec"/>
-<text x="36" y="42" class="h">How research is done: nine steps</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="576" viewBox="0 0 1088 576" role="img" aria-label="The ten research steps"><title>The ten research steps</title><desc>Question, see how others did it, compare and choose, data check, simple test with a stop or go decision, detailed research, validation, a second opinion from another model, AI as an optional helper, freeze and follow forward. A failed test or validation gets the second opinion too, then is written down and closed.</desc><style>text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1c2738}.h{font-size:19px;font-weight:700}.t{font-size:13.5px;font-weight:650}.s{font-size:12px;fill:#55637a}.a{stroke:#8593a8;stroke-width:1.8;fill:none;marker-end:url(#m)}.k{font-size:11.5px;font-weight:700;letter-spacing:.08em}.l{font-size:12px;fill:#55637a;font-style:italic}</style><defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8593a8"/></marker></defs><rect x="1" y="1" width="1086" height="574" rx="16" fill="#fff" stroke="#dde3ec"/>
+<text x="36" y="42" class="h">How research is done: ten steps</text>
 <text x="36" y="62" class="s">Each step leaves a wiki page. SOPHIE refuses the next step until it is there.</text>
 <rect x="36" y="80" width="1016" height="130" rx="14" fill="none" stroke="#3b6fd8" stroke-opacity=".4" stroke-dasharray="5 4"/><text x="50" y="101" class="k" style="fill:#3b6fd8">THINK FIRST: NOTHING IS RUN</text>
 <rect x="56" y="112" width="220" height="80" rx="10" fill="#eaf1ff" stroke="#3b6fd8" stroke-width="1.4"/>
@@ -38,25 +38,29 @@
 <path class="a" d="M812 312H782"/>
 <text x="797" y="304" class="l" text-anchor="middle">go</text>
 <path class="a" d="M560 312H530"/>
-<rect x="36" y="400" width="1016" height="130" rx="14" fill="none" stroke="#23895a" stroke-opacity=".4" stroke-dasharray="5 4"/><text x="452" y="421" class="k" style="fill:#23895a">USE IT, OR CLOSE IT</text>
-<rect x="56" y="432" width="220" height="80" rx="10" fill="#e8f7ef" stroke="#23895a" stroke-width="1.4"/>
-<text x="70" y="460" class="t">8  AI as a helper</text>
-<text x="70" y="478" class="s">optional: reads news to cut</text>
-<text x="70" y="495" class="s">risk; must beat doing without</text>
-<rect x="308" y="432" width="220" height="80" rx="10" fill="#e8f7ef" stroke="#23895a" stroke-width="1.4"/>
-<text x="322" y="460" class="t">9  Freeze and follow forward</text>
-<text x="322" y="478" class="s">rules fixed, Monitor card,</text>
-<text x="322" y="495" class="s">only new months count</text>
-<rect x="640" y="432" width="392" height="80" rx="10" fill="#ffecef" stroke="#c53b55" stroke-width="1.4"/>
-<text x="836.0" y="468" class="t" text-anchor="middle">Write it down and close</text>
-<text x="836.0" y="486" class="s" text-anchor="middle">the reason it failed, so nobody runs it again</text>
-<path class="a" d="M340 352V386H166V430"/>
-<text x="176" y="381" class="l" text-anchor="start">optional</text>
-<path class="a" d="M430 352V430"/>
-<text x="438" y="390" class="l" text-anchor="start">passed</text>
-<path class="a" d="M276 472H306"/>
-<path class="a" d="M922 352V430"/>
-<text x="930" y="390" class="l" text-anchor="start">stop</text>
-<path class="a" d="M505 352V386H700V430"/>
-<text x="560" y="381" class="l" text-anchor="start">failed</text>
+<rect x="36" y="400" width="1016" height="154" rx="14" fill="none" stroke="#23895a" stroke-opacity=".4" stroke-dasharray="5 4"/><text x="182" y="421" class="k" style="fill:#23895a">ASK AGAIN, THEN USE IT OR CLOSE IT</text>
+<rect x="56" y="432" width="210" height="80" rx="10" fill="#e8f7ef" stroke="#23895a" stroke-width="1.4"/>
+<text x="70" y="460" class="t">8  Second opinion</text>
+<text x="70" y="478" class="s">another model: ideas, papers,</text>
+<text x="70" y="495" class="s">ML, direction; checks the work</text>
+<rect x="296" y="432" width="200" height="80" rx="10" fill="#e8f7ef" stroke="#23895a" stroke-width="1.4"/>
+<text x="310" y="460" class="t">9  AI as a helper</text>
+<text x="310" y="478" class="s">optional: reads news to cut</text>
+<text x="310" y="495" class="s">risk; must beat doing without</text>
+<rect x="526" y="432" width="214" height="80" rx="10" fill="#e8f7ef" stroke="#23895a" stroke-width="1.4"/>
+<text x="540" y="460" class="t">10  Freeze and follow</text>
+<text x="540" y="478" class="s">rules fixed, Monitor card,</text>
+<text x="540" y="495" class="s">only new months count</text>
+<rect x="770" y="432" width="262" height="80" rx="10" fill="#ffecef" stroke="#c53b55" stroke-width="1.4"/>
+<text x="901.0" y="468" class="t" text-anchor="middle">Write it down and close</text>
+<text x="901.0" y="486" class="s" text-anchor="middle">the reason it failed, so nobody</text>
+<text x="901.0" y="503" class="s" text-anchor="middle">runs it again</text>
+<path class="a" d="M418 352V386H161V430"/>
+<text x="171" y="381" class="l" text-anchor="start">passed or failed</text>
+<path class="a" d="M266 472H294"/>
+<path class="a" d="M496 472H524"/>
+<path class="a" d="M161 512V528H901V514"/>
+<text x="440" y="545" class="l" text-anchor="start">failed: after the second opinion, close</text>
+<path class="a" d="M922 352V386H1012V430"/>
+<text x="930" y="381" class="l" text-anchor="start">stop</text>
 </svg>

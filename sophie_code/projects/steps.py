@@ -1,4 +1,4 @@
-"""The nine steps of a research project (SOPHIE's own wiki, `research/rules`), as one table: what each step does, and what
+"""The ten steps of a research project (SOPHIE's own wiki, `research/rules`), as one table: what each step does, and what
 it leaves in the wiki before the next one starts. `project_update(step=...)` refuses to pass a step whose pages are missing,
 and the prompt, `/project check` and the project's page read the same table. Every step but the last also writes its result,
 decision and where the detail is on one page, `step-results` (`needs_of`), so a project can be followed step by step. A project with step 0 (every project from
@@ -41,6 +41,8 @@ STEPS = (
          "the study records and a complete methods page", (("methods", METHODS_SECTIONS),)),
     Step("Validation", "fair opponent, fresh data, where the profit comes from, how much known factors explain and what alpha is left, whether a mix of factors is better with it, a fresh session given only the plan, the code and the data tries to break it; open the reserved data once",
          "the grade, on the conclusions page", (("conclusions", ()),)),
+    Step("Second opinion", "a model that did not do the work reads the pages: ideas, papers, machine learning, direction, and a check of the work (rules kept, verdicts, sources); open every link that would change a decision; it may send the work back to an earlier step, as a new study with its own pages, earlier verdicts kept",
+         "the second-opinion page: its answer, what was repaired, the decision", (("opinion", ()),)),
     Step("AI as a helper", "optional: dated text into a narrow score, beside the same strategy without AI; only results after the model's cutoff count",
          "a forward record"),
     Step("Freeze and follow forward", "size, worst loss and stop rule in writing; the Monitor card; result line and state",
@@ -62,7 +64,7 @@ def lacking(pages: list[dict], step: int) -> list[tuple[str, str]]:
     out = []
     for role, parts in needs_of(step):
         have = [x for x in pages if x["role"] == role]
-        topic = {"test": "simple-test", "results": "step-results"}.get(role, role)
+        topic = {"test": "simple-test", "results": "step-results", "opinion": "second-opinion"}.get(role, role)
         if not have:
             out.append((f"no {topic} page in the wiki", f"project_research_save(topic='{topic}')" + (f" with {', '.join(parts)}" if parts else "")))
             continue

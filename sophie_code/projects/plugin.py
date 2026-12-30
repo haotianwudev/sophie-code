@@ -42,7 +42,7 @@ def user_wiki(settings, cwd):
 
 
 RULES_PAGE = "research/rules"  # in SOPHIE's own wiki
-RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read) and follow its nine steps, starting at step 1: the "
+RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read) and follow its ten steps, starting at step 1: the "
                   "question, how others did it (data, method, workflow, validation), compare and choose, data check, a simple stop-or-go test, "
                   "then the detailed research.")
 
@@ -99,7 +99,7 @@ def build_prompt(store: ProjectStore, slug: str, settings, cwd) -> str:
                  "the project folder; the viewer's Projects tab shows the wiki page.")
     if p.kind:
         lines.append(f"**{step_text(p, pages, has_wiki)}**" if p.step and p.state == "active" else
-                     f"A new study here starts at step 1 of the nine steps (`{RULES_PAGE}`): project_update(step=1, state='active').")
+                     f"A new study here starts at step 1 of the ten steps (`{RULES_PAGE}`): project_update(step=1, state='active').")
         lines.append("A research project keeps two pages current: topic `conclusions` (what we know now) and topic `methods`, the "
                      f"technical record, with the sections {', '.join(METHODS_SECTIONS)}. Topic `step-results` holds the result of every step, written when the step ends. After a study: rewrite both where they "
                      "changed, then project_update(outcome=..., state=...). The rules and page templates: "

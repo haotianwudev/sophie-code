@@ -24,13 +24,13 @@ from pathlib import Path
 FIELD = "synthesis"
 LABEL = "Project Research"
 TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-ROLES = ("conclusions", "results", "methods", "program", "debates", "plan", "test", "trials")  # reading order; any other page follows
+ROLES = ("conclusions", "results", "methods", "program", "debates", "plan", "test", "opinion", "trials")  # reading order; any other page follows
 METHODS_SECTIONS = ("Data", "Cleaning", "Signals and models", "Backtest and costs", "Tests", "Code and rerun", "Known limits")
 PLAN_SECTIONS = ("Question", "How others did it", "Comparison and choice")   # steps 1 to 3 (projects/steps.py)
 TEST_BAR = ("Known result to reproduce", "Plainest version of our idea", "Data used, data reserved", "Costs", "Smallest edge this data can show",
             "Go on if", "Stop if", "Tries so far, this one included")        # written and saved before the test runs
 TEST_LINES = (*TEST_BAR, "Result and decision")
-RESULT_STEPS = tuple(f"Step {n}" for n in range(1, 9))   # each step but the last writes its result on the step-results page
+RESULT_STEPS = tuple(f"Step {n}" for n in range(1, 10))   # each step but the last writes its result on the step-results page
 RESULT_LINES = ("Result", "Decision", "Detail")
 
 

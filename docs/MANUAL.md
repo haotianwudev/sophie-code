@@ -493,8 +493,9 @@ stopped.
 **Research projects.** Tell SOPHIE what kind of research a project is ("this is a factors project") and it gets a place in the
 viewer's Factors, Options or Portfolio tab. She keeps its state (active, paper = followed forward, closed), its result in a sentence, and
 two wiki pages: **conclusions** (what came out) and **methods** (data, cleaning, models and machine learning, costs, tests, code, limits).
-**New research goes in nine steps**: the question, how others did it, compare and choose, data check, a simple stop-or-go test, detailed
-research, validation, AI as a helper, freeze and follow forward. Say "start a new study" and she begins at step 1; she cannot move on until
+**New research goes in ten steps**: the question, how others did it, compare and choose, data check, a simple stop-or-go test, detailed
+research, validation, a second opinion (another model suggests ideas, papers and a direction, and checks the work; it may send the work back
+to an earlier step), AI as a helper, freeze and follow forward. Say "start a new study" and she begins at step 1; she cannot move on until
 a step's wiki page is written and its result is on the project's **step results** page (what came out, the decision, where the detail is). The project's page
 shows where it stands and each step's result. The stop-or-go rule is saved before the test runs and cannot change
 afterwards. A weak idea can be closed at any step, with one line on why. To start over for the next idea, ask for step 1 again.

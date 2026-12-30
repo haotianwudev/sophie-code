@@ -52,8 +52,8 @@ real mistake or a decision the user made; the details are in the sections named.
 5c. **Every research project is connected** (the user's call, 2026-12-28): area → project → studies and runs. It has a `kind` (which
    gives it its viewer tab), a state, a result line, a conclusions and a methods page in the user's wiki (data, cleaning, models, costs,
    tests, code, limits), and its Monitor cards if it is followed forward. `/project check` must be empty before research is called done.
-   **New research goes through nine steps** (question, how others did it, compare and choose, data check, simple test, detailed research,
-   validation, AI as a helper, freeze and follow): `projects/steps.py` is the one table of what each step leaves in the wiki.
+   **New research goes through ten steps** (question, how others did it, compare and choose, data check, simple test, detailed research,
+   validation, a second opinion from another model, AI as a helper, freeze and follow; the second opinion may send the work back to an earlier step): `projects/steps.py` is the one table of what each step leaves in the wiki.
    `project_update(step=)` refuses a step until the earlier ones have left their pages, the study tools refuse a study before step 5
    (`study_gate`) and at step 5 until the stop-or-go rule is saved. That rule is recorded (`Project.bars`) and cannot change once the result is in;
    runs made before it are counted and shown, not blocked. **Every step from 1 to 8 writes down its result** (the user's call, 2026-12-29): a section with result,
@@ -202,7 +202,7 @@ uv run python -m sophie_code.quant status   # quant: engines ready?, datasets, s
 
 How research runs through it (rule 5c):
 
-![The nine research steps, from the question to following a strategy forward](img/research-steps.svg)
+![The ten research steps, from the question to following a strategy forward](img/research-steps.svg)
 
 Both are plain SVG files in `docs/img/`: change them with the design.
 

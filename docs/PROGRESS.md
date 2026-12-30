@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-29 — ten research steps: a second opinion is step 8
+
+- **Why:** the user wants every project looked at as a whole by a model that did not do the work, as a step of its own: ideas, papers,
+  machine learning and direction first, then a check of the work (rules kept, verdicts, sources), not a recount of the numbers. It may send
+  the work back to an earlier step, as a new study with its own pages.
+- `projects/steps.py`: new step 8 "Second opinion", which leaves a page with role `opinion` (topic `second-opinion`); AI is step 9, freeze
+  and follow forward step 10. `RESULT_STEPS` now runs to step 9, `store.LAST_STEP` is 10.
+- **Saved projects are renumbered when read** (`store.renumber`, `Project.steps_version` 2): a step of 8 or 9 under the nine steps becomes 9 or
+  10, and so do the keys of `reached`; a project saved again keeps the new numbers.
+- The checklist and the brief are in SOPHIE's own wiki (`research/rules`, step 8; `research/how-to-ask-antigravity`). DESIGN, MANUAL and the
+  diagram `docs/img/research-steps.svg` show ten steps.
+- **Verified:** the full suite, with a test for the renumbering and the step-8 page in the walk from question to followed forward.
+- **Next:** nothing open here.
+
 ## 2026-12-29 — step 7 asks about known factors
 
 - **Why:** the user wants every research project to show whether its lead is only known factors under another name, and what alpha is left.

@@ -26,7 +26,7 @@ def project_gaps(p, pages: list[dict], kinds=None, card_ids=None, has_wiki: bool
     elif p.step:  # what the finished steps should have left; the current one is still being worked on, unless the project ended there
         out += steps.unmet(pages, p.step + (p.state != "active" and steps.STUDY_STEP <= p.step < len(steps.STEPS)))
     elif p.state != "closed" and p.created[:10] >= steps.HELD_FROM:
-        out.append(("its research is not held to the nine steps, so no step has to show its result", "project_update(step=1), then on to the step it is at"))
+        out.append(("its research is not held to the ten steps, so no step has to show its result", "project_update(step=1), then on to the step it is at"))
     early = not has_wiki or p.step and p.state == "active"  # the two pages come with their steps
     stopped = p.step and p.step < steps.STUDY_STEP and p.state == "closed"  # nothing was run: no technical record to ask for
     if "conclusions" not in roles and not early:

@@ -18,7 +18,8 @@ VALID_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 # "## 2026-12-24 07:52 — summary"; hand edits with "-" or "–", or a date without a time, count too.
 ENTRY_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?) +[—–-] +(.*)$", re.M)
 MAX_THREADS = 200
-LAST_STEP = 9  # projects/steps.py STEPS
+LAST_STEP = 10  # projects/steps.py STEPS
+STEPS_VERSION = 2  # 2: ten steps, a second opinion at 8 (2026-12-29); 1: nine steps, AI at 8 and freeze at 9
 _LOCK = threading.Lock()
 
 
@@ -37,6 +38,16 @@ def slugify(name: str) -> str:
 
 def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
+
+
+def renumber(data: dict) -> dict:
+    """A project saved with the nine steps (no `steps_version`): steps 8 and 9 became 9 and 10 when the second opinion became step 8."""
+    if data.get("steps_version", 1) >= STEPS_VERSION:
+        return data
+    move = lambda n: n + 1 if n >= 8 else n  # noqa: E731
+    step = data.get("step", 0)
+    return {**data, "step": move(step) if isinstance(step, int) else step, "steps_version": STEPS_VERSION,
+            "reached": {str(move(int(k))) if str(k).isdigit() else k: v for k, v in (data.get("reached") or {}).items()}}
 
 
 @dataclass
@@ -59,7 +70,8 @@ class Project:
     state: str = "active"            # STATES
     outcome: str = ""                # one line: what came out of it so far
     monitors: list[str] = field(default_factory=list)     # its strategies on the Monitor tab, by card id
-    step: int = 0                    # where the research is, 1..9 (projects/steps.py); 0: not held to the steps
+    step: int = 0                    # where the research is, 1..10 (projects/steps.py); 0: not held to the steps
+    steps_version: int = STEPS_VERSION  # how `step` and `reached` are numbered; older files are renumbered when read
     reached: dict = field(default_factory=dict)           # {"5": when that step was reached}; starts over with step 1
     bars: dict = field(default_factory=dict)              # {wiki path of a stop-or-go page: {"at", "sha"}}: its rule, as saved before the result
     tools: list[str] = field(default_factory=list)        # plugins for other areas whose tools it loads too; "all" (plugins.fit)
@@ -295,7 +307,7 @@ class ProjectStore:
         except (OSError, ValueError):
             return None
         known = set(Project.__dataclass_fields__)
-        return Project(**{k: v for k, v in data.items() if k in known})
+        return Project(**{k: v for k, v in renumber(data).items() if k in known})
 
     def _write(self, p: Project) -> None:
         from sophie_code.tools.config import _atomic_write

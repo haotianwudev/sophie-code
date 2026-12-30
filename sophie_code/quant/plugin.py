@@ -8,7 +8,7 @@ import importlib.util
 from sophie_code.extensions.plugins import Plugin, PluginContext, SlashCommand
 
 PROMPT = """## Quant research (datasets, backtests)
-A new research question (a strategy, factor or allocation idea) follows the nine steps of `research/rules` in your own wiki, in its own
+A new research question (a strategy, factor or allocation idea) follows the ten steps of `research/rules` in your own wiki, in its own
 project: with none open, propose the user opens one (`/project <name>`). A single run the user asks for needs no project.
 For any backtest or strategy test, use the quant tools; do NOT write your own backtest loop.
 1. `datasets` to see the data (register a file with `dataset_add`).

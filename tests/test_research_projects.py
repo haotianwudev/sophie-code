@@ -183,7 +183,7 @@ def test_a_new_project_is_led_to_the_rules_and_a_research_project_to_its_gaps(ho
     assert "If this project is research" in prompt() and plugin.RULES_PAGE in prompt()
     assert plugin.RULES_PAGE in tools["project_update"].invoke({"area": "options"})  # says what comes next, once
     assert plugin.RULES_PAGE not in tools["project_update"].invoke({"area": "options", "outcome": "x"})
-    assert "step 1 of 9" in prompt() and "no plan page in the wiki" in prompt()
+    assert "step 1 of 10" in prompt() and "no plan page in the wiki" in prompt()
     assert "its methods page lacks: Cleaning" in _project(home, wikis, "puts")[1]()
 
 
@@ -240,7 +240,7 @@ def test_a_page_that_is_only_the_template_counts_as_missing():
 
 
 def test_a_step_result_needs_its_three_lines():
-    assert research.missing_results(RESULTS(1, 2)) == [f"Step {n}" for n in range(3, 9)]
+    assert research.missing_results(RESULTS(1, 2)) == [f"Step {n}" for n in range(3, 10)]
     assert "Step 1" in research.missing_results(RESULTS(1).replace("go on", "<go on, change or stop>"))
     assert research.missing_results("## Step 1: x\n\nIt works.")[0] == "Step 1"
     assert research.role("synthesis/idea-step-results") == "results"
@@ -252,8 +252,8 @@ def test_new_research_must_follow_the_steps_and_shows_each_result(home):
     ps = ProjectStore(home)
     ps.create("late")
     p = ps.update("late", kind="options")  # made without project_update: nothing started the steps
-    assert any("not held to the nine steps" in a for a, _ in check.project_gaps(p, []))
-    assert not any("nine steps" in a for a, _ in check.project_gaps(ps.update("late", created="2026-12-28T00:00:00"), []))
+    assert any("not held to the ten steps" in a for a, _ in check.project_gaps(p, []))
+    assert not any("ten steps" in a for a, _ in check.project_gaps(ps.update("late", created="2026-12-28T00:00:00"), []))
     pages = [{"role": "results", "path": "x", "missing": [], "results": {"Step 1": "found 1", "Step 3": "early"}},
              {"role": "plan", "path": "y", "missing": []}]
     rows = steps.section(ps.update("late", step=2), pages)["rows"]
@@ -274,20 +274,20 @@ def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypa
     save = lambda topic, body: research.save_research(user, "notes", topic, topic, "S.", body)  # noqa: E731
 
     assert "only research has steps" in say(step=1) and ps.get("notes").step == 0
-    assert "step 1 of 9: Question" in say(area="options", step=1) and "no plan page" in say(step=2)
+    assert "step 1 of 10: Question" in say(area="options", step=1) and "no plan page" in say(step=2)
     ps.create("fresh")
     fresh = next(t for t in plugin.make_tools(ps, "fresh", settings, tmp_path) if t.name == "project_update")
-    assert "step 1 of 9" in fresh.invoke({"area": "factors"}) and ps.get("fresh").step == 1  # becoming research starts the steps
+    assert "step 1 of 10" in fresh.invoke({"area": "factors"}) and ps.get("fresh").step == 1  # becoming research starts the steps
     save("plan", PLAN.split("## Comparison")[0])
     assert "no step-results page" in say(step=3)
     save("step-results", RESULTS(1))
     assert "its step-results page lacks: Step 2" in say(step=3) and ps.get("notes").step == 1
     save("step-results", RESULTS(*range(1, 7)))
-    assert "step 3 of 9" in say(step=3) and "Comparison and choice" in say(step=4) and ps.get("notes").step == 3
-    assert "step 3 of 9" in steps.study_gate(settings)
+    assert "step 3 of 10" in say(step=3) and "Comparison and choice" in say(step=4) and ps.get("notes").step == 3
+    assert "step 3 of 10" in steps.study_gate(settings)
     save("plan", PLAN)
     save("methods", "## Data\n\nPrices from one source.\n\n## Cleaning\n\nNothing removed.")
-    assert "step 5 of 9" in say(step=5) and "stop-or-go rule" in steps.study_gate(settings)
+    assert "step 5 of 10" in say(step=5) and "stop-or-go rule" in steps.study_gate(settings)
     save("simple-test", TEST)
     assert steps.study_gate(settings) == ""
     assert "Result and decision" in say(step=6)
@@ -295,11 +295,11 @@ def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypa
     assert "its methods page lacks: Signals and models" in say(step=6)  # said as the step's own work still to do
     pages = research.pages_by_project({"": user})["notes"]
     assert check.project_gaps(ps.get("notes"), pages) == []  # an active project owes only what its finished steps leave
-    assert "**Research step 6 of 9: Detailed research" in plugin.build_prompt(ps, "notes", settings, tmp_path)
+    assert "**Research step 6 of 10: Detailed research" in plugin.build_prompt(ps, "notes", settings, tmp_path)
     p = ps.update("notes", state="closed")
     assert {a for a, _ in check.project_gaps(p, pages)} >= {"it does not say what came out", "no conclusions page in the wiki"}
-    assert "step 1 of 9" in say(step=1, state="active")  # a new study may start over
-    assert say(step=10).startswith("Error: step is 1 to 9")
+    assert "step 1 of 10" in say(step=1, state="active")  # a new study may start over
+    assert say(step=11).startswith("Error: step is 1 to 10")
 
 
 def test_sections_come_from_the_core_and_from_plugins(home):
@@ -341,7 +341,7 @@ def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
     assert "not ready to be followed forward" in say(area="options", state="paper", outcome="Great.", monitors=["lost"]) and ps.get(
         "idea").kind == ""  # becoming research and followed forward in one go is no way around the steps
     out = say(area="options")
-    assert "## How others did it" in say(step=1) and "step 1 of 9" in out
+    assert "## How others did it" in say(step=1) and "step 1 of 10" in out
     assert "not ready to be followed forward" in say(state="paper", outcome="Great.") and "say what came out" in say(state="closed")
     assert "with Step 1" in save("plan", PLAN)  # the page is there, its result is not
     assert "next, project_update(step=2)" in save("step-results", RESULTS(*range(1, 7)))
@@ -359,14 +359,17 @@ def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
     assert "no conclusions page" in say(step=8) and "lacks: Step 7" in say(step=8)
     save("conclusions", "It works a little, in the years we kept aside.")
     save("step-results", RESULTS(*range(1, 9)))
-    assert not say(step=8).startswith("Error") and not say(step=9).startswith("Error")
+    assert not say(step=8).startswith("Error") and "no second-opinion page" in say(step=9)
+    save("second-opinion", "Antigravity: read two more papers; the work holds. Decision: go on.")
+    save("step-results", RESULTS(*range(1, 10)))
+    assert not say(step=9).startswith("Error") and not say(step=10).startswith("Error")
     assert "no strategy on the Monitor tab" in say(state="paper", outcome="Works a little.")
     assert not say(state="paper", outcome="Works a little.", monitors=["lost"]).startswith("Error")
     say(clear=["area"])
     say(area="options")
-    assert ps.get("idea").step == 9  # its area was only corrected: the steps do not start over
+    assert ps.get("idea").step == 10  # its area was only corrected: the steps do not start over
     p, pages = ps.get("idea"), research.pages_by_project(research.wikis(settings, tmp_path), "idea")["idea"]
-    assert check.project_gaps(p, pages, {"options"}, {"lost"}) == [] and list(p.reached) == ["1", "4", "5", "6", "7", "8", "9"]
+    assert check.project_gaps(p, pages, {"options"}, {"lost"}) == [] and list(p.reached) == ["1", "4", "5", "6", "7", "8", "9", "10"]
     assert steps.lacking(pages, 5) == [] and "followed" not in plugin.step_text(p, pages).lower().split("do:")[0].replace("freeze and follow forward", "")
 
 
@@ -414,6 +417,24 @@ def test_the_store_checks_the_step(home):
 
     assert store.LAST_STEP == len(steps.STEPS)
     assert list(ProjectStore(home).update("puts", step=2).reached) == ["1", "2"]  # it began somewhere: runs are counted from then
-    for bad in (-1, 10, "3", True):
+    for bad in (-1, 11, "3", True):
         with pytest.raises(ProjectError):
             ProjectStore(home).update("puts", step=bad)
+
+
+def test_projects_saved_with_nine_steps_are_renumbered(home):
+    import json
+
+    ps = ProjectStore(home)
+    for slug, step, reached in (("old-ai", 8, {"1": "a", "8": "b"}), ("old-freeze", 9, {"1": "a", "9": "c"}), ("old-test", 5, {"5": "d"})):
+        ps.create(slug)
+        f = ps.dir(slug) / "project.json"
+        data = json.loads(f.read_text(encoding="utf-8"))
+        data.pop("steps_version", None)
+        f.write_text(json.dumps({**data, "kind": "factors", "step": step, "reached": reached}), encoding="utf-8")
+    assert (ps.get("old-ai").step, ps.get("old-ai").reached) == (9, {"1": "a", "9": "b"})  # AI is step 9 now
+    assert (ps.get("old-freeze").step, ps.get("old-freeze").reached) == (10, {"1": "a", "10": "c"})
+    assert ps.get("old-test").step == 5 and ps.get("old-test").reached == {"5": "d"}
+    ps.update("old-freeze", outcome="x")  # saved once in the new numbering, it is not moved again
+    assert ps.get("old-freeze").step == 10 and ps.get("new-one") is None
+    assert ps.create("new-one").steps_version == 2
