@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-30 — sophie-paper-research: `chinese-a-share` in paper areas
+
+- **Why:** the Papers tab's `all areas` dropdown only listed areas that already had a paper, and `chinese-a-share` was not in `TOPICS`.
+- `sophie-paper-research` (`1dd8fc1`): added `chinese-a-share` to `library.TOPICS` and the plugin prompt, and updated `viewer.api("/api/papers")`
+  so `areas` always includes every known area in `TOPICS.values()` alongside any paper's existing area. Also fixed missing `import pytest` in
+  `tests/test_repos.py`.
+- Locked the updated `sophie-paper-research` in `uv.lock` (also bringing in `0.9.0`'s `catalogue` split).
+- **Verified:** `sophie-paper-research` suite (35 passed, 1 skipped) and full `sophie-code` suite `uv run pytest -q`.
+- **Next:** none for this.
+
 ## 2026-12-30 — TUI SOPHIE banner title aligned with splash/doodle palette
 
 - **Why:** the startup splash and pencil-doodle cartoon use the warm terracotta `SHIMMER` palette (`#d97757`…`#f0b29b`), while the ready
