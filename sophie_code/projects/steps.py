@@ -39,7 +39,7 @@ STEPS = (
          "the simple-test page with its result and decision", (("test", TEST_LINES),)),
     Step("Detailed research", "commit the full plan first; then sweep settings, combine signals, try ML; count every try",
          "the study records and a complete methods page", (("methods", METHODS_SECTIONS),)),
-    Step("Validation", "fair opponent, fresh data, where the profit comes from, a fresh session given only the plan, the code and the data tries to break it; open the reserved data once",
+    Step("Validation", "fair opponent, fresh data, where the profit comes from, how much known factors explain and what alpha is left, whether a mix of factors is better with it, a fresh session given only the plan, the code and the data tries to break it; open the reserved data once",
          "the grade, on the conclusions page", (("conclusions", ()),)),
     Step("AI as a helper", "optional: dated text into a narrow score, beside the same strategy without AI; only results after the model's cutoff count",
          "a forward record"),

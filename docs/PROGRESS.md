@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-29 — step 7 asks about known factors
+
+- **Why:** the user wants every research project to show whether its lead is only known factors under another name, and what alpha is left.
+- Step 7 ("Validation") in `projects/steps.py` now names it: how much known factors explain, the alpha left, and whether a mix of factors is
+  better with it. The checklist in SOPHIE's own wiki (`research/rules`, step 7) says how. No new check: it is part of the step's text and of
+  the conclusions page that step 7 already asks for.
+- **Verified:** the full suite.
+- **Next:** nothing open here.
+
 ## 2026-12-29 — v0.32.0: every research step writes down its result
 
 - **Why:** steps 6 and 8 could be passed with nothing written about them, step 7 needed only some conclusions page, and research created
