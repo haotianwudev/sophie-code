@@ -102,8 +102,10 @@ def missing_test(body: str) -> list[str]:
 
 
 def _labels(body: str) -> dict[str, str]:
-    """{label in lowercase: its text} of a list of `- **Label:** text`; the text may go on over several lines."""
-    parts = re.split(r"^[-*] \*\*([^*:]+):?\*\*:?|^#+ .*$", body, flags=re.M)
+    """{label in lowercase: its text} of a list of `- **Label:** text`; the text may go on over several lines. A note in
+    brackets after the label is allowed and dropped from it, and the colon may close the bold or sit inside a longer bold
+    part: `- **Go on if (all three):** ...`, `- **Result and decision (2026-12-29): FAILS.** ...`."""
+    parts = re.split(r"^[-*] \*\*([^*:(]+?)(?:\s*\([^)]*\))?(?::\*\*:?|\*\*:?|:)|^#+ .*$", body, flags=re.M)
     return {k.strip().lower(): v.strip() for k, v in zip(parts[1::2], parts[2::2]) if k}
 
 

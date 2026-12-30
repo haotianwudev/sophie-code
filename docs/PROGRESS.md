@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-30 — stop-or-go labels may carry a note in brackets
+
+- **Why:** pages wrote `- **Go on if (all three):**` and `- **Result and decision (2026-12-29): FAILS.**`; the parser read neither, so the
+  step gate and `/project check` called finished tests unfinished (seen on the China factor zoo and sector value projects).
+- `projects/research.py` `_labels`: a note in brackets after a label is dropped from it, and the colon may close the bold or sit inside a
+  longer bold part. Labels written the old ways parse exactly as before, so `bar_sha` of existing pages does not change.
+- **Verified:** new test `test_a_label_may_carry_a_note_in_brackets`; `uv run pytest -q` 316 passed.
+- **Next:** none for this.
+
 ## 2026-12-29 — ten research steps: a second opinion is step 8
 
 - **Why:** the user wants every project looked at as a whole by a model that did not do the work, as a step of its own: ideas, papers,

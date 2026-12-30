@@ -239,6 +239,12 @@ def test_a_page_that_is_only_the_template_counts_as_missing():
     assert research.missing_test(TEST.replace("(filled in afterwards)", "0.4, go on")) == []
 
 
+def test_a_label_may_carry_a_note_in_brackets():
+    page = TEST.replace("- **Go on if:**", "- **Go on if (all three):**").replace("- **Result and decision:** (filled in afterwards)", "- **Result and decision (2026-12-29): FAILS.** t 0.4")
+    assert page != TEST and research.missing_test(page) == []
+    assert research.bar_sha(TEST) == research.bar_sha(TEST.replace("(filled in afterwards)", "done"))  # the result is not part of the rule
+
+
 def test_a_step_result_needs_its_three_lines():
     assert research.missing_results(RESULTS(1, 2)) == [f"Step {n}" for n in range(3, 10)]
     assert "Step 1" in research.missing_results(RESULTS(1).replace("go on", "<go on, change or stop>"))
