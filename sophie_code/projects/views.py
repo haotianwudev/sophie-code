@@ -150,7 +150,7 @@ def _titles(home: Path, ids: list[str]) -> dict[str, str]:
 def _row(p: Project, pages: list[dict], tabs) -> dict:
     """What every page of the viewer needs to know about a project."""
     tab = next((t for t in tabs if t.kind and t.kind == p.kind), None)
-    return {"slug": p.slug, "name": p.name, "kind": p.kind, "area": area(p), "state": p.state, "step": p.step, "outcome": p.outcome,
+    return {"slug": p.slug, "name": p.name, "kind": p.kind, "area": area(p), "state": p.state, "step": p.step, "steps": len(steps.STEPS), "outcome": p.outcome,
             "description": p.description, "updated": p.updated, "monitors": p.monitors, "views": p.views, "pages": pages,
             "tab": {"name": tab.name, "path": tab.path} if tab else None}
 

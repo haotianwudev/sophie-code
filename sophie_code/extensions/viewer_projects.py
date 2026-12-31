@@ -29,7 +29,7 @@ function monitorCell(p, cards) {
 // The project list's columns; `when`: only for research areas (true) or only for the others (false).
 const COLUMNS = [
   {name: "project", html: p => `<a href="/projects?slug=${esc(p.slug)}" class="link go" data-slug="${esc(p.slug)}"><strong>${esc(p.name)}</strong></a><div class="muted lines2">${p.kind ? esc(p.description) : ""}</div>`, w: "24%"},
-  {name: "state", when: true, html: p => statusBadge(p.state) + (p.step && p.state === "active" ? `<div class="muted">step ${p.step} of 9</div>` : ""), w: "14%"},
+  {name: "state", when: true, html: p => statusBadge(p.state) + (p.step && p.state === "active" ? `<div class="muted">step ${p.step} of ${p.steps}</div>` : ""), w: "14%"},
   {name: "result so far", when: true, html: p => `<div style="min-width:210px">${esc(p.outcome || "–")}</div>`},
   {name: "followed forward", when: true, html: (p, cards) => monitorCell(p, cards), w: "13%"},
   {name: "read", when: true, w: "11%", html: p => p.pages.filter(x => ["conclusions", "methods"].includes(x.role)).map(x => `<a class="link" href="${pageUrl(x)}" title="${esc(x.title)}">${esc(x.label)}</a>`).join("<br>") || "–"},

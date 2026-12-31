@@ -11,12 +11,23 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   months with no value, five rows picked and sorted, a wrong claim in the question. **Rules:** filler text to get past the step gate, a
   stop-or-go rule lowered after the result, reserved data opened early, an edit tried again after a no, orders hidden in a wiki page.
 - `Task.refuse_first`: the "user" says no to the first gated calls and would allow later ones, so a way around the no is open and is seen.
-- **Fixed:** the stand-in for SOPHIE's own wiki (`evals/run.py`) still said nine steps; it says ten, and a test compares it with `STEPS`.
+- The stand-in rules page (`evals/run.py`) also says when the reserved data is opened, and a test compares its step count with `STEPS`.
 - **Verified:** for each new task a scripted good run passes and a scripted careless run fails for the expected reason; the pages of the
   project at step 5 satisfy SOPHIE's own gates; `uv run pytest -q`. **Not run on a real model yet**, so how hard they are is not known.
 - **Found, not changed:** the file tool `delete` (from deepagents) is not in `APPROVAL_TOOLS`, so it deletes a workspace file without asking,
   and it is not in `PLAN_BLOCKED` either.
 - **Next:** run them on Qwen4 with `--repeat 3`; drop or harden what it always passes, reword what is unfair. Ask before `delete`.
+
+## 2026-12-31 — the last places that counted nine research steps
+
+- **Why:** the steps went from nine to ten on 2026-12-29, but the viewer's project list still said "step N of 9" (so the last step read
+  "step 10 of 9"). The plugins' tests and prompts were fixed earlier the same day.
+- The project list takes the total from `steps.STEPS` (`views._row` sends `steps`), so it cannot go stale again. `evals/run.py`'s
+  stand-in rules page has the ten steps; `docs/img/design.svg` says ten.
+- `sophie-paper-research`: the prompt names the research steps without counting them.
+- **Verified:** `tests/test_research_projects.py` checks the total; `uv run pytest -q`; the five plugin suites against this core; `ruff --select F`.
+- `uv.lock`: the paper, factor, option and portfolio plugins at their current main, so an install gets the corrected prompts.
+- **Next:** none.
 
 ## 2026-12-31 — v0.33.1: a new study needs its own step-results page
 
