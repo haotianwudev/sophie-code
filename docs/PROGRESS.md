@@ -3,6 +3,41 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.36.1: approvals answer from the prompt; the research branch joins main
+
+- The approval fix of 2026-12-30 (below) carried onto main's copy-and-paste code. Instead of disabling the prompt, `_ask` sets
+  `can_focus = False` (a click cannot take y / n / a, while main's paste into the unfocused prompt still works); `action_decide`
+  restores it. Uppercase `Y`/`N`/`A` and typed `y`/`n`/`a` answers stay. MANUAL: **Approvals**.
+- Merged with main (v0.34.0 to v0.36.0); the branch's v0.33.2 rule and the viewer's earlier-study tables are in this version.
+- **Verified:** `uv run pytest -q`.
+- **Next:** none.
+
+## 2026-12-31 — Viewer shows earlier studies' step results as collapsible tables
+
+- **Why:** reopening a research project into a new study (a second or third study) replaced the Projects tab's `Research steps` table with the new study's blank steps, hiding earlier studies' recorded step results down under `More in the wiki`.
+- `projects/steps.py`: added `earlier_sections(p, pages)` returning collapsed step-result tables (`steps-study-<N>`, newest first) for all earlier studies with recorded results while keeping `section()` scoped to the active study.
+- `projects/views.py`: added `steps.earlier_sections` to `SECTIONS` and flattened list returns in `project_sections`.
+- `extensions/viewer.py`: `sectionHtml` renders sections with `collapsed: true` as `<details class="card wraps">`.
+- **Verified:** added assertions in `tests/test_research_projects.py`; `uv run pytest -q`; checked `project_payload` of a project with three earlier studies returns `steps`, `steps-study-3`, `steps-study-2`, `steps-study-1`.
+- **Next:** none.
+
+## 2026-12-30 — TUI approval prompt no longer traps y/n/a inside the input box
+
+- **Why:** clicking the prompt (or focusing the terminal window on it) while an approval was pending gave `#prompt` focus, so `y`/`n`/`a` typed into the box and pressing Enter looped on `Answer the approval first: y / n / a` without ever unfocusing `#prompt`. Uppercase `Y`/`N`/`A` (Caps Lock) was also unbound.
+- `ui/app.py`: `_ask` disables `#prompt` (and `action_decide` re-enables and refocuses it), `on_mouse_down` ignores right-click paste while an approval is pending, `BINDINGS` also binds uppercase `Y`/`N`/`A`, and `on_prompt_box_submitted` accepts `y`/`yes`/`n`/`no`/`a`/`auto` (and unfocuses `#prompt` on anything else) as defense in depth.
+- **Verified:** two new tests in `tests/test_tui.py`; `uv run pytest -q`.
+- **Next:** none.
+
+## 2026-12-30 — v0.33.2: a closed project says why its result differs from the papers
+
+- **Why:** the user's call, while closing a project whose result was far below its source paper's: when research
+  closes, the conclusions must say why our result contradicts the papers, so the gap between paper and practice is written down, not guessed again.
+- `projects/research.py`: `PAPERS_SECTION = "Why it differs from the papers"`, `missing_conclusions`, in `MISSING` for the role `conclusions`.
+  `projects/plugin.py`: `project_update(state="closed")` on a stepped project refuses while its conclusions lack the section; `STOP` says so.
+  `projects/check.py`: a closed stepped project whose conclusions lack it is a gap. DESIGN §0 5c, MANUAL §12, wiki `research/rules`.
+- **Verified:** `tests/test_research_projects.py` (the step test closes without and with the section); `uv run pytest -q`; `ruff --select F`.
+- **Next:** projects closed before this rule show the gap until their conclusions get the section.
+
 ## 2026-12-31 — v0.36.0: DeepSeek thinks at max effort by default
 
 - **Why:** the user asked for it. SOPHIE sent DeepSeek no thinking setting, so it used its own default, `high`, and `/think off` and the

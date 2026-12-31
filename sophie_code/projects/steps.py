@@ -194,3 +194,25 @@ def section(p, pages: list[dict], home=None) -> dict | None:
             says += ". " + note
         rows.append([str(n), s.name, {"state": state}, says])
     return {"id": "steps", "title": "Research steps" + (f" (study {p.study})" if p.study > 1 else ""), "kind": "table", "columns": ["", "step", "state", "result, or what it leaves"], "rows": rows}
+
+
+def earlier_sections(p, pages: list[dict], home=None) -> list[dict]:
+    """Collapsible step-result tables for earlier studies (study < p.study), newest first, so reopening a project
+    never hides what prior studies found."""
+    if not p.step or p.study <= 1:
+        return []
+    by_study: dict[int, dict[str, str]] = {}
+    for x in pages:
+        if x["role"] == "results" and x.get("results"):
+            st = x.get("study", 1)
+            if st < p.study:
+                by_study.setdefault(st, {}).update(x["results"])
+    out = []
+    for st in sorted(by_study, reverse=True):
+        found = by_study[st]
+        rows = [[str(n), s.name, {"state": "done"}, found[f"Step {n}"]]
+                for n, s in enumerate(STEPS, 1) if f"Step {n}" in found]
+        if rows:
+            out.append({"id": f"steps-study-{st}", "title": f"Earlier research steps (study {st})",
+                        "kind": "table", "collapsed": True, "columns": ["", "step", "state", "result"], "rows": rows})
+    return out

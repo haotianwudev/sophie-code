@@ -170,13 +170,19 @@ def projects_payload(home: Path, stores: dict | None = None, tabs=(), card_ids=N
                                                   not stores or stores.get("") is not None)}
 
 
-# Sections the core adds to a project's page: (project, its wiki pages, SOPHIE_HOME) -> section or None. A plugin adds its own with
-# ViewerTab.sections. The format is in extensions/viewer.py (sections); neither needs page code.
-SECTIONS = [steps.section]
+# Sections the core adds to a project's page: (project, its wiki pages, SOPHIE_HOME) -> section, list of sections, or None.
+# A plugin adds its own with ViewerTab.sections. The format is in extensions/viewer.py (sections); neither needs page code.
+SECTIONS = [steps.section, steps.earlier_sections]
 
 
 def project_sections(home: Path, p: Project, pages: list[dict], tab) -> list[dict]:
-    out = [s for make in SECTIONS if (s := make(p, pages, home))]
+    out = []
+    for make in SECTIONS:
+        got = make(p, pages, home)
+        if isinstance(got, list):
+            out.extend(got)
+        elif got:
+            out.append(got)
     if tab is not None and tab.sections:
         try:
             out += tab.sections(home, p.slug)

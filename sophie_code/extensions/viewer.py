@@ -806,7 +806,12 @@ const SECTION_KINDS = {
   chart: s => chartHtml(s.chart),
   error: s => `<div class="err">${esc(s.text)}</div>`,
 };
-const sectionHtml = s => `<div class="card wraps"><div class="label">${esc(s.title)}</div>${SECTION_KINDS[s.kind] ? SECTION_KINDS[s.kind](s) : `<div class="err">No section kind ${esc(s.kind)}.</div>`}</div>`;
+const sectionHtml = s => {
+  const inner = SECTION_KINDS[s.kind] ? SECTION_KINDS[s.kind](s) : `<div class="err">No section kind ${esc(s.kind)}.</div>`;
+  return s.collapsed
+    ? `<details class="card wraps"><summary class="label" style="margin:0">${esc(s.title)}</summary><div style="margin-top:10px">${inner}</div></details>`
+    : `<div class="card wraps"><div class="label">${esc(s.title)}</div>${inner}</div>`;
+};
 // A line chart as HTML to put anywhere in a page; it draws itself once it is on screen and again when the window changes.
 // {title, dates, series: [{name, values}] (or [{name, points: [[date, value]]}]), unit: "%", fmt, log, cut: date, cutLabel, h}: at most 4 lines.
 const CHARTS = new Map(); let chartNo = 0;  // charts not drawn yet; once drawn, a chart belongs to its box and goes with it
