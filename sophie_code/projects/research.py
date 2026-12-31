@@ -27,6 +27,7 @@ TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 ROLES = ("conclusions", "results", "methods", "program", "debates", "plan", "test", "opinion", "trials")  # reading order; any other page follows
 METHODS_SECTIONS = ("Data", "Cleaning", "Signals and models", "Backtest and costs", "Tests", "Code and rerun", "Known limits")
 PLAN_SECTIONS = ("Question", "How others did it", "Comparison and choice")   # steps 1 to 3 (projects/steps.py)
+PAPERS_SECTION = "Why it differs from the papers"  # a closed project's conclusions say why its result differs from (or agrees with) the papers it started from
 TEST_BAR = ("Known result to reproduce", "Plainest version of our idea", "Data used, data reserved", "Costs", "Smallest edge this data can show",
             "Go on if", "Stop if", "Tries so far, this one included")        # written and saved before the test runs
 TEST_LINES = (*TEST_BAR, "Result and decision")
@@ -132,12 +133,17 @@ def study_of(path: str) -> int:
     return int(m[1]) if m else 1
 
 
+def missing_conclusions(body: str) -> list[str]:
+    """[PAPERS_SECTION] when a conclusions page does not yet say why its result differs from the papers (checked once the project is closed)."""
+    return [] if any(h.startswith(PAPERS_SECTION.lower()) and _written(x) for h, x in _sections(body)) else [PAPERS_SECTION]
+
+
 def missing_results(body: str) -> list[str]:
     said = step_results(body)
     return [s for s in RESULT_STEPS if s not in said]
 
 
-MISSING = {"methods": missing_sections, "plan": missing_plan, "test": missing_test, "results": missing_results}  # by page role: what the page still lacks
+MISSING = {"methods": missing_sections, "plan": missing_plan, "test": missing_test, "results": missing_results, "conclusions": missing_conclusions}  # by page role: what the page still lacks
 
 
 def wikis(settings, cwd) -> dict:

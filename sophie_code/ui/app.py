@@ -111,6 +111,9 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         Binding("y", "decide('approve')", show=False),
         Binding("n", "decide('reject')", show=False),
         Binding("a", "decide('auto')", show=False),
+        Binding("Y", "decide('approve')", show=False),
+        Binding("N", "decide('reject')", show=False),
+        Binding("A", "decide('auto')", show=False),
     ]
 
     def __init__(self, agent: Agent | None, checkpointer, auto_approve: bool = False,
@@ -729,7 +732,12 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
             return
         pick, self.pick_command = self.pick_command, None  # only right after the list
         if self.pending is not None:
-            self.info("Answer the approval first: y / n / a", "error")
+            choice = {"y": "approve", "yes": "approve", "n": "reject", "no": "reject", "a": "auto", "auto": "auto"}.get(text.lower())
+            if choice is not None:
+                self.action_decide(choice)
+            else:
+                self.info("Answer the approval first: y / n / a", "error")
+                self.set_focus(None)
         elif pick and text.isdigit() and self.commands.get(pick):  # "3" after /model: /model 3
             def go(pick=pick) -> None:
                 try:
@@ -886,7 +894,9 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         self._remote_resolve_approval("approved" if kind == "approve" else "rejected")
         self.pending = None
         self.approval_widget = None
-        self.query_one("#prompt", PromptBox).focus()
+        prompt = self.query_one("#prompt", PromptBox)
+        prompt.can_focus = True
+        prompt.focus()
         if kind == "approve":
             self._run(approve(n))
         elif approving_plan:
@@ -1100,6 +1110,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         self.approval_widget = w
         self._mount(w)
         self._remote_notify_approval(req)
+        self.query_one("#prompt", PromptBox).can_focus = False  # a click cannot take y / n / a; a paste still lands there
         self.set_focus(None)
 
 

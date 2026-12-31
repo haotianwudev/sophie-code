@@ -19,6 +19,7 @@ from langchain_core.tools import tool
 
 from sophie_code.extensions.plugins import Plugin, PluginContext
 from sophie_code.projects import steps
+from sophie_code.projects.research import PAPERS_SECTION
 from sophie_code.projects.store import ProjectError, ProjectStore, now
 
 PROGRESS_IN_PROMPT = 2500   # characters of the latest progress entry shown in the prompt
@@ -47,7 +48,8 @@ RESEARCH_START = (f"Next: read `{RULES_PAGE}` in your own wiki (sophie_wiki_read
                   "then the detailed research.")
 
 
-STOP = " If the answer is no, stop here: write why on the conclusions page, then project_update(state='closed', outcome=...)."
+STOP = (" If the answer is no, stop here: write why on the conclusions page, with a section 'Why it differs from the papers' (what they report, "
+        "what we found, why they differ), then project_update(state='closed', outcome=...).")
 NO_WIKI = "there is no wiki to keep the research pages in: set SOPHIE_WIKI_DIR in SOPHIE's .env (ask the user), then /reload"
 
 
@@ -195,6 +197,10 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         if kind and to in ("paper", "closed") and to != p.state:
             if not result:
                 return f"Error: say what came out of it (outcome=, one line) to set it to {to}. Nothing was changed."
+            said = [x for x in wiki_pages() if x["role"] == "conclusions"] if to == "closed" and (step or p.step) and has_wiki() else []
+            if said and all(x["missing"] for x in said):  # the user's call, 2026-12-30: a closed result says why it differs from the papers
+                return (f"Error: before closing, add '## {PAPERS_SECTION}' to {said[0]['path']}: what the papers report, what we found, and why "
+                        "they differ (stocks, years, costs, long-short or buy-only, data). Nothing was changed.")
             if to == "paper" and (step or p.step):  # rules frozen: everything up to the validation is there, and a card follows it
                 gone = steps.unmet(wiki_pages(), 8, p.study) if has_wiki() else []
                 if not (p.monitors if monitors is None else monitors):

@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from sophie_code.projects import steps
-from sophie_code.projects.research import METHODS_SECTIONS
+from sophie_code.projects.research import METHODS_SECTIONS, PAPERS_SECTION
 from sophie_code.projects.store import ProjectStore
 
 
@@ -31,6 +31,10 @@ def project_gaps(p, pages: list[dict], kinds=None, card_ids=None, has_wiki: bool
     stopped = p.step and p.step < steps.STUDY_STEP and p.state == "closed"  # nothing was run: no technical record to ask for
     if "conclusions" not in roles and not early:
         out.append(("no conclusions page in the wiki", "project_research_save(topic='conclusions')"))
+    said = [x for x in pages if x["role"] == "conclusions"]
+    if p.state == "closed" and p.step and said and all(x["missing"] for x in said):  # the user's call, 2026-12-30
+        out.append(("its conclusions do not say why the result differs from the papers", f"add '## {PAPERS_SECTION}' to {said[0]['path']}: "
+                    "what the papers report, what we found, and why they differ (stocks, years, costs, long-short or buy-only, data)"))
     if "methods" not in roles and not early and not stopped:
         out.append(("no methods page in the wiki", "project_research_save(topic='methods') with the sections " + ", ".join(METHODS_SECTIONS)))
     for x in pages:

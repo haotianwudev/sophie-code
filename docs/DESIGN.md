@@ -60,6 +60,8 @@ real mistake or a decision the user made; the details are in the sections named.
    decision and where the detail is on the project's one `step-results` page, or the next step is refused; the project's page shows them.
    A new study (step 1 again) has its own page, `step-results-2` (`Project.study`), and an earlier study's page does not count for it. A research project
    created since that day at step 0 is a gap in the check (`HELD_FROM`). The prompt, `/project check` and the project's page read the same table. Older projects have step 0 and are not held to it.
+   **A closed project says why its result differs from the papers** (the user's call, 2026-12-30): its conclusions page has a section
+   `Why it differs from the papers` (`research.PAPERS_SECTION`), or `project_update(state="closed")` refuses and the check names the gap.
    The page templates and all the rules: wiki `research/rules`; SOPHIE's prompt leads every new project there. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
    **Other agents go through the same gates** (the user's call, 2026-12-31): `sophie research` (`projects/research_cli.py`) calls the project
    plugin's own tools without a model, and its `status` prints SOPHIE's own brief, so Claude Code or Antigravity cannot skip a step by

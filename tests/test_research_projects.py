@@ -306,6 +306,13 @@ def test_a_step_waits_for_what_the_ones_before_it_leave(home, tmp_path, monkeypa
     assert "**Research step 6 of 10: Detailed research" in plugin.build_prompt(ps, "notes", settings, tmp_path)
     p = ps.update("notes", state="closed")
     assert {a for a, _ in check.project_gaps(p, pages)} >= {"it does not say what came out", "no conclusions page in the wiki"}
+    save("conclusions", "## Overview\n\nIt failed: the lead was too small to tell from luck.")  # a closed result says why it differs from the papers (the user's call, 2026-12-30)
+    paper_gap = lambda: [a for a, _ in check.project_gaps(ps.get("notes"), research.pages_by_project({"": user})["notes"]) if "papers" in a]  # noqa: E731
+    assert paper_gap() == ["its conclusions do not say why the result differs from the papers"]
+    ps.update("notes", state="active")
+    assert "Why it differs from the papers" in say(state="closed", outcome="Failed.") and ps.get("notes").state == "active"
+    save("conclusions", "## Overview\n\nIt failed: the lead was too small to tell from luck.\n\n## Why it differs from the papers\n\nThey used small caps and no costs.")
+    assert not say(state="closed", outcome="Failed.").startswith("Error") and ps.get("notes").state == "closed" and paper_gap() == []
     assert "step 1 of 10" in say(step=1, state="active")  # a new study may start over
     assert say(step=11).startswith("Error: step is 1 to 10")
 
@@ -405,6 +412,13 @@ def test_a_second_study_needs_its_own_step_results(home, tmp_path):
     assert not say(step=2).startswith("Error")
     assert "its step-results-2 page lacks: Step 2" in say(step=3)
     ps.update("idea", step=3)
+    # Viewer sections include the active study plus collapsed tables for earlier studies (newest first).
+    secs = views.project_payload(home, "idea", research.wikis(settings, tmp_path))["sections"]
+    assert [s["id"] for s in secs] == ["steps", "steps-study-1"]
+    assert secs[1]["collapsed"] is True and secs[1]["title"] == "Earlier research steps (study 1)"
+    assert [r[0] for r in secs[1]["rows"]] == [str(n) for n in range(1, 10)]
+    from sophie_code.extensions.viewer import COMMON_JS
+    assert "s.collapsed" in COMMON_JS
     assert any("step-results-2 page lacks: Step 2" in a for a, _ in check.project_gaps(ps.get("idea"), pages()))
 
 
