@@ -13,10 +13,13 @@ how to save progress, the NotebookLM bundle's state) and four tools:
 from __future__ import annotations
 
 import re
+from typing import Annotated
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from langgraph.prebuilt import InjectedState
 
+from sophie_code.core.ask import with_assumptions
 from sophie_code.extensions.plugins import Plugin, PluginContext
 from sophie_code.projects import steps
 from sophie_code.projects.research import PAPERS_SECTION
@@ -154,12 +157,15 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
 
     @tool
     def project_progress(summary: str, done: list[str] | None = None, next_steps: list[str] | None = None,
-                         notes: str = "", config: RunnableConfig = None) -> str:
+                         notes: str = "", config: RunnableConfig = None,
+                         state: Annotated[dict | None, InjectedState] = None) -> str:
         """Save the project's progress (appended to its PROGRESS.md, read at the start of every later
         session). summary: one line on where the work stands. done: what was finished. next_steps:
-        concrete next actions, in order. notes: decisions, gotchas, pointers (run ids, files)."""
+        concrete next actions, in order. notes: decisions, gotchas, pointers (run ids, files); what was assumed
+        because the user did not answer a question is added to them."""
         tid = ((config or {}).get("configurable") or {}).get("thread_id", "")
         try:
+            notes = with_assumptions(notes, (state or {}).get("messages", []))
             e = store.add_progress(slug, summary, done, next_steps, notes, thread_id=tid)
         except ProjectError as exc:
             return f"Error: {exc}"

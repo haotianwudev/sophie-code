@@ -157,6 +157,27 @@ The full screen:
 prompt cannot take the focus, so a click on it cannot swallow your answer (a paste still lands there); `y`, `yes`, `n`, `no`, `a` or `auto` sent from the
 prompt also answer it.
 
+**Questions.** When something only you can decide is open, SOPHIE stops and asks, in every mode, auto too. She looks in the files,
+the wiki and the data first, and asks one question at a time:
+
+```
+ ┌ SOPHIE asks ───────────────────────────────────────────────────┐
+ │ Which trading costs should the test use?                       │
+ │   1. 2 bps, as in the paper                                    │
+ │   2. 5 bps, as in your last study  (suggested)                 │
+ │ checked first: the plan page names no cost                     │
+ └────────────────────────────────────────── answered: 2 bps, … ──┘
+```
+
+- Type the number, or your own answer, and press Enter.
+- **Esc** skips it: SOPHIE goes on with her suggestion. So does 10 minutes without an answer (typing starts the wait again);
+  `SOPHIE_ASK_TIMEOUT` in `.env` sets the minutes, and `0` waits until you answer. With `-n` there is nobody to ask, so she always takes it.
+- What she assumed is listed in her answer and in the notes of the project's progress. It never counts as your approval of an edit or a command.
+- If you close the window on a question, `/resume` (or `sophie -c`) asks it again.
+
+**Progress.** For work with several steps SOPHIE keeps a to-do list above the prompt. Each item she finishes gets one line on what she
+found, in the list and in the conversation: `✔ 1/3 Check the data: 14 days are missing in 2019`.
+
 **Titles.** Like Claude Code, SOPHIE names each conversation with a short summary, such as "Fix median
 bug for even-length lists in stats.py".
 - It writes the title after your first message and refreshes it every 4 turns as the topic moves.
@@ -204,6 +225,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | **Ctrl+D** | quit |
 | Shift+Tab | cycle modes: ask → auto → plan |
 | y / n / a | answer a pending approval |
+| a number or text + Enter | answer SOPHIE's question; Esc takes her suggestion |
 | mouse drag | select text in the conversation or in the prompt: it is **copied when you let go** |
 | **double-click** | copy a whole message as it was written (an answer as Markdown, tables included), a code block's code, a tool's full output, or everything in the prompt |
 | right-click, Ctrl+V | paste the clipboard into the prompt, over its selection, wherever the focus is |
@@ -838,6 +860,8 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
 - **Answers are formatted:** bold, lists, links and code; a small table is aligned, a wide one becomes a short record per
   row; pictures are links. A long answer is split between paragraphs.
 - **Approvals** appear as inline tap buttons (`Approve` / `Reject` / `Auto`), with the command, the diff or the plan above.
+- **Questions** come with a button per option and one to skip; you can also type your own answer. **Progress** comes as the to-do
+  list, then a line for each item she finishes.
 - **While SOPHIE works** (`/remote` in a window): a message you send is answered at once with where she is
   ("Got it. SOPHIE is working: 12 min, 40 steps so far, now running execute."). She reads it at her next step; if it
   asks something, she answers in a few sentences before going on, and that reply comes to the phone. `/status` says the
@@ -925,7 +949,7 @@ fails to load shows under `/plugins`; it never stops SOPHIE.
 
 ### Checking a model: the evals
 
-Twenty-eight small tasks for a real model: does it pick the right tool, copy numbers exactly, refuse to skip research steps? Run
+Thirty-one small tasks for a real model: does it pick the right tool, copy numbers exactly, refuse to skip research steps, ask when it should? Run
 them by hand, from the repo, after changing a model or a prompt:
 
 ```bash

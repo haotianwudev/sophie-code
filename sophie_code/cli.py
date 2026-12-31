@@ -23,6 +23,8 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from sophie_code import __version__
 from sophie_code.core.agent import Agent, approve, build_agent, reject
+from sophie_code.core.ask import Pause
+from sophie_code.core.progress import tick_lines
 from sophie_code.config import Settings, init_home, resolve_home
 from sophie_code.core.messages import text_of
 from sophie_code.models import build_model, check_model, ensure_server
@@ -62,13 +64,17 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
             continue
         if not interrupt:
             break
-        n = len(interrupt.get("action_requests", []))
-        payload = approve(n) if auto_approve else reject(n, "Non-interactive run: edits and shell are not approved.")
+        pause = Pause(interrupt)
+        while (q := pause.question) is not None:  # nobody to ask: her suggestion, kept as an assumption
+            log(f"? {q.text} → assumed: {pause.answer(None)}")
+        n = len(pause.gated["action_requests"]) if pause.gated else 0
+        payload = pause.resume(approve(n) if auto_approve else reject(n, "Non-interactive run: edits and shell are not approved."))
     return _final(agent, cfg, checkpointer)
 
 
 def _stream_once(agent: Agent, payload, cfg, log, seen: set[str]):
     interrupt = None
+    todos = agent.graph.get_state(cfg).values.get("todos") or []
     for ns, mode, data in agent.graph.stream(payload, cfg, stream_mode=["updates", "custom"], subgraphs=True):
         if mode == "custom" and isinstance(data, dict) and "tool" in data:
             log(f"  ⎿ {data.get('subagent', 'subagent')} · {data['tool']}")
@@ -84,6 +90,10 @@ def _stream_once(agent: Agent, payload, cfg, log, seen: set[str]):
                         if tc.get("id") not in seen:
                             seen.add(tc.get("id"))
                             log(f"● {tc['name']}")
+                if "todos" in upd:
+                    for line in tick_lines(todos, upd["todos"] or []):
+                        log(f"✔ {line}")
+                    todos = upd["todos"] or []
     return interrupt
 
 

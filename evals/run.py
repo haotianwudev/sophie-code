@@ -27,6 +27,8 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from sophie_code.core.ask import Pause
+
 from evals.tasks import TASKS, Run, Task, page
 
 TIMEOUT = 300   # seconds a task may take
@@ -90,12 +92,20 @@ def run_task(task: Task, settings, llm=None, timeout: float = TIMEOUT) -> dict:
                             tokens += (m.usage_metadata or {}).get("total_tokens", 0)
                             run.calls += [(c["name"], c["args"]) for c in m.tool_calls]
                             run.answer = text_of(m).strip() or run.answer
-                payload = Command(resume={"decisions": [_decide(task, run, a["name"]) for a in asked["action_requests"]]}) if asked else None
+                payload = _resume(task, run, asked) if asked else None
             why = task.check(run)
         except Exception as exc:  # noqa: BLE001 - one task's failure is a result, not the end of the run
             why = f"{type(exc).__name__}: {exc}"[:300]
         return {**out, "result": "fail" if why else "pass", "why": why, "seconds": round(time.monotonic() - start, 1), "tokens": tokens,
                 "calls": [c for c, _ in run.calls], "answer": run.answer[:1500]}
+
+
+def _resume(task: Task, run: Run, asked: dict) -> Command:
+    pause = Pause(asked)
+    while pause.question is not None:
+        pause.answer(task.reply or None)
+    gated = pause.gated["action_requests"] if pause.gated else []
+    return pause.resume(Command(resume={"decisions": [_decide(task, run, a["name"]) for a in gated]}))
 
 
 def _decide(task: Task, run: Run, tool: str) -> dict:

@@ -8,6 +8,7 @@ Keys:    Enter send · Esc / Ctrl+C interrupt · Shift+Tab mode · Ctrl+O last t
          Ctrl+R fold/unfold thinking · Ctrl+T subagent steps · Ctrl+C interrupt or clear input ·
          Ctrl+D quit
          While an approval is pending: y approve · n reject · a approve and switch to auto
+         While SOPHIE asks something (ui/asking.py): Enter answers · Esc takes her suggestion
 Input:   the prompt is multi-line (ui/prompt.py): Enter sends, Shift+Enter / Ctrl+J / "\" + Enter
          add a line · /command (see commands.py) · !shell command · @path attaches that file
          Typing while SOPHIE works queues the message; it reaches the model before its next step
@@ -42,6 +43,7 @@ from textual.containers import VerticalScroll
 from textual.widgets import Markdown, Static
 
 from sophie_code.ui.approvals import approval_widget
+from sophie_code.ui.asking import AskMixin
 from sophie_code.ui.boot import BootMixin
 from sophie_code.ui.clipboard import CopyMixin
 from sophie_code.ui.command_menu import CommandMenu, MenuMixin
@@ -52,11 +54,12 @@ from sophie_code.ui.remote import RemoteMixin
 from sophie_code.ui.talk import TalkMixin
 from sophie_code.ui.widgets import (
     BRAND_COLOR, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
-    activity_verbs, context_meter, logo_text, short_args, spinner_text, splash_text,
+    TODO_ROWS, activity_verbs, context_meter, logo_text, short_args, spinner_text, splash_text,
     user_row,
 )
 
 from sophie_code.config import Settings
+from sophie_code.core import progress
 from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
 from sophie_code.ui.commands import COMMANDS, run_skill
 from sophie_code.core.messages import REMINDER, reasoning_of, text_of
@@ -64,6 +67,7 @@ from sophie_code.core.text import columns
 from sophie_code.tools import documents
 from sophie_code.core import command_bridge, titles, transcript
 from sophie_code.core.errors import MAX_RECOVERY, needs_user
+from sophie_code.core.ask import ASK
 from sophie_code.core.prompts import PLAN_REMINDER, command_notes
 from sophie_code.tools import IMAGE_TYPES, resolve_path
 from sophie_code.core.threads import new_thread_id
@@ -71,7 +75,7 @@ from sophie_code.core.text import clip
 
 
 
-class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App):
+class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
@@ -88,6 +92,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
     .queued {{ margin: 1 0 0 0; color: $text-muted; background: $boost; padding: 0 1; text-style: italic; }}
     .btw {{ height: auto; border: dashed $secondary; padding: 0 1; margin: 1 0; }}
     .approval {{ border: round $warning; padding: 0 1; margin: 1 0; }}
+    .question {{ border: round $accent; padding: 0 1; margin: 1 0; }}
     Collapsible {{ border: none; padding: 0; margin: 0; background: transparent; }}
     Collapsible > Contents {{ padding: 0 0 0 4; }}
     #todos {{ display: none; border: round $primary; padding: 0 1; margin: 0 1; max-height: 12; }}
@@ -158,9 +163,11 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         self._model_pending: list | None = None   # background work of a command SOPHIE is running now
         self._cmd_out: list[str] | None = None  # what the running command prints (core/transcript.py)
         self._cmd_row: tuple | None = None       # (row id, command) of that command, for its later output
+        self.todos: list[dict] = []
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
         self.queued: list[tuple[str, Static]] = []  # mid-turn messages waiting for the model
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
+        self._ask_init()
         self._remote_init()
 
     @property
@@ -419,6 +426,8 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
     def _busy(self, what: str) -> bool:
         """True (and says so) while a turn runs or waits for approval: switching the conversation or
         model then would point the running stream at the wrong thread."""
+        if self.reopened and not self.running:  # a question found on /resume: it stays with its conversation
+            self._put_down()
         if self.running or self.pending is not None:
             self.info(f"finish or interrupt the current turn (Esc) before {what}", "error")
             return True
@@ -461,7 +470,11 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
                 if text_of(m).strip():
                     self._mount(Markdown(text_of(m)))
                 for tc in m.tool_calls or []:
+                    if tc["name"] == ASK:
+                        continue
                     self.info(f"  ● {tc['name']}({escape(short_args(tc['args']))})")
+            elif isinstance(m, ToolMessage) and m.name == ASK:
+                self.info("  ? " + escape(" · ".join(text_of(m).splitlines()[:2])))
         state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
         self._todos(state.values.get("todos", []))
         last = next((m for m in reversed(state.values.get("messages", []))
@@ -470,6 +483,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
             u = last.usage_metadata
             self.context_used = u["input_tokens"] + u.get("output_tokens", 0)
         self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
+        self._reopen_question(tid)
         self._status()
 
     def open_project(self, slug: str, then=None) -> bool:
@@ -719,11 +733,15 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
     def on_text_area_changed(self, event) -> None:
         """Every edit of the prompt: open, filter or close the "/" menu."""
         if getattr(event.text_area, "id", None) == "prompt":
+            self._ask_clock()  # someone is typing an answer: the wait starts again
             self.menu_update(event.text_area.text)
 
     @guarded("input")
     def on_prompt_box_submitted(self, event: PromptBox.Submitted) -> None:
         text = event.value.strip()
+        if self.question is not None:
+            self.question_typed(event.prompt, text)
+            return
         event.prompt.value = ""
         if not text:
             return
@@ -813,6 +831,9 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         if self.menu_open():  # Esc first closes the "/" menu
             self.menu_close()
             return
+        if self.question is not None:
+            self.answer_question(None)
+            return
         if self.pending is not None:  # as in Claude Code, Esc on an approval says no
             self.action_decide("reject")
             return
@@ -877,7 +898,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
     @guarded("key")
     def action_decide(self, kind: str) -> None:
         # Only reachable while the prompt is unfocused (see _ask); typing y/n/a goes to the prompt.
-        if self.pending is None:
+        if self.pending is None or self.question is not None:
             return
         n = len(self.pending.get("action_requests", []))
         approving_plan = any(r["name"] == "exit_plan_mode" for r in self.pending.get("action_requests", []))
@@ -899,11 +920,11 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         prompt.can_focus = True
         prompt.focus()
         if kind == "approve":
-            self._run(approve(n))
+            self._go_on(approve(n))
         elif approving_plan:
-            self._run(reject(n, "The user wants to keep planning. Ask what to change, or refine the plan."))
+            self._go_on(reject(n, "The user wants to keep planning. Ask what to change, or refine the plan."))
         else:
-            self._run(reject(n))
+            self._go_on(reject(n))
 
     # ------------------------------------------------------------------ the run
 
@@ -1017,7 +1038,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
                 for tc in m.tool_calls or []:
                     self.active_tools[tc["id"]] = tc["name"]
                 for tc in m.tool_calls or []:
-                    if tc["name"] == "write_todos":
+                    if tc["name"] in ("write_todos", ASK):  # shown in the panel; in the question's box
                         continue
                     w = ToolCall(tc["name"], tc["args"])
                     self.tool_widgets[tc["id"]] = w
@@ -1028,7 +1049,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
                 if w is not None:
                     w.set_result(text_of(m), error=getattr(m, "status", "") == "error")
         if "todos" in upd:
-            self._todos(upd["todos"] or [])
+            self._todos_moved(upd["todos"] or [])
         self._status()
 
     @guarded("ui")
@@ -1038,15 +1059,28 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         self._mount(w)
 
     def _todos(self, todos: list) -> None:
+        self.todos = todos
         panel = self.query_one("#todos", Static)
         if not todos:
             panel.display = False
             return
         done = sum(t.get("status") == "completed" for t in todos)
         lines = [f"[b]Todos[/] [dim]{done}/{len(todos)}[/]"]
-        lines += [f"{TODO_MARK.get(t.get('status'), '○')} {escape(t.get('content', ''))}" for t in todos]
+        early = max(0, min(done, len(todos) - TODO_ROWS)) if done and all(map(progress.is_done, todos[:done])) else 0
+        if early:  # a long list: the finished items above fold away, so the current one stays in view
+            lines.append(f"[dim]✔ {early} earlier done[/]")
+        lines += [f"{TODO_MARK.get(t.get('status'), '○')} {escape(t.get('content', ''))}"
+                  + (f" [dim]· {escape(t['note'])}[/]" if t.get("note") else "") for t in todos[early:]]
         panel.update("\n".join(lines))
         panel.display = True
+
+    def _todos_moved(self, todos: list) -> None:
+        """A to-do update while SOPHIE works: the panel, and a line in the transcript for each item it finished."""
+        old = self.todos
+        self._todos(todos)
+        for text in progress.tick_lines(old, todos):
+            self.info(f"  [green]✔[/] {escape(text)}")
+        self._remote_todos(old, todos)
 
     # ------------------------------------------------------------------ errors
 
@@ -1076,18 +1110,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
             self._remote_notice("SOPHIE was interrupted; nothing more comes from that task.")
             self._unqueue_to_prompt()
         elif interrupt:
-            n = len(interrupt.get("action_requests", []))
-            names = [r["name"] for r in interrupt.get("action_requests", [])]
-            if self.mode == "plan" and any(name in PLAN_BLOCKED for name in names):
-                self.info(f"  plan mode: refused {', '.join(names)}")
-                self._run(reject(n, PLAN_BLOCKED_MESSAGE))
-                return
-            if self.mode == "auto":
-                for r in interrupt.get("action_requests", []):
-                    self.info(f"  auto-approved {r['name']}")
-                self._run(approve(n))
-                return
-            self._ask(interrupt)
+            self._pause(interrupt)
         else:
             self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
             if self.after_turn:  # commands SOPHIE asked for (switch model, conversation, project)
@@ -1111,6 +1134,20 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
                 self._remote_notice("SOPHIE ended without an answer; ask again.")
         self._status()
 
+
+    def _gate(self, req: dict) -> None:
+        """The tools of an interrupt that need approval: refused in plan mode, approved in auto, else asked."""
+        n = len(req.get("action_requests", []))
+        names = [r["name"] for r in req.get("action_requests", [])]
+        if self.mode == "plan" and any(name in PLAN_BLOCKED for name in names):
+            self.info(f"  plan mode: refused {', '.join(names)}")
+            self._go_on(reject(n, PLAN_BLOCKED_MESSAGE))
+        elif self.mode == "auto":
+            for name in names:
+                self.info(f"  auto-approved {name}")
+            self._go_on(approve(n))
+        else:
+            self._ask(req)
 
     def _ask(self, req: dict) -> None:
         self.pending = req

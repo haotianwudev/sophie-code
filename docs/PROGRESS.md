@@ -3,6 +3,24 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.37.0: SOPHIE asks questions and shows live progress
+
+- **Why:** the user's plan: she should ask when she is unsure instead of guessing, and show where the work is.
+- `tools/ask.py` `ask_user` (question, two to four options, a suggested one, where she looked first), registered in `interrupt_on` with only the
+  `respond` decision. `core/ask.py` `Pause` handles one interrupt for every way in (window, phone bridge, `-n`, evals): its questions first, one at
+  a time, then the approvals as before. A question without options or without `checked` does not pause; the reply says what to fix. Subagents
+  cannot ask: they report the question. Without a checkpointer the tool is left out.
+- **Asked in auto and plan mode too:** auto approves actions, it does not know the user's answer.
+- **No answer** (Esc, a tap on Skip, or `SOPHIE_ASK_TIMEOUT` minutes, default 10, 0 = wait): the suggestion is taken and marked as an assumption. She
+  lists it in her answer, and `with_assumptions` adds it to the notes of `project_progress` and of the auto-save, so it does not depend on the model.
+- **Closed on a question:** `/resume` asks it again, without a clock, and it can be left again.
+- **Progress:** `core/progress.py` replaces deepagents' to-do middleware by name and adds a `note` to each item. A finished item shows with its note in
+  the panel, as a line in the transcript, on the phone, and on stderr with `-n`. A long list folds its finished items.
+- Prompt: when to ask and when not (look first, never make up a fact, one question at a time). Three evals: `ask-which-one`, `look-before-asking`, `nobody-answers`.
+- **Verified:** `tests/test_ask.py`; `uv run pytest -q`; `ruff --select F`; a picture of the question box. **Not run live:** no model or bot where this was built.
+- **Next:** on the user's machine, `python -m evals.run --task ask-which-one --task look-before-asking --task nobody-answers`; SOPHIE's own wiki
+  (how-it-works on the screen and Telegram, how-to-develop/core-internals) needs these parts.
+
 ## 2026-12-31 — v0.36.3: a wiki update keeps the fields it leaves out
 
 - **Why:** a page of SOPHIE's own wiki lost its summary (replaced by its first line, cut off), its topics and its

@@ -75,6 +75,8 @@ real mistake or a decision the user made; the details are in the sections named.
    and calls `sophie_propose` (`core/improvements.py`): a text file in `SOPHIE_HOME/improvements/`, opened for the
    user like an error report; the same gap again is added to the open proposal. The user's call (2026-12-25):
    improvements are surfaced, never left in a log. Whoever builds one sets its `status:` to done.
+5f. **She asks instead of guessing** (the user's call, 2026-12-31): one question at a time through `ask_user`, after looking for the answer, in
+   auto mode too. No answer: her suggestion, recorded as an assumption, never as an approval. Every way in drives `core/ask.py:Pause`; a new one does too.
 6. **She can set herself up.** A new setting goes in `Settings`, `ENV_TEMPLATE`, and, when it goes with
    others (a provider's key, provider and model), in `tools/config.py:RECIPES`, so a pasted key and a
    plain request are enough. Keys are saved with `config_set` and never repeated back.
@@ -222,7 +224,8 @@ Both are plain SVG files in `docs/img/`: change them with the design.
 sophie_code/
   cli.py  config.py   entry point (flags, one-shot -n, --check, resume) · Settings, SOPHIE_HOME, .env
   core/               the agent: build_agent (model + tools + plugins + middleware + approvals), prompts,
-                      threads and titles, mid-turn messages, errors and recovery, transcripts, command bridge
+                      threads and titles, mid-turn messages, questions to the user, to-do progress,
+                      errors and recovery, transcripts, command bridge
   models/             providers (registry), context windows, the helper model, the /model list, server autostart
   tools/              web, documents, images, read-only SQL, SOPHIE's own settings, commands, terminal windows
   extensions/         plugins API, skills, MCP, the user's wiki, SOPHIE's wiki, NotebookLM, the viewer
@@ -243,7 +246,8 @@ evals/                small tasks for a real model, run by hand (`python -m eval
                                                           middleware InboxMiddleware + fault_tolerance(reporter)
                                                           backend    / workspace · /~sophie/ SOPHIE_HOME
                                                           subagents  general-purpose + plugin subagents
-                                                          interrupt  APPROVAL_TOOLS + Plugin.ask_before)
+                                                          interrupt  APPROVAL_TOOLS + Plugin.ask_before
+                                                                     + ask_user, answered with "respond" (core/ask.py))
                                                             ▲
                          extensions.load_plugins(PluginContext(settings, llm, cwd, as_of))
 ```

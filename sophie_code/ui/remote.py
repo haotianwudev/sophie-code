@@ -16,14 +16,19 @@ from langchain_core.messages import AIMessage
 from rich.markup import escape
 
 from sophie_code.core.messages import text_of
+from sophie_code.core.progress import now_at, phone_lines
 from sophie_code.telegram import (
     LOCKED_TEXT,
+    SKIP,
     RemotePoller,
     TelegramAPI,
     acquire_lock,
     approval_keyboard,
+    asked,
     check_sender,
     format_approval,
+    format_question,
+    question_keyboard,
     release_lock,
 )
 from sophie_code.ui.guard import guarded
@@ -168,12 +173,19 @@ class RemoteMixin:
         """Where the turn is, from the app's own state: no model call, so it answers while SOPHIE works."""
         if not self.running and self.pending is None:
             return "SOPHIE is idle."
+        if self.question is not None:
+            return f"SOPHIE is waiting for your answer: {self.question.text}"
         if self.pending is not None:
             return "SOPHIE is waiting for your approval (tap Approve / Reject / Auto)."
         mins = max(0, int(time.time() - self.started)) // 60
         tools = sorted(set(self.active_tools.values()))
         now = f"running {', '.join(tools)}" if tools else "thinking"
-        return f"SOPHIE is working: {mins} min, {self.turn_steps} steps so far, now {now}."
+        return f"SOPHIE is working: {mins} min, {self.turn_steps} steps so far, now {now}." + (f" To-do: {at}." if (at := now_at(self.todos)) else "")
+
+    def _remote_todos(self, old: list, new: list) -> None:
+        """Live progress on the phone: the list when it is new, then a line for each finished item."""
+        if news := phone_lines(old, new):
+            self._remote_notice(news)
 
     def _remote_delivered(self) -> None:
         """Queued phone messages reached the model: what it writes next goes to the phone too."""
@@ -189,12 +201,17 @@ class RemoteMixin:
             self._remote_notify_answer(text)
 
     def _remote_notify_approval(self, req: dict) -> None:
+        self._remote_buttons(format_approval(req), approval_keyboard(req))
+
+    def _remote_notify_question(self, q) -> None:
+        self._remote_buttons(format_question(q), question_keyboard(q))
+
+    def _remote_buttons(self, body: str, kb: dict) -> None:
+        """Something the user decides on the phone or in the window, whichever comes first."""
         api = self._remote_api
         chat_id = self._remote_chat_id
         if not self.remote_active or api is None or chat_id is None:
             return
-        body = format_approval(req)
-        kb = approval_keyboard(req)
 
         def send():
             try:
@@ -240,7 +257,9 @@ class RemoteMixin:
                     target=lambda: self._remote_api and self._remote_api.answer_callback(cb_id, kind),
                     daemon=True,
                 ).start()
-            if self.pending is not None and kind in ("approve", "reject", "auto"):
+            if self.question is not None and (taken := asked(kind, self.question)) is not None:
+                self.answer_question(None if taken == SKIP else taken)
+            elif self.pending is not None and self.question is None and kind in ("approve", "reject", "auto"):
                 self.action_decide(kind)
             return
 
@@ -290,6 +309,9 @@ class RemoteMixin:
                         self._remote_send_async(chat_id, "No LLM Wiki active.")
             else:
                 self._remote_send_async(chat_id, "Use /status, /mode ask|auto|plan, /new, /wiki [lint], or send a message.")
+            return
+        if self.question is not None:
+            self.answer_question(text)
             return
         if self.pending is not None:
             self._remote_send_async(chat_id, "Tap Approve / Reject / Auto on the pending action first.")

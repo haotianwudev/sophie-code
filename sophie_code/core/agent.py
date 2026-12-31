@@ -5,7 +5,7 @@
     backend: CompositeBackend                │
         /          workspace (shell or files only)
         /~sophie/  SOPHIE_HOME: memory + skills
-    interrupt_on: APPROVAL_TOOLS ────────────┘
+    interrupt_on: APPROVAL_TOOLS, ask_user ──┘
 
 The UI (ui/app.py) and the one-shot runner (cli.py) only ever talk to `Agent.graph`.
 """
@@ -21,13 +21,15 @@ from deepagents.backends import CompositeBackend, FilesystemBackend, LocalShellB
 from langgraph.types import Command
 
 from sophie_code.config import Settings, ensure_home_dirs
+from sophie_code.core.ask import ASK, pauses
 from sophie_code.core.errors import Reporter, fault_tolerance
 from sophie_code.core.midturn import Inbox, InboxMiddleware
+from sophie_code.core.progress import TodoNotes
 from sophie_code.models import build_model
 from sophie_code.extensions.plugins import Plugin, PluginContext, left_out_prompt, load_plugins
 from sophie_code.core.prompts import build_prompt
 from sophie_code.extensions.skills import Skill, discover
-from sophie_code.tools import DEFAULT_TOOLS, make_workspace_tools
+from sophie_code.tools import DEFAULT_TOOLS, ask_user, make_workspace_tools
 
 # Tools that pause for approval in "ask" mode. exit_plan_mode pauses so the user can approve a plan;
 # the config writes (tools/config.py) change SOPHIE's own settings.
@@ -192,10 +194,11 @@ def build_agent(
 
         helper = resolve_helper(settings, llm)
         summary = helper_summarization(llm, helper, backend)
+    asks = [ask_user] if checkpointer is not None else []   # a pause is kept in the checkpointer
     graph = create_deep_agent(
         model=llm,
-        middleware=[InboxMiddleware(inbox), *fault_tolerance(reporter), *summary],
-        tools=[*DEFAULT_TOOLS, *make_workspace_tools(cwd, llm, settings, _is_local(settings)),
+        middleware=[TodoNotes(), InboxMiddleware(inbox), *fault_tolerance(reporter), *summary],
+        tools=[*DEFAULT_TOOLS, *asks, *make_workspace_tools(cwd, llm, settings, _is_local(settings)),
                *(t for p in plugins for t in p.tools)],
         system_prompt=prompt,
         subagents=[s for p in plugins for s in p.subagents],
@@ -203,8 +206,9 @@ def build_agent(
         memory=[f"{HOME_ROUTE}AGENTS.md"] + [f"/{f}" for f in MEMORY_FILES if (cwd / f).is_file()],
         # Only pass skill folders that exist: a missing one logs an error on every turn.
         skills=[virtual for _, folder, virtual in skill_sources(settings, cwd) if folder.is_dir()],
-        interrupt_on={t: True for t in (*APPROVAL_TOOLS, *(n for p in plugins for n in p.ask_before))
-                      if shell or t != "execute"},
+        interrupt_on={**{t: True for t in (*APPROVAL_TOOLS, *(n for p in plugins for n in p.ask_before))
+                         if shell or t != "execute"},
+                      **({ASK: {"allowed_decisions": ["respond"], "when": pauses}} if asks else {})},
         checkpointer=checkpointer,
         name="sophie",
     )

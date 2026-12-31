@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import html
 import json
 import os
 import sys
@@ -42,9 +43,12 @@ from sophie_code.core.agent import (
     build_agent,
     reject,
 )
+from sophie_code.core.ask import Pause, Question, waiting
 from sophie_code.core.files import drop_lock, hold_lock
 from sophie_code.core.messages import text_of
+from sophie_code.core.progress import phone_lines
 from sophie_code.core.prompts import PLAN_REMINDER
+from sophie_code.core.text import clip
 from sophie_code.core.threads import checkpointer_for, new_thread_id, recent_threads
 from sophie_code.models import ensure_server
 from sophie_code.telegram_format import fenced, plain, render
@@ -208,6 +212,26 @@ def _cut_note(text: str, limit: int = 2500) -> str:
     return text if len(text) <= limit else text[:limit] + "\n… (cut here; the rest is in the SOPHIE window)"
 
 
+SKIP = "skip"
+
+
+def format_question(q: Question) -> str:
+    lines = [f"**SOPHIE asks:** {q.text}", "\n".join(f"{i}. {o}{' (suggested)' if i - 1 == q.default else ''}" for i, o in enumerate(q.options, 1))]
+    return "\n\n".join([*lines, *([f"Checked first: {q.checked}"] if q.checked else []), "Tap one, or type your own answer."])
+
+
+def question_keyboard(q: Question) -> dict:
+    rows = [[{"text": clip(f"{i}. {o}", 60), "callback_data": f"ask:{q.token}:{i}"}] for i, o in enumerate(q.options, 1)]
+    return {"inline_keyboard": [*rows, [{"text": "Skip: use the suggestion", "callback_data": f"ask:{q.token}:{SKIP}"}]]}
+
+
+def asked(data: str, q: Question) -> str | None:
+    """What a tapped button answers (an option's number, or SKIP); None for a button of another question."""
+    kind, _, rest = data.partition(":")
+    token, _, answer = rest.partition(":")
+    return answer if kind == "ask" and token == q.token and answer else None
+
+
 def approval_keyboard(req: dict) -> dict:
     is_plan = any(r.get("name") == "exit_plan_mode" for r in req.get("action_requests", []))
     if is_plan:
@@ -294,7 +318,7 @@ class TelegramAPI:
 
     def mark_decided(self, chat_id: int, message_id: int, body: str, label: str) -> None:
         """Replace an approval's buttons with what was decided. `body` is the Markdown that was sent."""
-        self._formatted("editMessageText", f"{render(body)[-1]}\n\n<b>— {label}</b>", chat_id=chat_id, message_id=message_id)
+        self._formatted("editMessageText", f"{render(body)[-1]}\n\n<b>— {html.escape(label, quote=False)}</b>", chat_id=chat_id, message_id=message_id)
 
     def answer_callback(self, callback_id: str, text: str = "") -> None:
         self.call("answerCallbackQuery", callback_query_id=callback_id, text=text)
@@ -323,6 +347,9 @@ class TelegramBridge:
         self.mode = mode if mode in ("ask", "auto", "plan") else "ask"
         self.thread_id = new_thread_id()
         self.pending: dict | None = None
+        self.asking: Pause | None = None        # the interrupt being answered; a question of it may be on screen
+        self._asked: tuple | None = None        # (chat id, message id, text) of the question on screen
+        self._ask_until: float | None = None    # when its suggestion is taken
 
     def _authorized(self, user_id: int | None, chat: dict) -> bool:
         verdict = check_sender(user_id, chat, self.allowed_user_id)
@@ -362,6 +389,12 @@ class TelegramBridge:
             return
         cb_id = cb.get("id", "")
         kind = cb.get("data", "")
+        if kind.startswith("ask:"):
+            taken = asked(kind, self.asking.question) if self.asking is not None and self.asking.question is not None else None
+            self.api.answer_callback(cb_id, "That question is closed" if taken is None else "")
+            if taken is not None:
+                self._answer(chat_id, None if taken == SKIP else taken)
+            return
         if self.pending is None:
             self.api.answer_callback(cb_id, "No pending approval")
             return
@@ -383,11 +416,11 @@ class TelegramBridge:
             except Exception:  # noqa: BLE001
                 pass
         if kind == "approve":
-            self._run(chat_id, approve(n))
+            self._run(chat_id, self._resume(approve(n)))
         elif approving_plan:
-            self._run(chat_id, reject(n, "The user wants to keep planning. Ask what to change, or refine the plan."))
+            self._run(chat_id, self._resume(reject(n, "The user wants to keep planning. Ask what to change, or refine the plan.")))
         else:
-            self._run(chat_id, reject(n))
+            self._run(chat_id, self._resume(reject(n)))
 
     def _handle_message(self, msg: dict) -> None:
         user_id = (msg.get("from") or {}).get("id")
@@ -400,6 +433,9 @@ class TelegramBridge:
             return
         if text.startswith("/"):
             self._handle_command(chat_id, text)
+            return
+        if self.asking is not None and self.asking.question is not None:
+            self._answer(chat_id, text)
             return
         if self.pending is not None:
             self.api.send(chat_id, "Please tap Approve / Reject / Auto on the pending action first.")
@@ -425,7 +461,7 @@ class TelegramBridge:
         elif name == "/status":
             self.api.send(chat_id, self._status_text())
         elif name == "/new":
-            self.pending = None
+            self._drop_pause()
             self.thread_id = new_thread_id()
             self.api.send(chat_id, f"Started new thread: {self.thread_id}")
         elif name == "/mode":
@@ -438,10 +474,13 @@ class TelegramBridge:
             ids = recent_threads(self.checkpointer, 10)
             if arg:
                 tid = ids[int(arg) - 1] if arg.isdigit() and 0 < int(arg) <= len(ids) else arg
-                self.pending = None
+                self._drop_pause()
                 self.thread_id = tid
                 named = titles.get(self.checkpointer, tid)
                 self.api.send(chat_id, f"Resumed: {named[0] + ' · ' if named else ''}{tid}")
+                if (interrupt := waiting(self.agent.graph, tid)) is not None:  # it was left at a question
+                    self.asking = Pause(interrupt)
+                    self._show_question(chat_id, clock=False)
                 return
             lines = []
             for i, tid in enumerate(ids, 1):
@@ -476,6 +515,7 @@ class TelegramBridge:
         from sophie_code.core.errors import MAX_RECOVERY, needs_user, recovery_prompt
 
         cfg = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 300}
+        todos = self.agent.graph.get_state(cfg).values.get("todos") or []
         self._track_project_thread()
         tries = 0
         while True:
@@ -486,6 +526,10 @@ class TelegramBridge:
                     for node, upd in (data or {}).items():
                         if node == "__interrupt__":
                             interrupt = upd[0].value if upd else None
+                        elif not ns and isinstance(upd, dict) and "todos" in upd:
+                            if news := phone_lines(todos, upd["todos"] or []):
+                                self.api.send(chat_id, news)
+                            todos = upd["todos"] or []
             except Exception as exc:  # noqa: BLE001 - report, then let the model find a way on
                 path = self.agent.reporter.report(exc, "telegram", thread=self.thread_id)
                 self.api.send(chat_id, f"Error: {type(exc).__name__}: {str(exc)[:500]}\nreport: {path}")
@@ -500,17 +544,9 @@ class TelegramBridge:
                 continue
             if not interrupt:
                 break
-            n = len(interrupt.get("action_requests", []))
-            names = [r.get("name", "") for r in interrupt.get("action_requests", [])]
-            if self.mode == "plan" and any(x in PLAN_BLOCKED for x in names):
-                payload = reject(n, PLAN_BLOCKED_MESSAGE)
-                continue
-            if self.mode == "auto":
-                payload = approve(n)
-                continue
-            self.pending = interrupt
-            self.api.send_md(chat_id, format_approval(interrupt), reply_markup=approval_keyboard(interrupt))
-            return
+            self.asking = Pause(interrupt)
+            if (payload := self._pause_next(chat_id)) is None:
+                return
 
         msgs = self.agent.graph.get_state(cfg).values.get("messages", [])
         final = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), None)
@@ -520,6 +556,55 @@ class TelegramBridge:
         except Exception:  # noqa: BLE001 - a title is never worth failing a turn
             pass
         self._autosave_project(msgs)
+
+    def _pause_next(self, chat_id: int) -> Any:
+        """The interrupt's next question, then its approvals. The command that resumes the run, or None: the user is asked."""
+        if self.asking.question is not None:
+            self._show_question(chat_id)
+            return None
+        gated = self.asking.gated
+        if gated is None:
+            return self._resume()
+        names = [r.get("name", "") for r in gated["action_requests"]]
+        if self.mode == "plan" and any(x in PLAN_BLOCKED for x in names):
+            return self._resume(reject(len(names), PLAN_BLOCKED_MESSAGE))
+        if self.mode == "auto":
+            return self._resume(approve(len(names)))
+        self.pending = gated
+        self.api.send_md(chat_id, format_approval(gated), reply_markup=approval_keyboard(gated))
+        return None
+
+    def _resume(self, gate: Any = None) -> Any:
+        pause, self.asking = self.asking, None
+        return pause.resume(gate) if pause is not None else gate
+
+    def _drop_pause(self) -> None:
+        self.pending = self.asking = self._asked = self._ask_until = None
+
+    def _show_question(self, chat_id: int, clock: bool = True) -> None:
+        q = self.asking.question
+        body = format_question(q)
+        sent = self.api.send_md(chat_id, body, reply_markup=question_keyboard(q))
+        self._asked = (chat_id, sent[-1]["message_id"] if sent else None, body)
+        minutes = getattr(self.agent.settings, "ask_timeout", 10)
+        self._ask_until = time.monotonic() + minutes * 60 if minutes and clock else None
+
+    def _answer(self, chat_id: int, typed: str | None) -> None:
+        """The answer to the question on screen; None takes SOPHIE's suggestion, kept as an assumption."""
+        taken = self.asking.answer(typed)
+        (_, msg_id, body), self._asked, self._ask_until = self._asked, None, None
+        if msg_id:
+            try:
+                self.api.mark_decided(chat_id, msg_id, body, f"assumed: {taken}" if typed is None else f"answered: {taken}")
+            except Exception:  # noqa: BLE001 - the buttons stay; tapping one says the question is closed
+                pass
+        if (payload := self._pause_next(chat_id)) is not None:
+            self._run(chat_id, payload)
+
+    def check_clock(self) -> None:
+        """Called between polls: a question nobody answered in time takes SOPHIE's suggestion."""
+        if self._ask_until is not None and time.monotonic() >= self._ask_until:
+            self._answer(self._asked[0], None)
 
     def _track_project_thread(self) -> None:
         """A turn in a project: record the conversation in project.json, as the TUI does."""
@@ -560,6 +645,7 @@ class TelegramBridge:
                 for upd in self.api.get_updates(offset, timeout=25):
                     offset = upd["update_id"] + 1
                     self.handle_update(upd)
+                self.check_clock()
             except KeyboardInterrupt:
                 print("\nStopped.", flush=True)
                 return
