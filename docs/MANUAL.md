@@ -106,7 +106,7 @@ git diff | sophie -q -n "review this diff"                              # piped 
 | `--project NAME` | open a project at launch, in its folder |
 | `--auto-approve` | approve edits and shell without asking (with `-n`, gated calls are rejected unless this is set) |
 | `--model`, `--provider`, `--base-url` | choose the model (see §8) |
-| `--think on/off` | the model's thinking (default on) |
+| `--think on/off` | the model's thinking (default on; DeepSeek then thinks at its highest effort, `max`) |
 | `--cwd DIR` | the workspace (default: current directory) |
 | `--plugin MODULE:ATTR` | load a plugin (repeatable); `--no-plugins` skips installed ones |
 | `--as-of YYYY-MM-DD` | point-in-time mode for data plugins; turns the shell off |
@@ -238,7 +238,7 @@ commands included):
 | `/remote [on\|off\|status]` | attach Telegram to this live session; the first window to ask gets it, the others are told which one has it. SOPHIE can run it too (she asks first) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model`, `/model <n>\|all\|<name> [provider]>` | numbered list of the models you can use now (the local server, OpenCode Zen's free models and a few major paid ones, DeepSeek when its key is set) with window and price; switch by number or name for this session |
-| `/think [on/off]` | show or switch thinking |
+| `/think [on/off]` | show or switch thinking. DeepSeek thinks at `max` effort when on; off gives faster, cheaper answers |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
 | `/remember [text]` | add to memory; with no text, SOPHIE saves what it learned |
 | `/agents` | list subagents |
@@ -254,7 +254,7 @@ commands included):
 |---|---|---|
 | `llamacpp` | `--provider llamacpp --model qwen4` | Any OpenAI-compatible server; `--base-url` for another host or port. Aliases: `llama`, `vllm`, `openai-compatible`. |
 | `ollama` | `--provider ollama --model qwen3.5:latest` | Sets `num_ctx` from `SOPHIE_NUM_CTX` |
-| `deepseek` | `--provider deepseek --model deepseek-flash` | DeepSeek's own API. Key: `DEEPSEEK_API_KEY` in `.env`; deepseek-reasoner's thinking is shown |
+| `deepseek` | `--provider deepseek --model deepseek-flash` | DeepSeek's own API. Key: `DEEPSEEK_API_KEY` in `.env`; thinking is shown |
 | `gemini` | `--provider gemini --model gemini-4-hydrogen` | Google AI Studio. Key: `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in `.env`, from aistudio.google.com; billed to your AI Studio credit. `/model` lists the key's three newest Gemini models; the window comes from Google's list; thinking is shown. Aliases: `google`, `aistudio`. |
 | `opencode` (default) | `--model deepseek-v4.1-flash` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
