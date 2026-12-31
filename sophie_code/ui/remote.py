@@ -61,7 +61,12 @@ class RemoteMixin:
             return
         self._start_remote()
 
-    def _start_remote(self) -> None:
+    def _remote_autostart(self) -> None:
+        """SOPHIE_REMOTE=auto: the first window to open takes Telegram; one that finds it taken stays off, quietly."""
+        if os.environ.get("SOPHIE_REMOTE", "").strip().lower() == "auto" and os.environ.get("TELEGRAM_BOT_TOKEN", "").strip():
+            self._start_remote(auto=True)
+
+    def _start_remote(self, auto: bool = False) -> None:
         if self.remote_active:
             self.info("remote: already ON for this session")
             return
@@ -74,7 +79,10 @@ class RemoteMixin:
         try:
             acquire_lock(self.agent.settings.home)
         except RuntimeError as exc:
-            self.info(f"remote: {escape(str(exc))}", "error")
+            if auto:  # SOPHIE_REMOTE=auto: another window has the bot, as intended
+                self.info("remote: off here; Telegram is on in another SOPHIE window")
+            else:
+                self.info(f"remote: {escape(str(exc))}", "error")
             return
         atexit.register(release_lock, self.agent.settings.home)
         self._remote_uid = uid

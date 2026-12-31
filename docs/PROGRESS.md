@@ -15,7 +15,9 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   `_remote_notice` tells the phone of an interrupt, an error or an empty answer; `/status` starts with progress; a failed
   send shows in the window. `ui/app.py` counts `turn_steps` and calls these; `ui/talk.py` `_delivered` arms the reply.
 - `core/midturn.py`: a mid-turn message that asks something is answered first in a few sentences, then the work goes on.
-- **Verified:** two tests in `tests/test_telegram.py`; `uv run pytest -q`. MANUAL §15.
+- `SOPHIE_REMOTE=auto` (`.env`): the first window to open takes Telegram by itself (`_remote_autostart`, called when boot
+  is done); a window that finds `telegram.lock` taken says so quietly and stays off. Before, only `/remote on` attached it.
+- **Verified:** three tests in `tests/test_telegram.py`; `uv run pytest -q`. MANUAL §15.
 - **Next:** none.
 
 ## 2026-12-31 — v0.36.1: approvals answer from the prompt; the research branch joins main

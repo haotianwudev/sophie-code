@@ -449,3 +449,43 @@ def test_status_says_whether_sophie_works_and_failures_reach_the_phone(settings,
         telegram.release_lock(settings.home)
     assert texts[0].startswith("SOPHIE is idle.") and "interrupted" in texts[1]
     assert ended is False   # an empty last message is reported, not sent
+
+
+def test_sophie_remote_auto_attaches_the_first_window_and_others_stay_off(settings, workspace, monkeypatch):
+    import asyncio
+
+    from sophie_code import telegram
+
+    api = FakeAPI()
+    app = _attached_app(settings, workspace, monkeypatch, api)
+    monkeypatch.setenv("SOPHIE_REMOTE", "auto")
+
+    async def first():
+        async with app.run_test() as pilot:
+            app._remote_autostart()
+            await pilot.pause(0.05)
+            return app.remote_active
+
+    try:
+        assert asyncio.run(first()) is True
+    finally:
+        telegram.release_lock(settings.home)
+
+    def taken(home):
+        raise RuntimeError("Telegram remote is already active in another SOPHIE process (PID 1).")
+
+    monkeypatch.setattr("sophie_code.ui.remote.acquire_lock", taken)
+    other = _attached_app(settings, workspace, monkeypatch, FakeAPI())
+    notes = []
+
+    async def second():
+        async with other.run_test() as pilot:
+            other.info = lambda text, style="": notes.append((text, style))
+            other._remote_autostart()
+            await pilot.pause(0.05)
+            return other.remote_active
+
+    assert asyncio.run(second()) is False
+    assert notes and "another SOPHIE window" in notes[-1][0] and notes[-1][1] != "error"
+    monkeypatch.setenv("SOPHIE_REMOTE", "")
+    assert _attached_app(settings, workspace, monkeypatch, FakeAPI()).remote_active is False  # off unless asked
