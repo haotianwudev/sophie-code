@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 import re
+import ssl
+from contextlib import contextmanager
 from html import unescape
 from html.parser import HTMLParser
 from typing import Callable
@@ -125,6 +127,34 @@ def _raise_transient(exc: httpx.HTTPStatusError) -> None:
         raise TransientHTTPError(f"HTTP {code} from {exc.request.url}") from exc
 
 
+class CertificateError(RuntimeError):
+    """A site whose certificate cannot be verified: the same on every try, so it is not retried."""
+
+
+def _verify():
+    """How a page's certificate is checked: by the operating system, as a browser does (truststore). On Windows and
+    macOS that also fetches an intermediate certificate the site forgot to send, and knows certificates installed on
+    this machine; httpx's own list does neither. SSL_CERT_FILE / SSL_CERT_DIR still win: httpx reads them itself."""
+    if os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"):
+        return True
+    import truststore
+
+    return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
+
+@contextmanager
+def _get(url: str, timeout: float):
+    """A streamed GET for any site on the web, its certificate always checked."""
+    try:
+        with httpx.stream("GET", url, follow_redirects=True, timeout=timeout, headers=_UA, verify=_verify()) as r:
+            yield r
+    except httpx.ConnectError as exc:
+        if "CERTIFICATE_VERIFY_FAILED" not in str(exc):
+            raise
+        raise CertificateError(f"the certificate of {urlparse(url).hostname} (or of a site it redirects to) could "
+                               f"not be verified, so nothing was read: {exc}") from exc
+
+
 @tool
 def web_search(query: str, max_results: int = 8) -> str:
     """Search the internet. Returns titles, URLs and snippets; read a promising result with
@@ -156,7 +186,14 @@ def web_fetch(url: str, max_chars: int = 20000) -> str:
         return "error: only http(s) URLs can be fetched"
     # Streamed: the type and size are checked before the body is read, and at most MAX_FETCH_BYTES
     # are read, so a large binary is never downloaded. Transient failures raise (see web_search).
-    with httpx.stream("GET", url, follow_redirects=True, timeout=20, headers=_UA) as r:
+    try:
+        return _fetch_text(url, max_chars)
+    except CertificateError as exc:
+        return f"error: {exc}. Retrying will not help: look for another source."
+
+
+def _fetch_text(url: str, max_chars: int) -> str:
+    with _get(url, timeout=20) as r:
         try:
             r.raise_for_status()
         except httpx.HTTPStatusError as exc:
@@ -199,7 +236,7 @@ def download(url: str, dest, magic: bytes | None = b"%PDF", max_bytes: int = 60_
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
     try:
-        with httpx.stream("GET", url, follow_redirects=True, timeout=60, headers=_UA) as r:
+        with _get(url, timeout=60) as r:
             try:
                 r.raise_for_status()
             except httpx.HTTPStatusError as exc:
@@ -223,5 +260,8 @@ def download(url: str, dest, magic: bytes | None = b"%PDF", max_bytes: int = 60_
             final = str(r.url)
         tmp.replace(dest)
         return {"path": dest, "bytes": size, "url": final}
+    except CertificateError as exc:
+        raise DownloadError(f"{exc}. Retrying will not help: look for another copy, or ask the user to download "
+                            "it in a browser and give the file's path") from exc
     finally:
         tmp.unlink(missing_ok=True)

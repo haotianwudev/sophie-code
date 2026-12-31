@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.37.1: web pages and papers use the system's certificates
+
+- **Why:** the user's error report: `paper_fetch` of a PDF on iaeng.org stopped with `CERTIFICATE_VERIFY_FAILED: unable to get local issuer
+  certificate`. httpx checks against its own list (certifi) and cannot fetch an intermediate certificate a site does not send, or see
+  certificates installed on the machine. Windows does both.
+- `tools/web.py`: `web_fetch` and `download` (so `paper_fetch`) go through `_get`, which verifies with `truststore` (the operating system's
+  check; new direct dependency, already in the lock). `SSL_CERT_FILE` / `SSL_CERT_DIR` still win. Verification is never switched off.
+- A certificate that still fails is an answer (`error: ...`, `DownloadError`) that says to look for another copy, not a crash report, and is
+  not retried. Other connection errors raise as before.
+- **Verified:** `tests/test_web.py`; `uv run pytest -q`; `ruff --select F`. **Cause confirmed
+  live:** iaeng.org's certificate is issued by `Sectigo Public Server Authentication CA DV R36`, but the site sends an older Sectigo intermediate.
+  The new refusal message was seen against the real site on Linux, which does not fetch the missing one. **Not run live:** the download on Windows.
+- **Next:** on the user's machine, `paper_fetch` the same link again.
+
 ## 2026-12-31 — v0.37.0: SOPHIE asks questions and shows live progress
 
 - **Why:** the user's plan: she should ask when she is unsure instead of guessing, and show where the work is.
