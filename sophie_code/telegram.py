@@ -213,6 +213,13 @@ def _cut_note(text: str, limit: int = 2500) -> str:
 
 
 SKIP = "skip"
+COMMANDS = ("/start", "/help", "/status", "/new", "/resume", "/mode", "/wiki")
+ANSWER_FIRST = "Answer the question first, or tap Skip to take SOPHIE's suggestion."
+
+
+def is_command(text: str) -> bool:
+    """A command of the phone's, not an answer that starts with a slash (a path)."""
+    return bool(text.split()) and text.split()[0].split("@")[0].lower() in COMMANDS
 
 
 def format_question(q: Question) -> str:
@@ -349,6 +356,7 @@ class TelegramBridge:
         self.pending: dict | None = None
         self.asking: Pause | None = None        # the interrupt being answered; a question of it may be on screen
         self._asked: tuple | None = None        # (chat id, message id, text) of the question on screen
+        self.reopened = False                   # that question was found by /resume: commands may leave it
         self._ask_until: float | None = None    # when its suggestion is taken
 
     def _authorized(self, user_id: int | None, chat: dict) -> bool:
@@ -431,11 +439,14 @@ class TelegramBridge:
         text = (msg.get("text") or "").strip()
         if not text:
             return
+        if self.asking is not None and self.asking.question is not None and not (self.reopened and is_command(text)):  # as in the window
+            if is_command(text):
+                self.api.send(chat_id, ANSWER_FIRST)
+            else:
+                self._answer(chat_id, text)
+            return
         if text.startswith("/"):
             self._handle_command(chat_id, text)
-            return
-        if self.asking is not None and self.asking.question is not None:
-            self._answer(chat_id, text)
             return
         if self.pending is not None:
             self.api.send(chat_id, "Please tap Approve / Reject / Auto on the pending action first.")
@@ -585,6 +596,7 @@ class TelegramBridge:
         q = self.asking.question
         body = format_question(q)
         sent = self.api.send_md(chat_id, body, reply_markup=question_keyboard(q))
+        self.reopened = not clock
         self._asked = (chat_id, sent[-1]["message_id"] if sent else None, body)
         minutes = getattr(self.agent.settings, "ask_timeout", 10)
         self._ask_until = time.monotonic() + minutes * 60 if minutes and clock else None

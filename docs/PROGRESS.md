@@ -13,13 +13,18 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 - **Asked in auto and plan mode too:** auto approves actions, it does not know the user's answer.
 - **No answer** (Esc, a tap on Skip, or `SOPHIE_ASK_TIMEOUT` minutes, default 10, 0 = wait): the suggestion is taken and marked as an assumption. She
   lists it in her answer, and `with_assumptions` adds it to the notes of `project_progress` and of the auto-save, so it does not depend on the model.
-- **Closed on a question:** `/resume` asks it again, without a clock, and it can be left again.
-- **Progress:** `core/progress.py` replaces deepagents' to-do middleware by name and adds a `note` to each item. A finished item shows with its note in
+- **Closed on a question:** `/resume` asks it again, without a clock, and a command such as `/new` leaves it for later. While any other
+  question waits, commands are refused, in the window and on the phone alike.
+- **Progress:** `core/progress.py` adds the to-do list: deepagents' default stack has none, so `write_todos`, which the prompt
+  names, did not exist before. Each item can carry a `note`. A finished item shows with its note in
   the panel, as a line in the transcript, on the phone, and on stderr with `-n`. A long list folds its finished items.
 - Prompt: when to ask and when not (look first, never make up a fact, one question at a time). Three evals: `ask-which-one`, `look-before-asking`, `nobody-answers`.
-- **Verified:** `tests/test_ask.py`; `uv run pytest -q`; `ruff --select F`; a picture of the question box. **Not run live:** no model or bot where this was built.
-- **Next:** on the user's machine, `python -m evals.run --task ask-which-one --task look-before-asking --task nobody-answers`; SOPHIE's own wiki
-  (how-it-works on the screen and Telegram, how-to-develop/core-internals) needs these parts.
+- `extensions/wiki.py`: a page update that leaves out the type keeps it (v0.36.3 kept the other fields).
+- **Both wikis:** she looks in the user's wiki and her own before she asks; a question and a page to write in the same step are answered one after the other.
+- **Verified:** `tests/test_ask.py`; `uv run pytest -q`; `ruff --select F`; a picture of the question box; a scripted run on copies of both real wikis.
+  **Not run live:** no model or bot where this was built.
+- **Next:** on the user's machine, `python -m evals.run --task ask-which-one --task look-before-asking --task nobody-answers`. SOPHIE's own wiki is
+  updated (a turn, Telegram, progress, settings, core internals, architecture, `research/rules`: when to ask the user).
 
 ## 2026-12-31 — v0.36.3: a wiki update keeps the fields it leaves out
 

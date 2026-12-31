@@ -16,7 +16,8 @@ def ask_user(question: str, options: list[str], checked: str, default: int = 1, 
     fact only the user has is missing. Not for permission: tools that need approval ask by themselves.
     question: one plain question. options: two to four short answers (the user can also type their own).
     checked: one line on where you looked and what it did not settle. default: the number of the option you suggest,
-    counted from 1; it is taken if nobody answers, so suggest one that is easy to change later."""
+    counted from 1; it is taken if nobody answers, so suggest one that is easy
+    to change later, never one that spends money or changes a rule fixed beforehand."""
     if in_subagent(config):
         return "Error: a subagent cannot ask the user. Put the question and its options in your report; the main agent asks."
     args = {"question": question, "options": options, "checked": checked, "default": default}

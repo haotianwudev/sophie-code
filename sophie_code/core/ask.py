@@ -110,7 +110,8 @@ class Pause:
         return q.suggested if taken is None else taken
 
     def resume(self, gate: Command | None = None) -> Command:
-        """The decisions in the order of the model's calls. `gate`: approve(n) or reject(n) for the gated ones."""
+        """The decisions in the order of the model's calls. `gate`: approve(n) or reject(n) for the gated ones,
+        with n exactly the number of actions in `gated`."""
         rest = iter(gate.resume["decisions"] if gate is not None else [])
         return Command(resume={"decisions": [{"type": "respond", "message": self.replies[i]} if i in self.questions else next(rest)
                                              for i in range(len(self.actions))]})

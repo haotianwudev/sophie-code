@@ -109,6 +109,9 @@ def test_the_window_waits_for_a_typed_answer_in_auto_mode_too(auto, settings, wo
         assert app.focused is prompt
         await pilot.press("enter")            # a second Enter on the message before is no answer
         assert app.question is not None
+        prompt.value = "/new"                 # a command is no answer either
+        await pilot.press("enter")
+        assert app.question is not None and prompt.value.startswith("/")   # the menu may complete it
         prompt.value = "3 bps [net]"
         await pilot.press("enter")
 
@@ -151,7 +154,8 @@ def test_a_question_outlives_the_window(settings, workspace):
     async def answer(pilot):
         await pilot.pause(0.3)                # no clock on a question someone opened to read
         assert app.question is not None
-        app.new_thread()                      # and it does not hold the window
+        app.query_one("#prompt").value = "/new"  # and it does not hold the window
+        await pilot.press("enter")
         await until(pilot, lambda: app.thread_id != "t-old" and app.question is None)
         app.resume("t-old")
         await until(pilot, lambda: app.question is not None)
@@ -185,10 +189,26 @@ def test_the_phone_answers_with_a_button_or_words(settings, workspace):
     assert api.edited[-1][3] == "answered: 2 bps"
     bridge.handle_update(tap(first))          # the old button does not answer the new question
     assert api.answered[-1][1] == "That question is closed" and bridge.asking is not None
+    thread = bridge.thread_id
+    bridge.handle_update(say("/new"))         # refused, as in the window
+    assert bridge.thread_id == thread and "first" in api.sent[-1][1] and bridge.asking is not None
     bridge.handle_update(say("4 bps"))
     assert api.sent[-1][1] == "done"
     got = results(agent, bridge.thread_id)
     assert "chose: 2 bps" in got[0] and "own words: 4 bps" in got[1]
+
+
+def test_a_question_reopened_on_the_phone_can_be_left(settings, workspace):
+    agent = make(settings, workspace, calls(("ask_user", Q)), AIMessage(content="done"))
+    agent.graph.invoke({"messages": [("user", "go")]}, {"configurable": {"thread_id": "t-old"}})
+    bridge = TelegramBridge(agent, agent.graph.checkpointer, FakeAPI(), allowed_user_id=42)
+    bridge.handle_update(say("/resume t-old"))
+    assert bridge.asking is not None and bridge.reopened
+    bridge.handle_update(say("/new"))
+    assert bridge.asking is None and bridge.thread_id != "t-old"
+    bridge.handle_update(say("/resume t-old"))
+    bridge.handle_update(say("/data/costs.csv"))   # a path is an answer
+    assert "own words: /data/costs.csv" in results(agent, "t-old")[0]
 
 
 def test_the_phone_bridge_goes_on_when_nobody_answers(settings, workspace):
@@ -211,6 +231,9 @@ def test_a_window_on_the_phone_takes_the_answer_from_either(settings, workspace,
     async def answer(pilot):
         await until(pilot, lambda: api.sent)
         assert "waiting for your answer: Which costs?" in app._remote_progress()
+        app._remote_receive(say("/new"))
+        await until(pilot, lambda: "first" in api.sent[-1][1])
+        assert app.question is not None
         app._remote_receive(tap(f"ask:{app.question.token}:1"))
 
     app._remote_api, app._remote_uid, app._remote_chat_id = api, 42, 1
@@ -225,6 +248,30 @@ def test_a_one_shot_run_assumes_and_logs_it(settings, workspace, capsys):
     out = capsys.readouterr()
     assert "Which costs? → assumed: 5 bps" in out.err and out.out.strip() == "done"
     assert "bye" in (workspace / "hello.py").read_text(encoding="utf-8")
+
+
+def test_with_both_wikis_she_looks_asks_and_writes_the_page(settings, workspace, tmp_path):
+    from sophie_code.extensions.wiki import WikiStore
+
+    for name, page, title in (("mine", "synthesis/costs", "Costs"), ("own", "research/rules", "Rules")):
+        (tmp_path / name / "wiki").mkdir(parents=True)
+        (tmp_path / name / "raw").mkdir()
+        (tmp_path / name / "index.md").write_text("# Index\n", encoding="utf-8")
+        WikiStore(tmp_path / name).write_page(path=page, title=title, body=f"## Overview\nThe {title} page names no cost.")
+    s = replace(settings, wiki_dir=str(tmp_path / "mine"), self_wiki_dir=str(tmp_path / "own"))
+    agent = make(s, workspace, calls(("wiki_read", {"path": "synthesis/costs"}), ("sophie_wiki_read", {"path": "research/rules"})),
+                 calls(("ask_user", Q), ("wiki_write_page", {"path": "synthesis/costs", "title": "Costs", "body": "## Overview\n5 bps, assumed."})),
+                 AIMessage(content="done"))
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def answer(pilot):
+        await pilot.press("escape")
+        await until(pilot, lambda: app.pending is not None and app.question is None)   # the page is approved on its own
+        await pilot.press("y")
+
+    drive(app, answer)
+    assert "names no cost" in results(agent, app.thread_id, "wiki_read")[0] and "names no cost" in results(agent, app.thread_id, "sophie_wiki_read")[0]
+    assert "5 bps, assumed" in (tmp_path / "mine/wiki/synthesis/costs.md").read_text(encoding="utf-8")
 
 
 # ---- the assumptions in the project's notes ------------------------------------------------------------------------------
@@ -276,6 +323,17 @@ def test_finished_items_stream_with_their_notes(settings, workspace, capsys):
     agent = make(settings, workspace, *replies)
     assert run_once(agent, "go", auto_approve=False, quiet=False) == 0
     assert "✔ 1/2 Check the data: 14 days are missing" in capsys.readouterr().err
+
+
+def test_the_to_do_tool_the_prompt_names_exists(settings, workspace):
+    agent = make(settings, workspace, AIMessage(content="x"))
+    assert "`note`" in agent.graph.nodes["tools"].bound.tools_by_name["write_todos"].description
+
+
+def test_two_items_with_the_same_words_keep_their_own_notes():
+    old = [{"content": "test", "status": "completed", "note": "a"}, {"content": "test", "status": "in_progress"}]
+    new = progress.merged(old, [{"content": "test", "status": "completed"}, {"content": "test", "status": "completed", "note": "b"}])
+    assert [t["note"] for t in new] == ["a", "b"] and progress.tick_lines(old, new) == ["2/2 test: b"]
 
 
 def test_where_the_list_stands():

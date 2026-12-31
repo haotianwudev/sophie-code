@@ -160,7 +160,8 @@ real mistake or a decision the user made; the details are in the sections named.
 
 A light terminal coding agent in the spirit of Deep Agents Code (`dcode`) and Claude Code. The package is about
 16,000 lines of Python, 3,500 of them the quant layer. It is built on LangChain **deepagents**, which provides the
-agent loop, file tools, shell, todos, subagents, summarisation, memory and skills. SOPHIE adds:
+agent loop, file tools, shell, subagents, summarisation, memory and skills. SOPHIE adds:
+- a to-do list with notes, and questions to the user;
 - a Textual UI;
 - model providers tuned for local models, and a helper model for side calls;
 - web tools and document readers;

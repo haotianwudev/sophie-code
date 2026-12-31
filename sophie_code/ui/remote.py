@@ -18,6 +18,7 @@ from rich.markup import escape
 from sophie_code.core.messages import text_of
 from sophie_code.core.progress import now_at, phone_lines
 from sophie_code.telegram import (
+    ANSWER_FIRST,
     LOCKED_TEXT,
     SKIP,
     RemotePoller,
@@ -28,6 +29,7 @@ from sophie_code.telegram import (
     check_sender,
     format_approval,
     format_question,
+    is_command,
     question_keyboard,
     release_lock,
 )
@@ -275,6 +277,12 @@ class RemoteMixin:
         text = (msg.get("text") or "").strip()
         if not text:
             return
+        if self.question is not None and not (self.reopened and is_command(text)):  # as in the window
+            if is_command(text):
+                self._remote_send_async(chat_id, ANSWER_FIRST)
+            else:
+                self.answer_question(text)
+            return
         if text.startswith("/"):
             name, _, arg = text.partition(" ")
             name = name.split("@")[0].lower()
@@ -309,9 +317,6 @@ class RemoteMixin:
                         self._remote_send_async(chat_id, "No LLM Wiki active.")
             else:
                 self._remote_send_async(chat_id, "Use /status, /mode ask|auto|plan, /new, /wiki [lint], or send a message.")
-            return
-        if self.question is not None:
-            self.answer_question(text)
             return
         if self.pending is not None:
             self._remote_send_async(chat_id, "Tap Approve / Reject / Auto on the pending action first.")

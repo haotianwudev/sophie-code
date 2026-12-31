@@ -173,7 +173,8 @@ the wiki and the data first, and asks one question at a time:
 - **Esc** skips it: SOPHIE goes on with her suggestion. So does 10 minutes without an answer (typing starts the wait again);
   `SOPHIE_ASK_TIMEOUT` in `.env` sets the minutes, and `0` waits until you answer. With `-n` there is nobody to ask, so she always takes it.
 - What she assumed is listed in her answer and in the notes of the project's progress. It never counts as your approval of an edit or a command.
-- If you close the window on a question, `/resume` (or `sophie -c`) asks it again.
+- If you close the window on a question, `/resume` (or `sophie -c`) asks it again; it then waits as long as you like, and a command such as `/new` leaves it for later.
+- While any other question waits, slash commands are refused until you answer or skip it, on the phone too.
 
 **Progress.** For work with several steps SOPHIE keeps a to-do list above the prompt. Each item she finishes gets one line on what she
 found, in the list and in the conversation: `✔ 1/3 Check the data: 14 days are missing in 2019`.

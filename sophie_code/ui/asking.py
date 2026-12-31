@@ -64,7 +64,7 @@ class AskMixin:
         self._run(p.resume(gate) if p is not None else gate)
 
     def _show_question(self, q: Question) -> None:
-        self.question, self.pending = q, {"action_requests": []}
+        self.question, self.pending = q, {"action_requests": []}   # pending on purpose: _busy then refuses to switch away
         self._ask_box = question_widget(q)
         self._mount(self._ask_box)
         prompt = self.query_one("#prompt", PromptBox)
@@ -92,11 +92,16 @@ class AskMixin:
             self.answer_question(None)
 
     def question_typed(self, prompt: PromptBox, text: str) -> None:
-        """Enter in the prompt while a question waits. A slash command stays there: it is not an answer.
+        """Enter in the prompt while a question waits. A slash command is no answer: it stays there, or runs when the
+        question was reopened by /resume, so that conversation can be left again.
         An empty Enter does nothing: it may be a second Enter on the message before."""
         if not text:
             return
         if re.match(r"/\S+", text) and text.split()[0] in self.commands:
+            if self.reopened:
+                prompt.value = ""
+                self.slash(text)
+                return
             self.info("Answer the question first (Esc takes SOPHIE's suggestion)", "error")
             return
         prompt.value = ""

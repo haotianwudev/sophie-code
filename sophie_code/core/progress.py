@@ -1,7 +1,7 @@
 """The to-do list as live progress: each finished item carries a one-line note on what it found.
 
-`TodoNotes` replaces deepagents' own to-do middleware (same name, same `write_todos` tool, same state) and adds the
-note. A note stays when a later update leaves it out, and a finished item without one is asked for in the tool's reply.
+deepagents' default stack has no to-do list: `TodoNotes` adds one (LangChain's `write_todos` tool and `todos` state, plus the
+note). A note stays when a later update leaves it out, and a finished item without one is asked for in the tool's reply.
 `ticked(old, new)` is what the UIs stream: the items an update finished.
 """
 
@@ -44,18 +44,27 @@ def is_done(todo: dict) -> bool:
 
 def merged(old: list[dict], new: list[dict]) -> list[dict]:
     """The new list, notes on one line, with the note an item already had when the update leaves it out."""
-    had = {t.get("content"): t["note"] for t in old if t.get("note")}
+    had: dict[str, list[str]] = {}   # a list: two items may have the same words
+    for t in old:
+        had.setdefault(t.get("content", ""), []).append(t.get("note", ""))
     out = []
     for t in new:
-        note = clip(" ".join(str(t.get("note") or had.get(t["content"]) or "").split()), NOTE_CHARS)
+        kept = had[t["content"]].pop(0) if had.get(t["content"]) else ""
+        note = clip(" ".join(str(t.get("note") or kept).split()), NOTE_CHARS)
         out.append({"content": t["content"], "status": t["status"], **({"note": note} if note else {})})
     return out
 
 
 def ticked(old: list[dict], new: list[dict]) -> list[dict]:
     """The items this update finished."""
-    before = {t.get("content") for t in old if is_done(t)}
-    return [t for t in new if is_done(t) and t.get("content") not in before]
+    before = [t.get("content") for t in old if is_done(t)]
+    out = []
+    for t in filter(is_done, new):
+        if t.get("content") in before:
+            before.remove(t.get("content"))
+        else:
+            out.append(t)
+    return out
 
 
 def line(todo: dict) -> str:
@@ -97,7 +106,7 @@ async def _awrite_todos(runtime: ToolRuntime, todos: list[Todo]) -> Command:
 
 
 class TodoNotes(TodoListMiddleware):
-    name = "TodoListMiddleware"   # deepagents replaces its own middleware of this name with ours
+    name = "TodoListMiddleware"   # if a deepagents model profile brings its own, ours takes its place
 
     def __init__(self) -> None:
         super().__init__()

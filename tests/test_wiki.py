@@ -219,3 +219,13 @@ def test_an_update_that_leaves_fields_out_keeps_the_pages_own(tmp_path):
     page = store.get_page("research/trials")
     assert page.raw_frontmatter["summary"] == "New summary." and not page.topics   # given: replaced or cleared
     assert page.related == ["research/overview"]
+
+
+def test_an_update_without_a_type_keeps_the_pages_type(tmp_path):
+    from sophie_code.extensions.wiki import WikiStore
+
+    (tmp_path / "wiki").mkdir()
+    store = WikiStore(tmp_path)
+    store.write_page(path="how/a-turn", title="A turn", body="one", page_type="workflow")
+    page = store.write_page(path="how/a-turn", title="A turn", body="two")
+    assert "\ntype: workflow\n" in page.read_text(encoding="utf-8")
