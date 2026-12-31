@@ -141,6 +141,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         self.show_sub = True
         self.show_thinking = True  # thinking stays open; click a block or Ctrl+R to fold
         self.started = 0.0
+        self.turn_steps = 0  # model steps in this turn (for progress on the phone)
         self.verb = VERBS[0]
         self.tool_widgets: dict[str, ToolCall] = {}
         self.seen_ids: set[str] = set()
@@ -910,6 +911,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         self.running, self.cancel = True, False
         if isinstance(payload, dict):  # a new message: a new turn. Resuming after an approval keeps
             self.started = time.time()  # the turn's clock, its token count and the tool at work.
+            self.turn_steps = 0
             self.live_chars = 0
             self.active_tools.clear()
             self._track_project_thread()
@@ -999,7 +1001,10 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
                 if not self.thought_this_message:  # a non-streaming model: show its thinking now
                     self._replay_thinking(m)
                 self.thought_this_message = False
+                self.turn_steps += 1
                 text = text_of(m)
+                if text.strip() and m.tool_calls:
+                    self._remote_interim(m.id, text)  # a reply to a mid-turn message from the phone
                 if self.answer is not None:
                     self.answer.update(text or self.answer_buf)
                 elif text.strip():
@@ -1056,16 +1061,19 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
             self.failed = None
             if (hint := needs_user(exc)) is not None:  # a recovery turn would hit the same refusal
                 self.info(f"  {escape(hint)}", "error")
+                self._remote_notice(f"SOPHIE stopped: {hint}")
             elif not self.cancel and self.recover_tries < MAX_RECOVERY:
                 self.recover_tries += 1
                 self._recover(exc, path)
             else:
                 self.info("  stopped retrying; tell SOPHIE how to proceed", "error")
+                self._remote_notice(f"SOPHIE stopped after an error ({type(exc).__name__}); tell her how to go on.")
             self._status()
             return
         if self.cancel:
             self.after_turn = []
             self.info("interrupted")
+            self._remote_notice("SOPHIE was interrupted; nothing more comes from that task.")
             self._unqueue_to_prompt()
         elif interrupt:
             n = len(interrupt.get("action_requests", []))
@@ -1083,6 +1091,7 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
         else:
             self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
             if self.after_turn:  # commands SOPHIE asked for (switch model, conversation, project)
+                self._remote_answer_last()
                 self.retitle()
                 self.autosave_project()
                 self._run_after_turn()
@@ -1092,15 +1101,14 @@ class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, Men
                 self._status()
                 return
             if len(self.agent.inbox):  # typed after the model's last step: they start the next turn
+                self._remote_answer_last()
                 self._run_queued()
                 return
             self.retitle()
             self.autosave_project()
-            last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
-            if last is not None and not text_of(last).strip() and not last.tool_calls:
+            if not self._remote_answer_last():
                 self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")
-            elif last is not None:
-                self._remote_notify_answer(text_of(last))
+                self._remote_notice("SOPHIE ended without an answer; ask again.")
         self._status()
 
 

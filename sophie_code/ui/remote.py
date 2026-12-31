@@ -9,9 +9,13 @@ from __future__ import annotations
 import atexit
 import os
 import threading
+import time
+
+from langchain_core.messages import AIMessage
 
 from rich.markup import escape
 
+from sophie_code.core.messages import text_of
 from sophie_code.telegram import (
     LOCKED_TEXT,
     RemotePoller,
@@ -32,6 +36,9 @@ class RemoteMixin:
         self._remote_uid: int | None = None
         self._remote_chat_id: int | None = None
         self._remote_pending_msg: tuple[int, int, str] | None = None  # (chat_id, msg_id, text)
+        self._remote_waiting = 0          # phone messages queued mid-turn, not yet given to the model
+        self._remote_reply_due = False    # the model has them: its next words go to the phone
+        self._remote_forwarded: str | None = None  # id of the AI message already sent mid-turn
 
     @property
     def remote_active(self) -> bool:
@@ -118,14 +125,60 @@ class RemoteMixin:
         def send():
             try:
                 (api.send_md if markdown else api.send)(chat_id, text)
-            except Exception:  # noqa: BLE001 - network errors never break the TUI
-                pass
+            except Exception as exc:  # noqa: BLE001 - network errors never break the TUI, but are shown
+                try:
+                    self.call_from_thread(self.info, f"remote: a Telegram message was not sent ({escape(type(exc).__name__)})", "error")
+                except Exception:  # noqa: BLE001 - the app is closing
+                    pass
 
         threading.Thread(target=send, daemon=True).start()
 
     def _remote_notify_answer(self, text: str) -> None:
         if self.remote_active and self._remote_chat_id is not None and text.strip():
             self._remote_send_async(self._remote_chat_id, text, markdown=True)
+
+    def _remote_notice(self, text: str) -> None:
+        """A short plain line to the phone: a turn stopped, failed or ended without an answer."""
+        if self.remote_active and self._remote_chat_id is not None:
+            self._remote_send_async(self._remote_chat_id, text)
+
+    def _remote_answer_last(self) -> bool:
+        """Send the turn's last answer to the phone, unless it already went mid-turn. False: the model ended
+        without an answer."""
+        self._remote_reply_due = False
+        last = next((m for m in reversed(self.history(self.thread_id)) if isinstance(m, AIMessage)), None)
+        if last is None:
+            return True
+        text = text_of(last)
+        if not text.strip() and not last.tool_calls:
+            return False
+        if not (last.id and last.id == self._remote_forwarded):
+            self._remote_notify_answer(text)
+        return True
+
+    def _remote_progress(self) -> str:
+        """Where the turn is, from the app's own state: no model call, so it answers while SOPHIE works."""
+        if not self.running and self.pending is None:
+            return "SOPHIE is idle."
+        if self.pending is not None:
+            return "SOPHIE is waiting for your approval (tap Approve / Reject / Auto)."
+        mins = max(0, int(time.time() - self.started)) // 60
+        tools = sorted(set(self.active_tools.values()))
+        now = f"running {', '.join(tools)}" if tools else "thinking"
+        return f"SOPHIE is working: {mins} min, {self.turn_steps} steps so far, now {now}."
+
+    def _remote_delivered(self) -> None:
+        """Queued phone messages reached the model: what it writes next goes to the phone too."""
+        if self._remote_waiting:
+            self._remote_waiting = 0
+            self._remote_reply_due = True
+
+    def _remote_interim(self, msg_id: str | None, text: str) -> None:
+        """The model wrote words before its next tool call, after a phone message reached it: send them once."""
+        if self._remote_reply_due and text.strip():
+            self._remote_reply_due = False
+            self._remote_forwarded = msg_id
+            self._remote_notify_answer(text)
 
     def _remote_notify_approval(self, req: dict) -> None:
         api = self._remote_api
@@ -203,6 +256,7 @@ class RemoteMixin:
                 s = self.agent.settings
                 self._remote_send_async(
                     chat_id,
+                    f"{self._remote_progress()}\n"
                     f"SOPHIE live session ({s.provider}/{s.model})\n"
                     f"cwd: {self.agent.cwd}\nmode: {self.mode}\nthread: {self.thread_id}",
                 )
@@ -232,4 +286,7 @@ class RemoteMixin:
         if self.pending is not None:
             self._remote_send_async(chat_id, "Tap Approve / Reject / Auto on the pending action first.")
             return
+        if self.running:  # mid-turn: say it arrived and where she is, without waiting for the model
+            self._remote_waiting += 1
+            self._remote_send_async(chat_id, f"Got it. {self._remote_progress()} She reads it at her next step and answers here.")
         self.submit(text, shown=f"[tg] {text}")

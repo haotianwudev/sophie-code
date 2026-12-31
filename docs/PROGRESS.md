@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.36.2: Telegram while SOPHIE works
+
+- **Why:** two phone messages ("updates?", "hi") sent during a long task got no reply: they were queued and given to the
+  model, which carried on; only a turn's final answer ever went to the phone. Also found: a finished turn's answer was
+  never sent when a message was queued after its last step or SOPHIE ran a command of her own at the end; an interrupted,
+  failed or empty turn told the phone nothing; a failed send left no trace.
+- `ui/remote.py`: a phone message mid-turn gets an instant receipt with progress (`_remote_progress`: minutes, model steps,
+  tool running; no model call); once it reaches the model, its next words before a tool call go to the phone
+  (`_remote_interim`, once); `_remote_answer_last` sends a turn's answer on every way a turn ends, not twice;
+  `_remote_notice` tells the phone of an interrupt, an error or an empty answer; `/status` starts with progress; a failed
+  send shows in the window. `ui/app.py` counts `turn_steps` and calls these; `ui/talk.py` `_delivered` arms the reply.
+- `core/midturn.py`: a mid-turn message that asks something is answered first in a few sentences, then the work goes on.
+- **Verified:** two tests in `tests/test_telegram.py`; `uv run pytest -q`. MANUAL §15.
+- **Next:** none.
+
 ## 2026-12-31 — v0.36.1: approvals answer from the prompt; the research branch joins main
 
 - The approval fix of 2026-12-30 (below) carried onto main's copy-and-paste code. Instead of disabling the prompt, `_ask` sets
