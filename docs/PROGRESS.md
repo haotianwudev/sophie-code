@@ -12,7 +12,9 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   check; new direct dependency, already in the lock). `SSL_CERT_FILE` / `SSL_CERT_DIR` still win. Verification is never switched off.
 - A certificate that still fails is an answer (`error: ...`, `DownloadError`) that says to look for another copy, not a crash report, and is
   not retried. Other connection errors raise as before.
-- **Verified:** `tests/test_web.py`; `uv run pytest -q`; `ruff --select F`. **Not run live:** the site is not reachable from where this was built.
+- **Verified:** `tests/test_web.py`; `uv run pytest -q`; `ruff --select F`. **Cause confirmed
+  live:** iaeng.org's certificate is issued by `Sectigo Public Server Authentication CA DV R36`, but the site sends an older Sectigo intermediate.
+  The new refusal message was seen against the real site on Linux, which does not fetch the missing one. **Not run live:** the download on Windows.
 - **Next:** on the user's machine, `paper_fetch` the same link again.
 
 ## 2026-12-31 — v0.37.0: SOPHIE asks questions and shows live progress
