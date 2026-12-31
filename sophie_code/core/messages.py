@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import textwrap
 
 
 def text_of(msg) -> str:
@@ -37,6 +38,29 @@ def reasoning_of(msg) -> str:
 
 
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+
+
+ATTACHED = re.compile(r'\n\n<(?:file|image) path=".*', re.S)  # what an @file mention adds to a message
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n(.*?)^[ \t]*\1[ \t]*$", re.S | re.M)
+
+
+def typed(msg) -> str:
+    """What the user typed in this message: no reminders, no attached files."""
+    return ATTACHED.sub("", REMINDER.sub("", text_of(msg))).strip()
+
+
+def copy_of(messages: list, what: str = "") -> str:
+    """The part of a conversation `/copy` puts on the clipboard, "" if there is none: the last answer as
+    Markdown, its code blocks ("code"), the user's last message ("me") or everything said ("all")."""
+    said = [(m.type, typed(m) if m.type == "human" else text_of(m).strip())
+            for m in messages if m.type in ("human", "ai")]
+    said = [(kind, text) for kind, text in said if text]
+    if what == "all":
+        return "\n\n".join(f"**{'You' if kind == 'human' else 'SOPHIE'}:**\n\n{text}" for kind, text in said)
+    last = next((text for kind, text in reversed(said) if kind == ("human" if what == "me" else "ai")), "")
+    if what == "code":
+        return "\n\n".join(textwrap.dedent(m[2]).rstrip("\n") for m in FENCE.finditer(last))
+    return last
 
 
 def transcript(messages: list, max_chars: int = 6000) -> str:

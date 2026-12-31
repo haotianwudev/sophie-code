@@ -15,7 +15,7 @@ from __future__ import annotations
 from sophie_code.core import titles
 from sophie_code.core.text import clip, listed_item, numbered, show_list  # noqa: F401 - listed_item/show_list: plugins import them from here
 from sophie_code.extensions.plugins import SlashCommand
-from sophie_code.core.messages import transcript
+from sophie_code.core.messages import copy_of, transcript
 from sophie_code.extensions.skills import body, run_prompt
 from sophie_code.core.threads import recent_threads
 
@@ -52,7 +52,8 @@ KEYS = (
     ("Approve", "y yes · n no · a yes, and auto-approve from now on"),
     ("Modes", "Shift+Tab cycles ask → auto → plan"),
     ("View", "Ctrl+R fold/unfold thinking · Ctrl+O last tool output · Ctrl+T subagent steps"),
-    ("Copy & paste", "select with the mouse to copy · right-click or Ctrl+V pastes"),
+    ("Copy & paste", "select with the mouse to copy, also in the prompt · double-click copies a whole message or code block · "
+                     "right-click or Ctrl+V pastes · Ctrl+A selects the whole prompt · `/copy` copies my last answer"),
 )
 
 
@@ -143,6 +144,24 @@ def _btw(app, arg):
         app.info("/btw <question> — e.g. /btw which file are you editing?")
         return
     app.btw(arg)
+
+
+COPY = {"": "answer yet", "code": "code block in the last answer", "me": "message of yours yet", "all": "conversation yet"}
+
+
+@command("/copy", "[code|me|all]", "copy my last answer as Markdown; or its code, your last message, the whole conversation",
+         group="Conversation")
+def _copy(app, arg):
+    what = arg.strip().lower()
+    if what not in COPY:
+        app.info("/copy · /copy code · /copy me · /copy all", "error")
+        return
+    text = copy_of(app.history(app.thread_id), what)
+    if not text:
+        app.info(f"nothing to copy: no {COPY[what]}")
+        return
+    app.copy(text)
+    app.info(f"copied to the clipboard: {len(text):,} characters")
 
 
 @command("/rename", "[title]", "name this conversation; with no title, summarise it now", group="Conversation")
