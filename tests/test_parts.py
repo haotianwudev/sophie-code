@@ -36,6 +36,19 @@ def test_the_default_without_a_key_says_what_to_do(monkeypatch, tmp_path):
         build_model(Settings())
 
 
+@pytest.mark.parametrize("provider, model", [("opencode", "deepseek-v4.1-flash"), ("deepseek", "deepseek-flash")])
+def test_deepseek_thinks_at_max_effort_unless_thinking_is_off(monkeypatch, provider, model):
+    from sophie_code.models import providers
+
+    monkeypatch.setattr(providers, "zen_catalog", lambda url: {})
+    payload = lambda **kw: build_model(Settings(provider=provider, api_key="k", base_url=None, **kw))._get_request_payload("hi")  # noqa: E731
+    on = payload(model=model, think=True)
+    assert "messages" in on and on["extra_body"] == {"thinking": {"type": "enabled"}, "reasoning_effort": "max"}
+    assert payload(model=model, think=False)["extra_body"] == {"thinking": {"type": "disabled"}}
+    if provider == "opencode":   # other Zen models get nothing extra
+        assert not payload(model="glm-5.3", think=True).get("extra_body")
+
+
 def test_provider_aliases():
     assert resolve("llama.cpp").name == resolve("LlamaCpp").name == "llamacpp"
     assert resolve("Ollama").name == "ollama"

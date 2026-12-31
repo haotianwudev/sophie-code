@@ -8,7 +8,7 @@ care that LangChain's generic factory does not give them:
   template's `enable_thinking` flag, which Qwen 3.x and Qwen 4 templates honour, and the server's
   `reasoning_content` is kept (stock ChatOpenAI drops it) so the UI can show the model thinking.
 - `ollama`: a local Ollama server, with `num_ctx` set explicitly (Ollama's default is 4096).
-- `deepseek`: DeepSeek's API through langchain-deepseek, which keeps deepseek-reasoner's thinking.
+- `deepseek`: DeepSeek's API through langchain-deepseek, which keeps the model's thinking.
 - `gemini` (aliases: google, google_genai, aistudio): Google AI Studio's Gemini API through
   langchain-google-genai. The key comes from SOPHIE_API_KEY, GEMINI_API_KEY or GOOGLE_API_KEY; each
   model's window from Google's own model list. Thinking is shown when SOPHIE_THINK is on.
@@ -51,6 +51,25 @@ def sampling_for(model: str, think: bool) -> dict:
     for prefix, sets in SAMPLING.items():
         if model.lower().startswith(prefix):
             return dict(sets["think" if think else "no_think"])
+    return {}
+
+
+# How hosted model families are told to think, on the providers that serve them (deepseek, opencode); goes in
+# extra_body. DeepSeek thinks at "high" unless told otherwise, and also when thinking is off unless told to stop.
+# https://api-docs.deepseek.com/guides/thinking_mode
+THINKING: dict[str, dict[str, dict]] = {
+    "deepseek": {
+        "think": {"thinking": {"type": "enabled"}, "reasoning_effort": "max"},
+        "no_think": {"thinking": {"type": "disabled"}},
+    },
+}
+
+
+def thinking_for(model: str, think: bool) -> dict:
+    """Constructor arguments for this model's thinking; {} for a family with no entry."""
+    for prefix, sets in THINKING.items():
+        if model.lower().startswith(prefix):
+            return {"extra_body": dict(sets["think" if think else "no_think"])}
     return {}
 
 
@@ -118,8 +137,8 @@ def _ollama(s: Settings) -> BaseChatModel:
 
 @register("deepseek")
 def _deepseek(s: Settings) -> BaseChatModel:
-    """DeepSeek's API (deepseek-chat, deepseek-reasoner). langchain-deepseek keeps the
-    reasoning_content that deepseek-reasoner streams, so its thinking shows like a local model's.
+    """DeepSeek's API (deepseek-flash, deepseek-v4-pro). langchain-deepseek keeps the
+    reasoning_content it streams, so its thinking shows like a local model's; effort: THINKING.
     The key comes from SOPHIE_API_KEY or DEEPSEEK_API_KEY."""
     try:
         from langchain_deepseek import ChatDeepSeek
@@ -133,7 +152,8 @@ def _deepseek(s: Settings) -> BaseChatModel:
         raise RuntimeError("DeepSeek's own API needs a key: DEEPSEEK_API_KEY in ~/sophie-code-cache/.env. "
                            "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     kwargs = {"api_base": s.base_url} if s.base_url else {}
-    return ChatDeepSeek(model=s.model, api_key=key, temperature=0, stream_usage=True, **kwargs)
+    return ChatDeepSeek(model=s.model, api_key=key, temperature=0, stream_usage=True,
+                        **thinking_for(s.model, s.think), **kwargs)
 
 
 # ---- OpenCode Zen -------------------------------------------------------------------------------
@@ -189,7 +209,7 @@ def _opencode(s: Settings) -> BaseChatModel:
                            "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     url = s.base_url or ZEN_URL
     llm = _chat_openai_compatible()(model=s.model, base_url=url, api_key=key, stream_usage=True, timeout=600,
-                                    temperature=0)
+                                    temperature=0, **thinking_for(s.model, s.think))
     window = zen_window(zen_catalog(url).get(s.model, {})) if not s.context_window else None
     if window:
         llm.profile = {**(llm.profile or {}), "max_input_tokens": window}

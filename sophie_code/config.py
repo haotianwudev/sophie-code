@@ -59,7 +59,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_BASE_URL", "", "OpenAI-compatible endpoint; empty = http://127.0.0.1:8080/v1 for llamacpp"),
         ("SOPHIE_API_KEY", "", "key for SOPHIE_BASE_URL, if it needs one"),
         ("SOPHIE_NUM_CTX", "32768", "the local model's context window; match the server's -c"),
-        ("SOPHIE_THINK", "1", "1 = model thinking on (shown in the UI), 0 = off"),
+        ("SOPHIE_THINK", "1", "1 = model thinking on (shown in the UI; DeepSeek at max effort), 0 = off"),
         ("SOPHIE_CONTEXT_WINDOW", "", "the main model's input window in tokens; empty = known value (num_ctx for local models)"),
         ("SOPHIE_HELPER", "auto", "model for titles, auto-save, /btw, summaries: auto (free local server when the main model is hosted), main, or provider:model"),
         ("SOPHIE_HELPER_URL", "", "the helper's server; empty = http://127.0.0.1:8080/v1"),

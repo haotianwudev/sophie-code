@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.36.0: DeepSeek thinks at max effort by default
+
+- **Why:** the user asked for it. SOPHIE sent DeepSeek no thinking setting, so it used its own default, `high`, and `/think off` and the
+  "thinking off" side calls did not turn it off.
+- `models/providers.py` `THINKING`: a table per model family, used by the `opencode` and `deepseek` providers. DeepSeek gets `reasoning_effort: max`
+  with thinking on, and `thinking: disabled` with it off. Other models are sent nothing new.
+- **Cost:** more thinking tokens and slower answers; `/think off` or `SOPHIE_THINK=0` turns thinking off.
+- **Verified:** `tests/test_parts.py` checks the request for both providers, on and off; `uv run pytest -q`; the values are from DeepSeek's docs.
+  **Not run live:** no key or access to OpenCode Zen where this was built.
+- **Next:** `sophie --check` and a longer question on the user's machine. DeepSeek's docs also ask for the earlier `reasoning_content` to be sent
+  back when tools are used; neither provider does that yet.
+
 ## 2026-12-31 — v0.35.0: SOPHIE can run /remote, and Telegram messages are formatted
 
 - **Why:** the user asked that the first SOPHIE session can call `/remote` and that Telegram output renders better.
