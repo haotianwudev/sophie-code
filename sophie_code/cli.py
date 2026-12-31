@@ -8,6 +8,7 @@
     sophie --model claude-sonnet-5 --provider anthropic
     sophie --plugin my_pkg.sophie_plugin:load
     sophie research status <project>         the research steps from a shell or another agent (sophie research -h)
+    sophie send --from antigravity "..."     a message to a running SOPHIE from another agent (sophie send -h)
 
 Settings, conversations, plans and memory live in ~/sophie-code-cache (SOPHIE_HOME); edit its .env.
 """
@@ -24,6 +25,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from sophie_code import __version__
 from sophie_code.core.agent import Agent, approve, build_agent, reject
 from sophie_code.core.ask import Pause
+from sophie_code.core.mailbox import Mailbox, open_mailbox
 from sophie_code.core.progress import tick_lines
 from sophie_code.config import Settings, init_home, resolve_home
 from sophie_code.core.messages import text_of
@@ -35,7 +37,30 @@ from sophie_code.core.threads import checkpointer_for, new_thread_id, recent_thr
 
 def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpointer=None) -> int:
     """Run one task on a fresh thread and print the final answer. Gated tools (edits, shell) are
-    rejected unless auto_approve."""
+    rejected unless auto_approve. Other agents can send it messages while it runs (core/mailbox.py)."""
+    box = open_mailbox(agent.settings.home, "one-shot")
+    try:
+        if box is not None:
+            box.describe(cwd=str(agent.cwd), project=getattr(agent.settings, "project", None), now=f"SOPHIE is working on: {task[:200]}")
+            agent.inbox.source = lambda: _agent_mail(box)
+        return _run_task(agent, task, auto_approve, quiet, checkpointer, box)
+    finally:
+        if box is not None:
+            agent.inbox.source = None
+            box.close()
+
+
+def _agent_mail(box: Mailbox) -> list[str]:
+    """What other agents sent since the last model step, for the model."""
+    try:
+        mails = box.take()
+    except OSError:  # the folder is busy: the next step looks again
+        return []
+    box.read(mails)
+    return [m.for_model() for m in mails]
+
+
+def _run_task(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpointer, box: Mailbox | None) -> int:
     cfg = {"configurable": {"thread_id": new_thread_id()}, "recursion_limit": 300}
     if getattr(agent.settings, "project", None):  # a one-shot task in a project is one of its conversations
         from sophie_code.projects.store import ProjectStore
@@ -48,15 +73,17 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
     while True:
         interrupt = None
         try:
-            interrupt = _stream_once(agent, payload, cfg, log, seen)
+            interrupt = _stream_once(agent, payload, cfg, log, seen, box)
         except Exception as exc:  # noqa: BLE001 - report, then let the model find a way on
             path = agent.reporter.report(exc, "one-shot run", task=task[:1500])
             log(f"error: {type(exc).__name__}: {exc}\n  report → {path}")
             if (hint := needs_user(exc)) is not None:  # a recovery turn would hit the same refusal
                 log(hint)
+                _ended(box, "failed")
                 return 1
             open_report(path)
             if tries >= MAX_RECOVERY or (is_connection_error(exc) and not ensure_server(agent.settings, say=log)):
+                _ended(box, "failed")
                 return 1
             tries += 1
             log(f"↻ asking the model to find a way to continue ({tries}/{MAX_RECOVERY})")
@@ -69,10 +96,21 @@ def run_once(agent: Agent, task: str, auto_approve: bool, quiet: bool, checkpoin
             log(f"? {q.text} → assumed: {pause.answer(None)}")
         n = len(pause.gated["action_requests"]) if pause.gated else 0
         payload = pause.resume(approve(n) if auto_approve else reject(n, "Non-interactive run: edits and shell are not approved."))
+    _ended(box, "done", _last_words(agent, cfg))
     return _final(agent, cfg, checkpointer)
 
 
-def _stream_once(agent: Agent, payload, cfg, log, seen: set[str]):
+def _ended(box: Mailbox | None, state: str, answer: str = "") -> None:
+    if box is not None:
+        box.end(state, answer)
+
+
+def _last_words(agent: Agent, cfg) -> str:
+    msgs = agent.graph.get_state(cfg).values.get("messages", [])
+    return next((text_of(m) for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), "")
+
+
+def _stream_once(agent: Agent, payload, cfg, log, seen: set[str], box: Mailbox | None = None):
     interrupt = None
     todos = agent.graph.get_state(cfg).values.get("todos") or []
     for ns, mode, data in agent.graph.stream(payload, cfg, stream_mode=["updates", "custom"], subgraphs=True):
@@ -86,6 +124,8 @@ def _stream_once(agent: Agent, payload, cfg, log, seen: set[str]):
             elif not ns and isinstance(upd, dict):
                 msgs = upd.get("messages", []) or []
                 for m in getattr(msgs, "value", msgs):
+                    if box is not None and isinstance(m, AIMessage) and m.tool_calls and text_of(m).strip():
+                        box.said(text_of(m))
                     for tc in getattr(m, "tool_calls", None) or []:
                         if tc.get("id") not in seen:
                             seen.add(tc.get("id"))
@@ -113,8 +153,8 @@ def _final(agent: Agent, cfg, checkpointer) -> int:
                               cfg["configurable"]["thread_id"], max_chars=agent.helper_chars(autosave.MAX_CHARS))
         except Exception as exc:  # noqa: BLE001 - a missed save never fails a run
             print(f"could not auto-save project progress: {exc}", file=sys.stderr)
-    final = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), None)
-    print(text_of(final) if final else "")
+    final = _last_words(agent, cfg)
+    print(final)
     return 0 if final else 1
 
 
@@ -143,6 +183,10 @@ def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["send"]:  # a message to a running SOPHIE from another agent (core/mailbox.py)
+        from sophie_code import cli_send
+
+        return cli_send.main(argv[1:])
     if argv[:1] == ["research"]:  # the research steps for other agents: no model, no UI (projects/research_cli.py)
         from sophie_code.projects import research_cli
 

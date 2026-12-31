@@ -67,6 +67,9 @@ real mistake or a decision the user made; the details are in the sections named.
    plugin's own tools without a model, and its `status` prints SOPHIE's own brief, so Claude Code or Antigravity cannot skip a step by
    writing pages directly. A new research tool or gate is added to the plugin, never only to the command line; AGENTS.md and the skill
    `.claude/skills/sophie-research` point every agent there.
+   **Other agents can talk to a running SOPHIE** (the user's ask, 2026-12-31): `sophie send` leaves a file in the window's mailbox
+   (`core/mailbox.py`), which goes through the same inbox as the user's mid-turn messages. It always says which agent wrote it, and it is
+   never the user: it cannot answer `ask_user` or an approval, and is never run as a command. A new way in keeps those three.
 5e. **Ideas for later research go in one register** (the user's call, 2026-12-30): one table on the page `synthesis/research-ideas` of the user's
    wiki (`projects/ideas.py`), written with `idea_save`, read with `ideas_list` (a built-in plugin, loaded with or without a project) and shown
    by the viewer's core Ideas tab. An idea becomes a project only when work starts; a parked question is a row, not a project at step 1.
@@ -225,8 +228,9 @@ Both are plain SVG files in `docs/img/`: change them with the design.
 sophie_code/
   cli.py  config.py   entry point (flags, one-shot -n, --check, resume) · Settings, SOPHIE_HOME, .env
   core/               the agent: build_agent (model + tools + plugins + middleware + approvals), prompts,
-                      threads and titles, mid-turn messages, questions to the user, to-do progress,
+                      threads and titles, mid-turn messages, other agents' messages, questions to the user, to-do progress,
                       errors and recovery, transcripts, command bridge
+  cli_send.py         `sophie send`: a message from another agent to a running SOPHIE
   models/             providers (registry), context windows, the helper model, the /model list, server autostart
   tools/              web, documents, images, read-only SQL, SOPHIE's own settings, commands, terminal windows
   extensions/         plugins API, skills, MCP, the user's wiki, SOPHIE's wiki, NotebookLM, the viewer

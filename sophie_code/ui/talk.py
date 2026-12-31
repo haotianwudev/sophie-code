@@ -24,14 +24,19 @@ class TalkMixin:
     def _queue(self, text: str) -> None:
         """A message typed mid-turn: it reaches the model before its next step (midturn.py)."""
         content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
+        self._enqueue(text, content)
+
+    def _enqueue(self, text: str, content: str, mail=None) -> None:
+        """`mail`: the message came from another agent (ui/mail.py)."""
         w = user_row(text, f"> {text}   ⧗ queued · reaches SOPHIE at its next step", "queued")
         self._mount(w)
-        self.queued.append((text, w))
+        self.queued.append((text, w, mail))
         self.agent.inbox.put(content)
 
     @guarded("ui")
     def _delivered(self, n: int) -> None:
-        for text, w in self.queued[:n]:
+        self._mail_read([m for _, _, m in self.queued[:n]])
+        for text, w, _ in self.queued[:n]:
             w.update(Text(f"> {text}   ✓ delivered mid-turn"))
             w.set_classes("user")
         self.queued = self.queued[n:]
@@ -60,21 +65,27 @@ class TalkMixin:
 
     def _run_queued(self) -> None:
         items = self.agent.inbox.drain()
-        for text, w in self.queued:
+        self._mail_read([m for _, _, m in self.queued])
+        for text, w, _ in self.queued:
             w.update(Text(f"> {text}"))
             w.set_classes("user")
         self.queued = []
         self.recover_tries = 0
-        self._run({"messages": [HumanMessage(content=c) for c in items]})
+        self._run({"messages": [HumanMessage(content=str(c)) for c in items]})
 
     def _unqueue_to_prompt(self) -> None:
-        """After Esc, undelivered messages go back into the prompt to edit, not into a new turn."""
+        """After Esc, undelivered messages go back into the prompt to edit, not into a new turn.
+        Another agent's messages are not the user's words: they are dropped, and the agent is told."""
         self.agent.inbox.drain()
-        if not self.queued:
-            return
-        prompt = self.query_one("#prompt", PromptBox)
-        prompt.value = "\n".join([t for t, _ in self.queued] + ([prompt.value] if prompt.value else []))
-        for _, w in self.queued:
+        mails = [m for _, _, m in self.queued if m is not None]
+        if mails and self.mailbox is not None:
+            self.mailbox.refuse(mails, "interrupted")
+            self.info("  messages from other agents were dropped; their senders are told")
+        typed = [t for t, _, m in self.queued if m is None]
+        for _, w, _ in self.queued:
             w.remove()
         self.queued = []
-        self.info("  queued messages moved back to the prompt")
+        if typed:
+            prompt = self.query_one("#prompt", PromptBox)
+            prompt.value = "\n".join(typed + ([prompt.value] if prompt.value else []))
+            self.info("  queued messages moved back to the prompt")

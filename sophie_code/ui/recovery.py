@@ -62,6 +62,7 @@ class RecoveryMixin:
             self.call_from_thread(self.info, "  the model server is unreachable — trying to (re)start it…")
             if not ensure_server(self.agent.settings, say=lambda m: self.call_from_thread(self.info, f"  {escape(m)}")):
                 self.call_from_thread(self.info, "  could not reach the model; fix the server and ask again", "error")
+                self.call_from_thread(self._mail_end, "failed")
                 return
         self.call_from_thread(self.info, f"  ↻ asking the model to find a way to continue ({self.recover_tries}/{MAX_RECOVERY})")
         self.call_from_thread(self._run, {"messages": [HumanMessage(content=recovery_prompt(exc, path))]})

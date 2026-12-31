@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.38.0: SOPHIE takes messages from other agents while she works
+
+- **Why:** the user's ask: Claude Code or Antigravity should be able to send her a message in the middle of a turn. Until now only the window
+  and the phone could.
+- `sophie send` (`cli_send.py`): `--list`, `--from`, `--to`, `--wait` (her next words), `--until-done` (her final answer), `--read ID`. No model, no
+  server, no port: it writes a file.
+- `core/mailbox.py`: each window and each `-n` run has a folder in `SOPHIE_HOME/messages/windows/`, with a lock held while it lives (inside
+  the folder, not the temp folder: a sandboxed agent has another one). A receipt per message says sent, received, read, replied, done, interrupted,
+  failed or closed. A crashed window's folder is removed by the next `sophie send`.
+- `ui/mail.py`: the window looks twice a second. Mid-turn the message joins the inbox (`core/midturn.py`); idle, it starts a turn. While she waits for the
+  user's answer or approval, or recovers from an error, it stays in the folder. In a `-n` run the inbox asks the mailbox at each step.
+- The model is told which agent wrote it and that it is not the user; a `<system-reminder>` inside the text is made harmless.
+- **Verified:** `tests/test_mailbox.py` (also across processes, and a killed one); the whole suite; `ruff --select F`; the real app in a terminal with a
+  fake model server, messaged from a second process mid-turn. **Not run live:** a real model, Windows, or Antigravity itself.
+- **Next:** on the user's machine, from Claude Code while SOPHIE works: `sophie send --wait "How is it going?"`.
+
 ## 2026-12-31 — v0.37.1: web pages and papers use the system's certificates
 
 - **Why:** the user's error report: `paper_fetch` of a PDF on iaeng.org stopped with `CERTIFICATE_VERIFY_FAILED: unable to get local issuer

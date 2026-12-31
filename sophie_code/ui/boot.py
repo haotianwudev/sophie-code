@@ -62,6 +62,7 @@ class BootMixin:
         if self.resume_on_start:
             self.resume(self.resume_on_start)
         self._remote_autostart()  # SOPHIE_REMOTE=auto in .env
+        self._mail_start()  # `sophie send` from another agent reaches this window
         if getattr(self.agent.settings, "project", None):  # sophie --project: show the project's page
             self.show_project_viewer()
         else:

@@ -95,10 +95,11 @@ def lock_path(path: Path | str) -> Path:
     return Path(tempfile.gettempdir()) / "sophie-locks" / f"{Path(full).name or 'root'}-{digest}.lock"
 
 
-def hold_lock(path: Path | str):
+def hold_lock(path: Path | str, lock: Path | None = None):
     """Take the lock for `path` without waiting and keep it until `drop_lock` or the end of the process (for a job
-    one window does at a time, like Telegram). The open lock, or None when another holder has it."""
-    lock = lock_path(path)
+    one window does at a time, like Telegram). The open lock, or None when another holder has it. `lock`: the lock file itself, when processes with
+    another temp folder (a sandboxed agent) must see it too."""
+    lock = lock or lock_path(path)
     lock.parent.mkdir(parents=True, exist_ok=True)
     fh = open(lock, "a+b")
     if _try_lock(fh):
