@@ -11,7 +11,8 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   stand-in rules page has the ten steps; `docs/img/design.svg` says ten.
 - `sophie-paper-research`: the prompt names the research steps without counting them.
 - **Verified:** `tests/test_research_projects.py` checks the total; `uv run pytest -q`; the five plugin suites against this core; `ruff --select F`.
-- **Next:** `uv lock --upgrade-package sophie-paper-research` here once that repo's change is on main.
+- `uv.lock`: the paper, factor, option and portfolio plugins at their current main, so an install gets the corrected prompts.
+- **Next:** none.
 
 ## 2026-12-31 — v0.33.0: `sophie research`, the research steps for Claude Code and other agents
 
