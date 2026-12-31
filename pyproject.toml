@@ -1,6 +1,6 @@
 [project]
 name = "sophie-code"
-version = "0.37.0"
+version = "0.37.1"
 description = "SOPHIE: a light, local-first terminal coding agent on LangChain deepagents, in the spirit of Deep Agents Code and Claude Code."
 readme = "README.md"
 license = "MIT"
@@ -16,6 +16,7 @@ dependencies = [
     "httpx>=0.27",
     "python-dotenv>=1.0",
     "markdown-it-py[plugins]>=3",
+    "truststore>=0.10",
 ]
 
 [project.optional-dependencies]

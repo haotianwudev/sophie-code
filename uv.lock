@@ -4076,7 +4076,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.37.0"
+version = "0.37.1"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -4089,6 +4089,7 @@ dependencies = [
     { name = "markdown-it-py", extra = ["plugins"] },
     { name = "python-dotenv" },
     { name = "textual" },
+    { name = "truststore" },
 ]
 
 [package.optional-dependencies]
@@ -4203,6 +4204,7 @@ requires-dist = [
     { name = "sophie-pipeline-plugin", marker = "extra == 'pipeline'", git = "https://github.com/haotianwudev/sophie-pipeline?subdirectory=plugin" },
     { name = "sophie-portfolio-research", marker = "extra == 'portfolio'", git = "https://github.com/haotianwudev/sophie-portfolio-research" },
     { name = "textual", specifier = ">=1.0" },
+    { name = "truststore", specifier = ">=0.10" },
 ]
 provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "quant", "papers", "factor", "options", "portfolio", "pipeline", "all", "dev"]
 

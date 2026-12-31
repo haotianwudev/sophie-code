@@ -918,6 +918,8 @@ these closed too.
   - `web_search` uses DuckDuckGo with no key. Set `TAVILY_API_KEY` or `BRAVE_API_KEY` in `.env` to
     use those instead, or force one with `SOPHIE_SEARCH`.
   - `web_fetch` reads a page as plain text.
+  - Pages and downloaded papers are checked against your system's certificates, as in a browser. For your own list,
+    set `SSL_CERT_FILE`. A site that still fails the check is refused, and SOPHIE looks for another copy.
 
 ## 18. Plugins
 
