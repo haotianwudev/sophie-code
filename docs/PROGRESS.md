@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.36.3: a wiki update keeps the fields it leaves out
+
+- **Why:** a page of SOPHIE's own wiki lost its summary (replaced by its first line, cut off), its topics and its
+  `related` link when it was saved with a new body only: `WikiStore.write_page` dropped every managed field the
+  caller left out.
+- `extensions/wiki.py`: updating a page, an empty summary or a `None` labels / topics / related / sources keeps the
+  page's own; a given value replaces it and `[]` clears a list. New pages are unchanged.
+- **Verified:** `tests/test_wiki.py` (an update with only a body, then one that replaces and clears); `uv run pytest -q`.
+- **Next:** none.
+
 ## 2026-12-31 — v0.36.2: Telegram while SOPHIE works
 
 - **Why:** two phone messages ("updates?", "hi") sent during a long task got no reply: they were queued and given to the

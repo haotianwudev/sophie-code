@@ -202,3 +202,20 @@ def test_wiki_write_page_refuses_pages_a_plugin_runs(tmp_path, monkeypatch):
     out = write.invoke({"path": "options-vol/p", "title": "P", "body": "overwritten"})
     assert out.startswith("Error:") and "paper_save" in out and store.get_page("options-vol/p").body.strip() == "x"
     assert write.invoke({"path": "options-vol/q", "title": "Q", "body": "new"}).startswith("saved")
+
+
+def test_an_update_that_leaves_fields_out_keeps_the_pages_own(tmp_path):
+    """A writer that sends only a new body must not wipe the summary, topics or links (it once did)."""
+    store = wiki.WikiStore(_seed_wiki(tmp_path / "w"))
+    store.write_page(path="research/trials", title="Trials", body="## Overview\nA long first line about many things.",
+                     page_type="reference", summary="What was tried, dated.", topics=["data", "pipeline"],
+                     related=["research/overview"], labels=["SOPHIE"])
+    store.write_page(path="research/trials", title="Trials", body="## Overview\nA new first line.\n\nMore.")
+    page = store.get_page("research/trials")
+    assert page.raw_frontmatter["summary"] == "What was tried, dated."
+    assert page.topics == ["data", "pipeline"] and page.related == ["research/overview"] and page.labels == ["SOPHIE"]
+    assert "A new first line." in page.body
+    store.write_page(path="research/trials", title="Trials", body="x", summary="New summary.", topics=[])
+    page = store.get_page("research/trials")
+    assert page.raw_frontmatter["summary"] == "New summary." and not page.topics   # given: replaced or cleared
+    assert page.related == ["research/overview"]

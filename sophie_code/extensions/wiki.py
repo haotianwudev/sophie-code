@@ -737,7 +737,8 @@ class WikiStore:
         batch: bool = False,
     ) -> Path:
         """Write a page (batch=True: leave index.md and log.md to the caller, for many pages at once). Frontmatter keys this method does not manage (MANAGED_FIELDS) are kept from the
-        page on disk; `extra` adds or changes such keys (None as a value removes one)."""
+        page on disk; `extra` adds or changes such keys (None as a value removes one). Updating a page, a summary,
+        labels, topics, related or sources left out (empty summary, None list) keep the page's own; [] clears a list."""
         from sophie_code.core.files import file_lock
 
         with file_lock(self.root):  # the page, index.md and log.md as one step against other SOPHIE windows
@@ -751,8 +752,15 @@ class WikiStore:
         norm = _normalize_path(path)
         target = self._safe_target(path)
         existed = target.exists()
-        kept = {k: v for k, v in (parse_frontmatter(target.read_text(encoding="utf-8", errors="replace"))[0]
-                                  if existed else {}).items() if k not in MANAGED_FIELDS}
+        old = parse_frontmatter(target.read_text(encoding="utf-8", errors="replace"))[0] if existed else {}
+        kept = {k: v for k, v in old.items() if k not in MANAGED_FIELDS}
+        # An update that leaves a field out keeps it: a page once lost its summary, topics and links to a writer that
+        # sent only the body. An empty list still clears a list on purpose; a summary is replaced only by a new one.
+        if existed:
+            summary = summary or str(old.get("summary") or "")
+            labels, topics, related, sources = (
+                v if v is not None else (old.get(k) or None)
+                for k, v in (("labels", labels), ("topics", topics), ("related", related), ("sources", sources)))
         kept.update(extra or {})
         target.parent.mkdir(parents=True, exist_ok=True)
         fm = _format_frontmatter(
