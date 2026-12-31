@@ -57,7 +57,8 @@ real mistake or a decision the user made; the details are in the sections named.
    `project_update(step=)` refuses a step until the earlier ones have left their pages, the study tools refuse a study before step 5
    (`study_gate`) and at step 5 until the stop-or-go rule is saved. That rule is recorded (`Project.bars`) and cannot change once the result is in;
    runs made before it are counted and shown, not blocked. **Every step from 1 to 8 writes down its result** (the user's call, 2026-12-29): a section with result,
-   decision and where the detail is on the project's one `step-results` page, or the next step is refused; the project's page shows them. A research project
+   decision and where the detail is on the project's one `step-results` page, or the next step is refused; the project's page shows them.
+   A new study (step 1 again) has its own page, `step-results-2` (`Project.study`), and an earlier study's page does not count for it. A research project
    created since that day at step 0 is a gap in the check (`HELD_FROM`). The prompt, `/project check` and the project's page read the same table. Older projects have step 0 and are not held to it.
    The page templates and all the rules: wiki `research/rules`; SOPHIE's prompt leads every new project there. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
    **Other agents go through the same gates** (the user's call, 2026-12-31): `sophie research` (`projects/research_cli.py`) calls the project

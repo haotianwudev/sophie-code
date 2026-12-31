@@ -381,6 +381,56 @@ def test_a_project_goes_from_the_question_to_followed_forward(home, tmp_path):
     assert steps.lacking(pages, 5) == [] and "followed" not in plugin.step_text(p, pages).lower().split("do:")[0].replace("freeze and follow forward", "")
 
 
+def test_a_second_study_needs_its_own_step_results(home, tmp_path):
+    from sophie_code.projects import plugin, steps
+
+    ps, settings, say, save = _research(home, tmp_path)
+    pages = lambda: research.pages_by_project(research.wikis(settings, tmp_path))["idea"]  # noqa: E731
+    say(area="options")
+    say(step=1)
+    assert ps.get("idea").study == 1  # still the first: nothing was done yet
+    save("plan", PLAN)
+    save("step-results", RESULTS(1, 2))
+    assert not say(step=3).startswith("Error")
+
+    out = say(step=1)
+    assert ps.get("idea").study == 2 and "study 2" in out and "on topic 'step-results-2'" in out
+    refused = say(step=2)
+    assert refused.startswith("Error") and "no step-results-2 page" in refused and ps.get("idea").step == 1
+    assert steps.section(ps.get("idea"), pages())["rows"][0][3] != "found 1"  # the first study's result is not shown as this one's
+    assert "`step-results-2`" in plugin.build_prompt(ps, "idea", settings, tmp_path)
+    save("step-results", RESULTS(*range(1, 10)))  # rewriting the first study's page is no way around it
+    assert say(step=2).startswith("Error")
+    save("step-results-2", RESULTS(1))
+    assert not say(step=2).startswith("Error")
+    assert "its step-results-2 page lacks: Step 2" in say(step=3)
+    ps.update("idea", step=3)
+    assert any("step-results-2 page lacks: Step 2" in a for a, _ in check.project_gaps(ps.get("idea"), pages()))
+
+
+def test_a_study_is_counted_once_and_never_gets_a_page_that_is_there(home, tmp_path):
+    ps, settings, say, save = _research(home, tmp_path)
+    say(area="options")
+    save("step-results", RESULTS(1))
+    say(state="closed", outcome="Not worth it.")
+    say(step=1)
+    say(step=1, state="active")  # reopened in two calls: one new study, not two
+    assert ps.get("idea").study == 2
+    save("step-results-3", RESULTS(1, 2))  # numbered by hand
+    ps.update("idea", step=2)
+    say(step=1)
+    assert ps.get("idea").study == 4
+    assert [research.study_of(f"synthesis/idea-{t}") for t in ("step-results", "step-results-2", "step-results-v3", "results-2025")] == [1, 2, 3, 1]
+
+
+def test_the_first_study_still_takes_a_page_numbered_by_hand(home, tmp_path):
+    ps, settings, say, save = _research(home, tmp_path)
+    say(area="options")
+    save("plan", PLAN)
+    save("step-results-2", RESULTS(1))
+    assert not say(step=2).startswith("Error") and ps.get("idea").study == 1
+
+
 def test_a_weak_idea_closes_early_and_owes_only_what_it_did(home, tmp_path):
     ps, settings, say, save = _research(home, tmp_path)
     say(area="options")
