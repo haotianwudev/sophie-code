@@ -19,7 +19,8 @@ reach the same tools with `sophie research`; it needs no model. (Inside SOPHIE h
    `sophie research save <project> <topic> --title "..." --summary "One sentence." --body page.md`. Topics: `plan`,
    `simple-test`, `methods`, `step-results`, `conclusions`, `second-opinion`. Save the simple-test page with its rule
    **before** the test runs; afterwards add only the result (a changed rule is refused). `step-results` is one page for
-   all steps: keep the earlier sections when you save it again.
+   all steps: keep the earlier sections when you save it again. A new study (`step <project> 1` again) has its own page,
+   `step-results-2`; the replies name it. Never rewrite an earlier study's page for it.
 4. **Move on** with `sophie research step <project> <n>`. Exit code 1 means it was refused: do what the reply names,
    never work around it. Close a weak idea with
    `sophie research update <project> --state closed --outcome "One line on why."`.
