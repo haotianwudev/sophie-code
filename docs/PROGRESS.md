@@ -18,6 +18,18 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
   and it is not in `PLAN_BLOCKED` either. `project_update`'s description still says step 1 to 9.
 - **Next:** run them on Qwen4 with `--repeat 3`; drop or harden what it always passes, reword what is unfair. Ask before `delete`.
 
+## 2026-12-31 — v0.33.1: a new study needs its own step-results page
+
+- **Why:** the known limit of v0.32.0: after step 1 again, the first study's `step-results` page still satisfied every step check.
+- `Project.study` (new, 1 in older files) counts a project's studies. `project_update(step=1)` raises it (`steps.next_study`) once the current study
+  is past step 1, or was closed there with its result written. Study 2 writes its results on topic `step-results-2`; `steps.lacking`,
+  `unmet`, `/project check`, the prompt, the template and the project's page read only that study's page. `sophie research` gets it unchanged.
+- **Limits:** a project already on a later study when this ships counts as study 1 until its next step 1. Only step results are per study:
+  an earlier study's plan, simple-test, methods, conclusions and second-opinion pages still satisfy the check.
+- **Not done here:** SOPHIE's own wiki (`how-it-works/projects`, `research/rules`) is on the user's machine; it should name `step-results-2`.
+- **Verified:** three new tests in `tests/test_research_projects.py`; `uv run pytest -q`.
+- **Next:** the wiki pages; whether the other pages should be per study too is the user's call.
+
 ## 2026-12-31 — v0.33.0: `sophie research`, the research steps for Claude Code and other agents
 
 - **Why:** the user wants Claude Code to follow the research steps better and through SOPHIE. Claude Code read the rules page and

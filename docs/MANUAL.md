@@ -498,7 +498,8 @@ research, validation, a second opinion (another model suggests ideas, papers and
 to an earlier step), AI as a helper, freeze and follow forward. Say "start a new study" and she begins at step 1; she cannot move on until
 a step's wiki page is written and its result is on the project's **step results** page (what came out, the decision, where the detail is). The project's page
 shows where it stands and each step's result. The stop-or-go rule is saved before the test runs and cannot change
-afterwards. A weak idea can be closed at any step, with one line on why. To start over for the next idea, ask for step 1 again.
+afterwards. A weak idea can be closed at any step, with one line on why. To start over for the next idea, ask for step 1 again:
+the new study writes its results on a page of its own (**step-results-2**, then -3), and the first study's page stays as it is.
 If its strategy is on the Monitor tab, the two link to each other. The Projects tab shows all of them by area.
 
 **Research with Claude Code or another agent.** The same steps and checks work from a shell, with no model: `sophie research`.
