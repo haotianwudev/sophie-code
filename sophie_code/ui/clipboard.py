@@ -100,7 +100,7 @@ class CopyMixin:
         if prompt.disabled:
             return
         prompt.paste(text)
-        if self.pending is None:
+        if self.pending is None or self.question is not None:
             prompt.focus()
 
     @guarded("input")
@@ -110,7 +110,7 @@ class CopyMixin:
         text = self.screen.get_selected_text()
         if text and text.strip():
             self.copy(text)
-            if self.pending is None:
+            if self.pending is None or self.question is not None:
                 self.query_one("#prompt", PromptBox).focus()
 
     @guarded("input")

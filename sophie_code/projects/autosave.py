@@ -14,6 +14,7 @@ import re
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from sophie_code.core.ask import assumptions, with_assumptions
 from sophie_code.core.messages import text_of, transcript
 from sophie_code.projects.store import ProgressEntry, ProjectStore
 
@@ -39,12 +40,12 @@ def last_turn(messages: list) -> list:
 
 
 def due(messages: list) -> bool:
-    """True when the last turn has an answer and the model did not save progress in it."""
+    """True when the last turn has an answer and the model did not save progress in it, or assumed something after it did."""
     turn = last_turn(messages)
     if not any(isinstance(m, AIMessage) for m in turn):
         return False
     saved = any(isinstance(m, ToolMessage) and m.name == "project_progress" for m in turn)
-    return not saved
+    return not saved or bool(assumptions(turn))
 
 
 def changed_files(messages: list, limit: int = 20) -> list[str]:
@@ -86,5 +87,6 @@ def autosave(store: ProjectStore, slug: str, llm, messages: list, thread_id: str
     prompt = PROMPT.format(previous=prev_text, files=", ".join(changed_files(messages)) or "none",
                            conversation=transcript(messages, min(max_chars, MAX_CHARS)))
     data = parse(text_of(llm.invoke([HumanMessage(content=prompt)])))
-    return store.add_progress(slug, data["summary"], data["done"], data["next_steps"], data["notes"],
+    return store.add_progress(slug, data["summary"], data["done"], data["next_steps"],
+                              with_assumptions(data["notes"], messages),
                               thread_id=thread_id, auto=True)

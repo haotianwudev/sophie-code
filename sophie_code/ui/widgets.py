@@ -42,11 +42,12 @@ ACTIVITY_VERBS: dict[str, tuple[str, ...]] = {
     "sql_query": ("Querying", "Joining tables", "Crunching numbers"),
     "read_file": ("Reading", "Perusing"), "grep": ("Hunting", "Grepping"), "glob": ("Rummaging",),
     "ls": ("Looking around",), "edit_file": ("Editing", "Polishing"), "write_file": ("Writing", "Drafting"),
-    "write_todos": ("Planning", "Making a list"), "task": ("Delegating", "Briefing a helper"),
+    "ask_user": ("Asking",), "write_todos": ("Planning", "Making a list"), "task": ("Delegating", "Briefing a helper"),
     "mcp__": ("Calling out", "Phoning a server"),
     "wiki_": ("Indexing", "Reading the wiki", "Cross-linking"),
 }
 TIPS = (
+    "When I ask you something: type a number or your own answer; Esc takes my suggestion.",
     "Type while I work — your message reaches me at my next step.",
     "/btw asks me a side question without interrupting.",
     "Shift+Tab cycles ask → auto → plan.  /plan thinks before it edits.",
@@ -145,6 +146,7 @@ MODE_LABEL = {
 
 THINK_COLOR = "#b4a7d6"  # lavender: thinking is never mistaken for the answer
 MENTION = re.compile(r"@([\w./\\:-]+)")
+TODO_ROWS = 8   # items the panel shows before the finished ones above fold into one line
 TODO_MARK = {"completed": "[green]✔[/]", "in_progress": "[yellow]◐[/]", "pending": "[dim]○[/]"}
 
 

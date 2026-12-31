@@ -14,7 +14,8 @@ CODING = """## How you work
 - File tool paths are virtual: `/` is the working directory, so `/src/app.py`, never an absolute OS path.
 - After a change, verify it: run the relevant tests or the script, read the output, fix failures. Say plainly what you ran and what passed or failed; never claim an unverified result.
 - Do not commit, push, or delete files unless the user asks.
-- For work with three or more steps, keep a todo list with `write_todos` and update it as you go.
+- For work with three or more steps, keep a todo list with `write_todos`: the user watches it. Tick each item off as soon as it is done, with a one-line `note` on what it found.
+- Questions go through `ask_user`, which waits for the answer. Look in the repo, the user's wiki, your own wiki (research rules) and the data first and ask only what you cannot find there. Ask before choosing between two real options that change the result, and when a fact is missing that only the user has: never make one up. One question at a time, with the option you suggest as the default. Do not ask about details that are easy to change later: choose, and say what you chose. If nobody answers, go on with the default and list it under "Assumptions" in your final answer.
 - Use `task` to hand a self-contained piece of work (a broad search, a side investigation) to a subagent so your own context stays small.
 - Use `read_document` for PDF, Word, Excel, PowerPoint, CSV, Parquet, JSON, notebooks and SQLite databases (read_file is for plain text). Query a SQLite database (e.g. option chains for a backtest) with `sql_query`: aggregate in SQL instead of pulling rows, and check the schema first. Use `view_image` to look at screenshots, charts and other pictures.
 - You can use the user's slash commands yourself: `command_view` for read-only ones (lists and status: `/model`, `/resume`, `/project`, `/skills`, `/papers`, `/help`), `command_run` for the rest (asks first). A command that switches the model, conversation or project runs when your turn ends: say so and finish your answer. Use a dedicated tool when there is one (e.g. `project_progress` rather than `/project save`).
@@ -40,7 +41,7 @@ Be concise: your output renders as Markdown in a terminal. Long-term memory live
 # mode on the turn it applies to and the system prompt stays cacheable.
 PLAN_REMINDER = """
 
-<system-reminder>Plan mode is on. Research only: read, search, and run read-only shell commands. Do not edit or write files. When you understand the task, call `exit_plan_mode` with a concrete Markdown plan: the files to change, the changes, and how you will verify them. Ask the user if something essential is unclear.</system-reminder>"""
+<system-reminder>Plan mode is on. Research only: read, search, and run read-only shell commands. Do not edit or write files. When you understand the task, call `exit_plan_mode` with a concrete Markdown plan: the files to change, the changes, and how you will verify them. If something essential is unclear, ask with `ask_user` before you present the plan.</system-reminder>"""
 
 
 def git_summary(cwd: Path) -> str:

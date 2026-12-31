@@ -737,7 +737,7 @@ class WikiStore:
         batch: bool = False,
     ) -> Path:
         """Write a page (batch=True: leave index.md and log.md to the caller, for many pages at once). Frontmatter keys this method does not manage (MANAGED_FIELDS) are kept from the
-        page on disk; `extra` adds or changes such keys (None as a value removes one). Updating a page, a summary,
+        page on disk; `extra` adds or changes such keys (None as a value removes one). Updating a page, a type, summary,
         labels, topics, related or sources left out (empty summary, None list) keep the page's own; [] clears a list."""
         from sophie_code.core.files import file_lock
 
@@ -758,6 +758,7 @@ class WikiStore:
         # sent only the body. An empty list still clears a list on purpose; a summary is replaced only by a new one.
         if existed:
             summary = summary or str(old.get("summary") or "")
+            page_type = page_type or str(old.get("type") or "")
             labels, topics, related, sources = (
                 v if v is not None else (old.get(k) or None)
                 for k, v in (("labels", labels), ("topics", topics), ("related", related), ("sources", sources)))
