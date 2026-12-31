@@ -60,6 +60,10 @@ real mistake or a decision the user made; the details are in the sections named.
    decision and where the detail is on the project's one `step-results` page, or the next step is refused; the project's page shows them. A research project
    created since that day at step 0 is a gap in the check (`HELD_FROM`). The prompt, `/project check` and the project's page read the same table. Older projects have step 0 and are not held to it.
    The page templates and all the rules: wiki `research/rules`; SOPHIE's prompt leads every new project there. A tab for a new kind of research is a `ViewerTab(kind=...)`, never a new page style.
+   **Other agents go through the same gates** (the user's call, 2026-12-31): `sophie research` (`projects/research_cli.py`) calls the project
+   plugin's own tools without a model, and its `status` prints SOPHIE's own brief, so Claude Code or Antigravity cannot skip a step by
+   writing pages directly. A new research tool or gate is added to the plugin, never only to the command line; AGENTS.md and the skill
+   `.claude/skills/sophie-research` point every agent there.
 5e. **Ideas for later research go in one register** (the user's call, 2026-12-30): one table on the page `synthesis/research-ideas` of the user's
    wiki (`projects/ideas.py`), written with `idea_save`, read with `ideas_list` (a built-in plugin, loaded with or without a project) and shown
    by the viewer's core Ideas tab. An idea becomes a project only when work starts; a parked question is a row, not a project at step 1.

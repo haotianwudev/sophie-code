@@ -501,6 +501,21 @@ shows where it stands and each step's result. The stop-or-go rule is saved befor
 afterwards. A weak idea can be closed at any step, with one line on why. To start over for the next idea, ask for step 1 again.
 If its strategy is on the Monitor tab, the two link to each other. The Projects tab shows all of them by area.
 
+**Research with Claude Code or another agent.** The same steps and checks work from a shell, with no model: `sophie research`.
+Claude Code, Antigravity or you run these instead of writing the pages by hand, so a step is refused in the same way and the
+stop-or-go rule is recorded in the same way:
+
+| Command | What it does |
+|---|---|
+| `sophie research status <project>` | the brief SOPHIE gets: the step, what it leaves, what is still missing, the page template, and where the rules page is on disk |
+| `sophie research step <project> <n>` | moves to step n; refused (exit code 1, nothing changed) while an earlier step lacks its pages |
+| `sophie research save <project> <topic> --title T --summary S --body page.md` | writes `synthesis/<project>-<topic>` in your wiki (`--body -` reads stdin; `--role`, `--source`, `--related`) |
+| `sophie research update <project> --area options` | area, `--state`, `--outcome`, `--monitor` (the whole list) |
+| `sophie research progress <project> --summary S --next X` | appends to the project's progress log |
+| `sophie research check` | `/project check` for every project |
+
+The project must exist first (`/project <name>` inside SOPHIE). The skill `sophie-research` in `.claude/skills/` tells Claude Code to work this way.
+
 **Ideas and questions for later** go in one register, not in a project: say "add this to the ideas" or "what ideas are open?". SOPHIE writes them with `idea_save` and lists them with `ideas_list`; each row has its area, who proposed it, its status (open, started, dropped, done) and the next step. The register is the page `synthesis/research-ideas` of your wiki (edit it by hand if you like), and the viewer's **Ideas** tab, beside Projects, shows it with filters by status and area. When work on an idea starts it becomes a project.
 
 **How picking up works.** While a project is open SOPHIE saves progress herself, with

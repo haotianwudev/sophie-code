@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.33.0: `sophie research`, the research steps for Claude Code and other agents
+
+- **Why:** the user wants Claude Code to follow the research steps better and through SOPHIE. Claude Code read the rules page and
+  wrote pages itself, so none of SOPHIE's gates held for it: a step was never refused, and the stop-or-go rule was never recorded.
+- `projects/research_cli.py` (new), dispatched from `cli.py` before anything else starts: `sophie research status|step|save|update|progress|check`.
+  Each command calls the project plugin's own tool (`project_update`, `project_research_save`, `project_progress`, `check.check_home`), so the
+  gates are the same code. `status` prints SOPHIE's own brief (`plugin.build_prompt`) with a header that maps her tools to the commands and
+  names the rules page on disk. Replies name the next command (`for_shell`). Exit code 1 on a refusal. No model, no UI.
+- `.claude/skills/sophie-research/SKILL.md` (new) and AGENTS.md: research by any agent starts with `sophie research status <project>` and
+  writes pages only through the commands. DESIGN §0 rule 5c, MANUAL §12.
+- **Not done here:** SOPHIE's own wiki (`how-it-works/projects`, `research/rules`) lives on the user's machine and was not reachable from this
+  session; it should name `sophie research` for other agents. The plugin repos' AGENTS.md can point to it once this is merged.
+- **Verified:** new `tests/test_research_cli.py` (4); a throwaway home: area set to step 1, step 4 refused with exit 1, `status` and `check`;
+  `uv run pytest -q`; `ruff --select F`.
+- **Next:** the wiki pages above; then the plugin repos' AGENTS.md.
+
 ## 2026-12-30 — research ideas register and the Ideas tab
 
 - **Why:** the user wants every research idea and question in one list. They sat in project pages' "Open" parts, second opinions'

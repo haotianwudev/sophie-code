@@ -7,6 +7,7 @@
     sophie --check                           one tool-call round trip against the model, then exit
     sophie --model claude-sonnet-5 --provider anthropic
     sophie --plugin my_pkg.sophie_plugin:load
+    sophie research status <project>         the research steps from a shell or another agent (sophie research -h)
 
 Settings, conversations, plans and memory live in ~/sophie-code-cache (SOPHIE_HOME); edit its .env.
 """
@@ -131,6 +132,11 @@ def parse_args(argv=None) -> argparse.Namespace:
 def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["research"]:  # the research steps for other agents: no model, no UI (projects/research_cli.py)
+        from sophie_code.projects import research_cli
+
+        return research_cli.main(argv[1:])
     args = parse_args(argv)
     try:
         return _main(args)
