@@ -8,7 +8,10 @@ built: modules, recipes, testing, lessons learned) and `research/` (rules, plans
 work stopped is in `docs/PROGRESS.md`.
 
 **Research** (a strategy, a factor, options, allocation, or judging one)? Read `F:\workspace\sophie-wiki\wiki\research\rules.md`
-first and follow its checklist; `research/overview.md` beside it lists what was already tried.
+first and follow its checklist; `research/overview.md` beside it lists what was already tried. **Do the research through
+`sophie research`** (`status`, `step`, `save`, `update`, `progress`, `check`; skill `.claude/skills/sophie-research`): it runs
+SOPHIE's own step gates, so never write a project's research pages or `project.json` by hand. Start every session with
+`sophie research status <project>`.
 
 This file is for every coding agent (SOPHIE, Claude Code through `CLAUDE.md`, Antigravity). Change it here only.
 
