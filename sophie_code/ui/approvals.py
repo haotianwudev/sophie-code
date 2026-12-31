@@ -12,6 +12,14 @@ from rich.text import Text
 from textual.widgets import Static
 
 
+def copy_text(name: str, args: dict) -> str:
+    """What a double-click on the box copies: the command, the plan or the new text, else the arguments."""
+    for key in ("command", "plan", "new_string", "content"):
+        if args.get(key):
+            return str(args[key])
+    return f"{name} {json.dumps(args, ensure_ascii=False)}"
+
+
 def approval_widget(req: dict) -> Static:
     parts = []
     for r in req.get("action_requests", []):
@@ -55,6 +63,7 @@ def approval_widget(req: dict) -> Static:
         else:
             parts.append(Text(f"{name} {json.dumps(args)[:400]}"))
     w = Static(Group(*parts), classes="approval")
+    w.copy_text = "\n\n".join(copy_text(r["name"], r.get("args", {})) for r in req.get("action_requests", []))
     if any(r["name"] == "exit_plan_mode" for r in req.get("action_requests", [])):
         w.border_title = r"Approve this plan?  \[y] yes, ask before edits  \[a] yes, auto-approve  \[n] keep planning"
     else:

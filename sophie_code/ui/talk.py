@@ -6,15 +6,15 @@ from __future__ import annotations
 
 
 from langchain_core.messages import HumanMessage
-from rich.console import Group
-from rich.markdown import Markdown as RichMarkdown
 from rich.text import Text
 from textual import work
-from textual.widgets import Static
+from textual.containers import Vertical
+from textual.widgets import Markdown, Static
 
 from sophie_code.ui.prompt import PromptBox
 
 from sophie_code.ui.guard import guarded
+from sophie_code.ui.widgets import user_row
 
 from sophie_code.core import midturn
 from sophie_code.core.prompts import PLAN_REMINDER
@@ -24,7 +24,7 @@ class TalkMixin:
     def _queue(self, text: str) -> None:
         """A message typed mid-turn: it reaches the model before its next step (midturn.py)."""
         content = self._expand_mentions(text) + (PLAN_REMINDER if self.mode == "plan" else "")
-        w = Static(Text(f"> {text}   ⧗ queued · reaches SOPHIE at its next step"), classes="queued")
+        w = user_row(text, f"> {text}   ⧗ queued · reaches SOPHIE at its next step", "queued")
         self._mount(w)
         self.queued.append((text, w))
         self.agent.inbox.put(content)
@@ -38,7 +38,7 @@ class TalkMixin:
 
     def btw(self, question: str) -> None:
         """/btw: a side question answered from the conversation so far, in parallel, not saved."""
-        self._mount(Static(Text(f"> /btw {question}"), classes="user"))
+        self._mount(user_row(f"/btw {question}"))
         self._btw_worker(question, self.thread_id)
 
     @work(thread=True, group="btw", exit_on_error=False)
@@ -53,7 +53,7 @@ class TalkMixin:
 
     @guarded("ui")
     def _show_btw(self, answer: str) -> None:
-        w = Static(Group(Text("btw", style="bold"), RichMarkdown(answer)), classes="btw")
+        w = Vertical(Static(Text("btw", style="bold")), Markdown(answer), classes="btw")
         w.border_subtitle = "side answer · not added to the conversation"
         self._mount(w)
 

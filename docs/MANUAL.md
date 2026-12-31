@@ -200,8 +200,10 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | **Ctrl+D** | quit |
 | Shift+Tab | cycle modes: ask → auto → plan |
 | y / n / a | answer a pending approval |
-| mouse drag | select text anywhere on screen: it is **copied when you let go** |
-| right-click | paste the clipboard into the prompt (Ctrl+V pastes too) |
+| mouse drag | select text in the conversation or in the prompt: it is **copied when you let go** |
+| **double-click** | copy a whole message as it was written (an answer as Markdown, tables included), a code block's code, a tool's full output, or everything in the prompt |
+| right-click, Ctrl+V | paste the clipboard into the prompt, over its selection, wherever the focus is |
+| Ctrl+A, Ctrl+X | in the prompt: select everything, cut (Home goes to the start of the line) |
 | Ctrl+C on a selection | copy it (without a selection, Ctrl+C interrupts or clears the prompt) |
 | Ctrl+O | open or close the last tool output |
 | Ctrl+R | fold or unfold all thinking blocks (open by default; click one to fold just it) |
@@ -220,6 +222,7 @@ commands included):
 | `/clear` | start a new conversation |
 | `/resume`, `/resume <n or id>` | numbered table of recent conversations by title, or resume one by its number or id (`/threads` also works) |
 | `/rename [title]` | name this conversation; with no title, SOPHIE summarises it now |
+| `/copy`, `/copy code\|me\|all` | copy SOPHIE's last answer as Markdown; or only its code blocks, your own last message, or the whole conversation |
 | `/plan [task]` | plan mode (§6) |
 | `/mode` | cycle modes (same as Shift+Tab) |
 | `/skills`, `/skills <n or name>` | the skill folders (with how many skills each holds), then every skill numbered, folder by folder; or show one |
