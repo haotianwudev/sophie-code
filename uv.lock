@@ -4204,7 +4204,7 @@ provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "
 [[package]]
 name = "sophie-factor-research"
 version = "0.15.0"
-source = { git = "https://github.com/haotianwudev/sophie-factor-research#1487f239436ef4cf84a2676400e1176dc904529c" }
+source = { git = "https://github.com/haotianwudev/sophie-factor-research#a4e7f346f820c3ba80c83278e33bc4f1c8cc8c96" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "requests" },
@@ -4214,7 +4214,7 @@ dependencies = [
 [[package]]
 name = "sophie-option-research"
 version = "0.21.0"
-source = { git = "https://github.com/haotianwudev/sophie-option-research#3429f9f7a99ae6bcaa3232e48822843e66fcbd13" }
+source = { git = "https://github.com/haotianwudev/sophie-option-research#2739028165875fbc4d9b86731415220042335f43" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain-core" },
@@ -4227,7 +4227,7 @@ dependencies = [
 [[package]]
 name = "sophie-paper-research"
 version = "0.9.0"
-source = { git = "https://github.com/haotianwudev/sophie-paper-research#1dd8fc183ead04659003559ce2d0a7b7c7ca3e4f" }
+source = { git = "https://github.com/haotianwudev/sophie-paper-research#49f6b348dd5a873afb331e836359a93e883e1d39" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain-core" },
@@ -4244,7 +4244,7 @@ dependencies = [
 [[package]]
 name = "sophie-portfolio-research"
 version = "0.4.0"
-source = { git = "https://github.com/haotianwudev/sophie-portfolio-research#de84a3fa5aefae7ffb7ac44dd9b307016a819a61" }
+source = { git = "https://github.com/haotianwudev/sophie-portfolio-research#ce64a0f3a1adff9ccc58cde066c8f36579d0cbc0" }
 dependencies = [
     { name = "requests" },
     { name = "skfolio" },

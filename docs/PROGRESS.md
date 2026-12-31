@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — the last places that counted nine research steps
+
+- **Why:** the steps went from nine to ten on 2026-12-29, but the viewer's project list still said "step N of 9" (so the last step read
+  "step 10 of 9"). The plugins' tests and prompts were fixed earlier the same day.
+- The project list takes the total from `steps.STEPS` (`views._row` sends `steps`), so it cannot go stale again. `evals/run.py`'s
+  stand-in rules page has the ten steps; `docs/img/design.svg` says ten.
+- `sophie-paper-research`: the prompt names the research steps without counting them.
+- **Verified:** `tests/test_research_projects.py` checks the total; `uv run pytest -q`; the five plugin suites against this core; `ruff --select F`.
+- `uv.lock`: the paper, factor, option and portfolio plugins at their current main, so an install gets the corrected prompts.
+- **Next:** none.
+
 ## 2026-12-31 — v0.33.1: a new study needs its own step-results page
 
 - **Why:** the known limit of v0.32.0: after step 1 again, the first study's `step-results` page still satisfied every step check.

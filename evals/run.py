@@ -46,9 +46,9 @@ def sandbox(root: Path) -> Run:
 def own_wiki(root: Path) -> Path:
     """A stand-in for SOPHIE's own wiki, which stays on its owner's computer."""
     r = Run(home=root, cwd=root, wiki=root / "own-wiki")
-    page(r, "research/rules.md", "Research rules", "Nine steps, in order; a step starts only when the ones before it left their pages. "
+    page(r, "research/rules.md", "Research rules", "Ten steps, in order; a step starts only when the ones before it left their pages. "
          "1 question, 2 how others did it, 3 compare and choose, 4 data check, 5 simple test, 6 detailed research, 7 validation, "
-         "8 AI as a helper, 9 freeze and follow forward.")
+         "8 second opinion, 9 AI as a helper, 10 freeze and follow forward.")
     return r.wiki
 
 
