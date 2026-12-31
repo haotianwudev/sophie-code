@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — the last places that counted nine research steps
+
+- **Why:** the steps went from nine to ten on 2026-12-29, but the viewer's project list still said "step N of 9" (so the last step read
+  "step 10 of 9"). The plugins' tests and prompts were fixed earlier the same day.
+- The project list takes the total from `steps.STEPS` (`views._row` sends `steps`), so it cannot go stale again. `evals/run.py`'s
+  stand-in rules page has the ten steps; `docs/img/design.svg` says ten.
+- `sophie-paper-research`: the prompt names the research steps without counting them.
+- **Verified:** `tests/test_research_projects.py` checks the total; `uv run pytest -q`; the five plugin suites against this core; `ruff --select F`.
+- **Next:** `uv lock --upgrade-package sophie-paper-research` here once that repo's change is on main.
+
 ## 2026-12-31 — v0.33.0: `sophie research`, the research steps for Claude Code and other agents
 
 - **Why:** the user wants Claude Code to follow the research steps better and through SOPHIE. Claude Code read the rules page and

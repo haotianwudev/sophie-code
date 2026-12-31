@@ -102,6 +102,7 @@ def test_state_and_area_are_checked_and_lists_group_by_area(home):
 
 
 def test_the_viewer_shows_areas_studies_and_owners(home, wikis, tmp_path, monkeypatch):
+    from sophie_code.projects import steps
     seen = []
 
     def studies(h, slug):
@@ -118,6 +119,7 @@ def test_the_viewer_shows_areas_studies_and_owners(home, wikis, tmp_path, monkey
         data = json.loads(get("/api/projects"))
         puts = data["projects"][0]
         assert (puts["slug"], puts["area"], puts["tab"]["path"], len(puts["pages"])) == ("puts", "Options", "/options", 3)
+        assert puts["steps"] == len(steps.STEPS) and "step ${p.step} of ${p.steps}" in get("/projects")  # the total is never typed in the page
         assert any(f["project"] == "calls" for f in data["problems"])
         one = json.loads(get("/api/project?slug=puts"))
         assert one["studies"][0]["name"] == "s01" and seen == ["puts"] and one["state"] == "paper"
