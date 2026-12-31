@@ -195,6 +195,27 @@ bug for even-length lists in stats.py".
   SOPHIE answers from the conversation so far, in a separate box, without interrupting the task, and
   the side answer is not added to the conversation.
 
+**Messages from Claude Code, Antigravity or a script.** Another agent on this computer can talk to a running SOPHIE with
+`sophie send`. She reads the message at her next step, in the middle of her work, as she reads yours; when she is idle it starts a turn.
+It shows in her window with the sender's name (`[Claude Code] ...`). No setup is needed: tell the agent "ask SOPHIE with `sophie send`".
+
+| Command | What it does |
+|---|---|
+| `sophie send --list` | the SOPHIE windows and `sophie -n` runs that are open, and what each is doing |
+| `sophie send --from antigravity "The data is rebuilt."` | sends and returns at once, with an id |
+| `sophie send --from antigravity --wait "Which file?"` | waits for her reply (100 seconds, or `--timeout N`) |
+| `sophie send --until-done "Run the tests again."` | waits until her turn has ended and prints her final answer |
+| `sophie send --read <id> --wait` | what became of an earlier message, and her reply |
+| `sophie send --to <id or project> -` | chooses the window when several are open; `-` reads the text from stdin |
+
+With several windows open, the one in the sender's folder gets it; if that does not settle it, nothing is sent and the windows are listed.
+Exit codes: 0 sent or replied, 1 not delivered, 2 say which window, 3 no reply yet.
+- **It is never you.** SOPHIE is told an agent wrote it. It does not answer her questions or approvals, and a `/command` in it is plain
+  text. While she waits for your answer or approval, the message waits too. Your mode still counts: in auto mode she may act on
+  a message without asking you, as on one of yours.
+- After Esc, an agent's message is dropped (yours come back into the prompt) and its sender is told.
+- Messages and replies are files in `messages/` in your SOPHIE folder; replies are deleted after a week.
+
 ## 6. Modes
 
 Shift+Tab cycles the modes. The current one shows at the left of the status bar.

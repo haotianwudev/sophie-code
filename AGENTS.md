@@ -13,6 +13,10 @@ first and follow its checklist; `research/overview.md` beside it lists what was 
 SOPHIE's own step gates, so never write a project's research pages or `project.json` by hand. Start every session with
 `sophie research status <project>`.
 
+**A running SOPHIE takes messages** from other agents, also in the middle of her work: `sophie send --from "<you>" --wait "<message>"`
+(`--list` shows the open windows, `-h` the rest). Use it to ask her something or tell her what you changed under her; it does not
+count as the user's word. Do not message her unless the user's task calls for it.
+
 This file is for every coding agent (SOPHIE, Claude Code through `CLAUDE.md`, Antigravity). Change it here only.
 
 ## Always, with every change

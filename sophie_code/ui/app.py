@@ -49,6 +49,7 @@ from sophie_code.ui.clipboard import CopyMixin
 from sophie_code.ui.command_menu import CommandMenu, MenuMixin
 from sophie_code.ui.guard import guarded
 from sophie_code.ui.prompt import PromptBox
+from sophie_code.ui.mail import MailMixin
 from sophie_code.ui.recovery import RecoveryMixin
 from sophie_code.ui.remote import RemoteMixin
 from sophie_code.ui.talk import TalkMixin
@@ -75,7 +76,7 @@ from sophie_code.core.text import clip
 
 
 
-class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App):
+class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MailMixin, MenuMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
@@ -165,10 +166,11 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         self._cmd_row: tuple | None = None       # (row id, command) of that command, for its later output
         self.todos: list[dict] = []
         self.failed: tuple | None = None  # (exception, report path) of the turn that just failed
-        self.queued: list[tuple[str, Static]] = []  # mid-turn messages waiting for the model
+        self.queued: list[tuple] = []  # mid-turn messages waiting for the model: (text, row, another agent's Mail or None)
         self.conv_title = ""  # not `title`: that is Textual's App.title (the window title)
         self._ask_init()
         self._remote_init()
+        self._mail_init()
 
     @property
     def current_tool(self) -> str | None:
@@ -199,6 +201,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         yield Static(id="status")
 
     def on_unmount(self) -> None:
+        self._mail_stop()
         command_bridge.detach(self)
 
     def on_mount(self) -> None:
@@ -1026,6 +1029,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
                 text = text_of(m)
                 if text.strip() and m.tool_calls:
                     self._remote_interim(m.id, text)  # a reply to a mid-turn message from the phone
+                    self._mail_said(text)             # ... or from another agent
                 if self.answer is not None:
                     self.answer.update(text or self.answer_buf)
                 elif text.strip():
@@ -1096,23 +1100,27 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             if (hint := needs_user(exc)) is not None:  # a recovery turn would hit the same refusal
                 self.info(f"  {escape(hint)}", "error")
                 self._remote_notice(f"SOPHIE stopped: {hint}")
+                self._mail_end("failed")
             elif not self.cancel and self.recover_tries < MAX_RECOVERY:
                 self.recover_tries += 1
                 self._recover(exc, path)
             else:
                 self.info("  stopped retrying; tell SOPHIE how to proceed", "error")
                 self._remote_notice(f"SOPHIE stopped after an error ({type(exc).__name__}); tell her how to go on.")
+                self._mail_end("failed")
             self._status()
             return
         if self.cancel:
             self.after_turn = []
             self.info("interrupted")
             self._remote_notice("SOPHIE was interrupted; nothing more comes from that task.")
+            self._mail_end("interrupted")
             self._unqueue_to_prompt()
         elif interrupt:
             self._pause(interrupt)
         else:
             self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
+            self._mail_end("done")
             if self.after_turn:  # commands SOPHIE asked for (switch model, conversation, project)
                 self._remote_answer_last()
                 self.retitle()

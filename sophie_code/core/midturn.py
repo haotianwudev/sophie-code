@@ -4,6 +4,7 @@ Mid-turn messages: what the user sends during a turn goes into the session's `In
 model call, `InboxMiddleware` moves everything waiting into the conversation as a HumanMessage that
 tells the model it arrived mid-turn, so the model takes it into account at its next step. That
 point is always after tool results, so a message never splits a tool call from its result.
+Messages from other agents (core/mailbox.py) come through the same inbox and say who sent them.
 Messages still waiting when a turn ends start the next turn (ui/talk.py, from ui/app.py _finish).
 
 /btw: a side question answered from the conversation so far, without tools, in parallel with the
@@ -17,6 +18,7 @@ import threading
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from sophie_code.core.mailbox import AgentText
 from sophie_code.core.messages import text_of, transcript
 
 MIDTURN_TEMPLATE = (
@@ -39,6 +41,7 @@ class Inbox:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._items: list[str] = []
+        self.source = None  # () -> list[str]: where a run without a window looks for messages (core/mailbox.py)
 
     def put(self, text: str) -> int:
         with self._lock:
@@ -48,7 +51,7 @@ class Inbox:
     def drain(self) -> list[str]:
         with self._lock:
             items, self._items = self._items, []
-            return items
+        return items + (self.source() if self.source else [])
 
     def __len__(self) -> int:
         with self._lock:
@@ -72,7 +75,8 @@ class InboxMiddleware(AgentMiddleware):
             get_stream_writer()({"midturn_delivered": len(items)})
         except Exception:  # noqa: BLE001 - outside a streaming run there is no one to tell
             pass
-        return {"messages": [HumanMessage(content=MIDTURN_TEMPLATE.format(text=t)) for t in items]}
+        return {"messages": [HumanMessage(content=str(t) if isinstance(t, AgentText) else MIDTURN_TEMPLATE.format(text=t))
+                             for t in items]}
 
 
 def btw(llm, messages: list, question: str, max_chars: int = 6000) -> str:
