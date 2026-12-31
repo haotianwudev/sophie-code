@@ -6,11 +6,11 @@ it. Without a window (`sophie -n`, Telegram) there is nothing to attach and the 
 Every command has an access level for the model (`access`):
 
     read    lists, status, help: run at once, no approval (command_view)
-    run     changes something but not the running turn (open the viewer, a terminal, bundle a project):
+    run     changes something but not the running turn (open the viewer, a terminal, attach Telegram, bundle a project):
             run at once after approval (command_run)
     after   switches what the turn runs on (model, conversation, project, reload): approved, then run when
             the turn ends, so the turn in progress is never rebuilt under it
-    never   the user's own controls (quit, permission modes, Telegram, deleting): the model may not run them
+    never   the user's own controls (quit, permission modes, deleting): the model may not run them
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ HOST = None   # the running SophieApp, set by attach()
 NEVER = {
     "/quit": "only the user quits", "/exit": "only the user quits",
     "/mode": "permission modes are the user's choice", "/plan": "permission modes are the user's choice",
-    "/remote": "attaching Telegram is the user's choice",
     "/init": "write AGENTS.md directly with the file tools", "/remember": "write memory directly",
     "/btw": "a side question is for the user",
 }
@@ -58,6 +57,8 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
         return ("never", "use papers_import (it asks first)") if first == "import" else ("read", "")
     if name in ("/pipeline", "/options"):  # lists and cards; `status` sends SOPHIE a request, so it asks
         return ("run", "") if first in ("status", "data") else ("read", "")
+    if name == "/remote":  # bare /remote switches it on or off
+        return ("read", "") if first == "status" else ("run", "")
     if name == "/quant":  # everything it shows is stored already; `tag` files runs under a project
         return ("run", "") if first == "tag" else ("read", "")
     if name == "/nlm":

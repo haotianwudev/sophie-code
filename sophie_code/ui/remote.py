@@ -71,6 +71,7 @@ class RemoteMixin:
             return
         atexit.register(release_lock, self.agent.settings.home)
         self._remote_uid = uid
+        self._remote_chat_id = uid   # a private chat's id is the user's id: answers go there from the first one on
         self._remote_api = TelegramAPI(token)
         self._remote_poller = RemotePoller(
             self._remote_api,
@@ -81,7 +82,10 @@ class RemoteMixin:
         )
         self._remote_poller.start()
         self.info("remote: ON — Telegram is now attached to THIS session (only 1 agent owns the bot)")
-        if uid is None:
+        if uid is not None:
+            self.info("  this session's answers and approvals now also go to the phone; /remote off ends it")
+            self._remote_send_async(uid, "SOPHIE is connected to this chat. Send a message to continue the session.")
+        else:
             self.info("  send /start to your bot to get your numeric SOPHIE_TELEGRAM_USER_ID", "error")
         self._status()
 
@@ -106,14 +110,14 @@ class RemoteMixin:
             self._remote_send_async(chat["id"], LOCKED_TEXT.format(user_id=user_id))
         return verdict == "ok"
 
-    def _remote_send_async(self, chat_id: int, text: str, reply_markup: dict | None = None) -> None:
+    def _remote_send_async(self, chat_id: int, text: str, markdown: bool = False) -> None:
         api = self._remote_api
         if api is None:
             return
 
         def send():
             try:
-                api.send(chat_id, text, reply_markup=reply_markup)
+                (api.send_md if markdown else api.send)(chat_id, text)
             except Exception:  # noqa: BLE001 - network errors never break the TUI
                 pass
 
@@ -121,7 +125,7 @@ class RemoteMixin:
 
     def _remote_notify_answer(self, text: str) -> None:
         if self.remote_active and self._remote_chat_id is not None and text.strip():
-            self._remote_send_async(self._remote_chat_id, text)
+            self._remote_send_async(self._remote_chat_id, text, markdown=True)
 
     def _remote_notify_approval(self, req: dict) -> None:
         api = self._remote_api
@@ -133,7 +137,7 @@ class RemoteMixin:
 
         def send():
             try:
-                sent = api.send(chat_id, body, reply_markup=kb)
+                sent = api.send_md(chat_id, body, reply_markup=kb)
                 if sent:
                     self._remote_pending_msg = (chat_id, sent[-1]["message_id"], body)
             except Exception:  # noqa: BLE001
@@ -151,7 +155,7 @@ class RemoteMixin:
 
         def edit():
             try:
-                api.edit(chat_id, msg_id, f"{body}\n\n— {label}")
+                api.mark_decided(chat_id, msg_id, body, label)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -217,7 +221,7 @@ class RemoteMixin:
                     if root is not None:
                         store = WikiStore(root)
                         if arg == "lint":
-                            self._remote_send_async(chat_id, store.format_lint(max_items=15))
+                            self._remote_send_async(chat_id, store.format_lint(max_items=15), markdown=True)
                         else:
                             self._remote_send_async(chat_id, store.banner_line())
                     else:

@@ -24,7 +24,8 @@ def test_access_levels():
     assert a("/think", "off")[0] == "after" and a("/think")[0] == "read"
     assert a("/viewer")[0] == a("/project", "bundle")[0] == a("/terminal", "gh auth login")[0] == "run"
     assert a("/nlm", "status")[0] == "read" and a("/nlm", "use abc")[0] == "run"
-    for never in (("/quit",), ("/mode",), ("/plan", "x"), ("/remote", "on"), ("/project", "delete 2 yes"),
+    assert a("/remote", "status")[0] == "read" and a("/remote", "on")[0] == a("/remote", "off")[0] == "run"
+    for never in (("/quit",), ("/mode",), ("/plan", "x"), ("/project", "delete 2 yes"),
                   ("/project", "save"), ("/papers", "import")):
         assert a(*never)[0] == "never", never
     assert a("/someplugin", "x")[0] == "run"   # unknown plugin commands ask first

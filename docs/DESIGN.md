@@ -31,9 +31,9 @@ real mistake or a decision the user made; the details are in the sections named.
    `app.tell_model`) with what happened and the obvious next step. Notes reach her with the next message.
 3b. **She can run the commands herself** (`command_view` / `command_run`, `core/command_bridge.py`). A new
    command gets its access level in `command_bridge.access`: `read` (lists, status: at once, no approval),
-   `run` (changes something: asks first), `after` (switches the model, conversation or project: asks, then
+   `run` (changes something: asks first; `/remote` too, the user's call, 2026-12-31), `after` (switches the model, conversation or project: asks, then
    runs when her turn ends, never under a running turn) or `never` (the user's own controls: quit,
-   permission modes, Telegram, deleting). Unknown and plugin commands default to `run`. A command with a
+   permission modes, deleting). Unknown and plugin commands default to `run`. A command with a
    dedicated tool says so in its `never` reason (`/project save` → `project_progress`).
 4. **Every artifact says what it is for and what comes next.** A tool's docstring says when to use it;
    its reply states the next step (e.g. `projects/bundle.py:notebooklm_next`: the bundle is for
@@ -227,7 +227,8 @@ sophie_code/
   projects/           named pieces of work: store, research steps, progress, auto-save, NotebookLM bundle, delete
   quant/              datasets, engines (optopsy, qlib, isolated), runner, store, sweeps, tearsheets, studies
   ui/                 the Textual app: the only package that imports Textual
-  telegram.py         the phone bridge
+  telegram.py         the phone bridge (one owner: an OS lock held while the process lives)
+  telegram_format.py  Markdown to the HTML Telegram shows on every client; answers and approvals go through it
 evals/                small tasks for a real model, run by hand (`python -m evals.run`); checks are plain Python
 ```
 

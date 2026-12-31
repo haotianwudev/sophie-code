@@ -1905,6 +1905,9 @@ wheels = [
 linkify = [
     { name = "linkify-it-py" },
 ]
+plugins = [
+    { name = "mdit-py-plugins" },
+]
 
 [[package]]
 name = "markupsafe"
@@ -4073,7 +4076,7 @@ wheels = [
 
 [[package]]
 name = "sophie-code"
-version = "0.34.0"
+version = "0.35.0"
 source = { editable = "." }
 dependencies = [
     { name = "deepagents" },
@@ -4083,6 +4086,7 @@ dependencies = [
     { name = "langchain-openai" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-sqlite" },
+    { name = "markdown-it-py", extra = ["plugins"] },
     { name = "python-dotenv" },
     { name = "textual" },
 ]
@@ -4177,6 +4181,7 @@ requires-dist = [
     { name = "langchain-openai", specifier = ">=1.0" },
     { name = "langgraph", specifier = ">=1.2" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0" },
+    { name = "markdown-it-py", extras = ["plugins"], specifier = ">=3" },
     { name = "openpyxl", marker = "extra == 'docs'", specifier = ">=3.1" },
     { name = "optopsy", marker = "python_full_version >= '3.12' and python_full_version < '3.14' and extra == 'quant'", specifier = "==2.4.2" },
     { name = "optuna", marker = "extra == 'quant'", specifier = ">=5.1.0" },

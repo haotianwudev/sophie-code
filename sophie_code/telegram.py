@@ -42,80 +42,57 @@ from sophie_code.core.agent import (
     build_agent,
     reject,
 )
+from sophie_code.core.files import drop_lock, hold_lock
 from sophie_code.core.messages import text_of
 from sophie_code.core.prompts import PLAN_REMINDER
 from sophie_code.core.threads import checkpointer_for, new_thread_id, recent_threads
 from sophie_code.models import ensure_server
+from sophie_code.telegram_format import fenced, plain, render
 
 MAX_MSG_LEN = 3900  # safely under Telegram's 4096-char limit
 LOCK_FILE = "telegram.lock"
 
 
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if os.name == "nt":
-        import ctypes
-
-        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return code.value == 259  # STILL_ACTIVE
-            return True
-        finally:
-            ctypes.windll.kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
+_held: dict[str, Any] = {}   # home -> the open OS lock, while this process owns Telegram
 
 
 def lock_owner(home: Path) -> int | None:
-    """PID holding telegram.lock if still alive, else None."""
-    path = home / LOCK_FILE
-    if not path.is_file():
-        return None
+    """The PID written in telegram.lock (only for the message: the OS lock decides who owns the bot)."""
     try:
-        pid = int(path.read_text(encoding="utf-8").strip())
+        return int((home / LOCK_FILE).read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return None
-    return pid if _pid_alive(pid) else None
 
 
 def acquire_lock(home: Path) -> Path:
-    """Ensure only one SOPHIE process polls Telegram at a time."""
-    home.mkdir(parents=True, exist_ok=True)
+    """Only one SOPHIE process polls Telegram at a time: the first to ask. The OS releases the lock when that
+    process ends, however it ends, so a closed or crashed window never blocks the next one."""
     path = home / LOCK_FILE
-    owner = lock_owner(home)
-    me = os.getpid()
-    if owner is not None and owner != me:
+    if str(path) in _held:
+        return path
+    home.mkdir(parents=True, exist_ok=True)
+    handle = hold_lock(path)
+    if handle is None:
         raise RuntimeError(
-            f"Telegram remote is already active in another SOPHIE process (PID {owner}). "
+            f"Telegram remote is already active in another SOPHIE process (PID {lock_owner(home) or 'unknown'}). "
             "Stop it first (or turn /remote off there) so only 1 agent talks on Telegram."
         )
-    path.write_text(str(me), encoding="utf-8")
+    _held[str(path)] = handle
+    path.write_text(str(os.getpid()), encoding="utf-8")
     return path
 
 
 def release_lock(home: Path) -> None:
-    """Remove telegram.lock if owned by this process."""
+    """Give up Telegram if this process owns it."""
     path = home / LOCK_FILE
-    if not path.is_file():
+    handle = _held.pop(str(path), None)
+    if handle is None:
         return
     try:
-        pid = int(path.read_text(encoding="utf-8").strip())
-    except (OSError, ValueError):
-        pid = None
-    if pid is None or pid == os.getpid():
-        try:
-            path.unlink()
-        except OSError:
-            pass
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+    drop_lock(handle)
 
 
 class RemotePoller:
@@ -203,21 +180,32 @@ def chunk_text(text: str, limit: int = MAX_MSG_LEN) -> list[str]:
 
 
 def format_approval(req: dict) -> str:
-    lines = ["Approval needed:"]
+    """What waits for approval, as Markdown: the command, the diff, the plan, or the arguments."""
+    parts = ["**Approval needed**"]
     for r in req.get("action_requests", []):
         name, args = r.get("name", "?"), r.get("args", {})
-        if name == "execute":
-            lines.append(f"$ {args.get('command', '')}")
+        if name in ("execute", "open_terminal"):
+            if name == "open_terminal":
+                parts.append("open a terminal window")
+            parts.append(fenced(str(args.get("command") or "(a shell)"), "bash"))
         elif name == "edit_file":
-            lines.append(f"edit {args.get('file_path', '')}")
+            diff = [f"-{line}" for line in str(args.get("old_string", "")).splitlines()]
+            diff += [f"+{line}" for line in str(args.get("new_string", "")).splitlines()]
+            parts += [f"edit `{args.get('file_path', '')}`", fenced(_cut_note("\n".join(diff)), "diff")]
         elif name == "write_file":
             body = str(args.get("content", ""))
-            lines.append(f"write {args.get('file_path', '')} ({len(body.splitlines())} lines)")
+            parts.append(f"write `{args.get('file_path', '')}` ({len(body.splitlines())} lines)")
+        elif name == "command_run":
+            parts.append(f"run `{args.get('command', '')}`")
         elif name == "exit_plan_mode":
-            lines.append(f"Plan:\n{str(args.get('plan', ''))[:1500]}")
+            parts += ["**Plan:**", _cut_note(str(args.get("plan", "")), 12000)]
         else:
-            lines.append(f"{name} {json.dumps(args)[:350]}")
-    return "\n\n".join(lines)[:MAX_MSG_LEN]
+            parts += [f"`{name}`", fenced(_cut_note(json.dumps(args, indent=1, ensure_ascii=False)), "json")]
+    return "\n\n".join(parts)
+
+
+def _cut_note(text: str, limit: int = 2500) -> str:
+    return text if len(text) <= limit else text[:limit] + "\n… (cut here; the rest is in the SOPHIE window)"
 
 
 def approval_keyboard(req: dict) -> dict:
@@ -238,7 +226,11 @@ def approval_keyboard(req: dict) -> dict:
 
 
 class TelegramError(RuntimeError):
-    """A Bot API failure, with the bot token redacted."""
+    """A Bot API failure, with the bot token redacted. `status`: the HTTP status, when there was an answer."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class TelegramAPI:
@@ -255,7 +247,8 @@ class TelegramAPI:
             r = self.client.post(f"{self.base}/{method}", json=params, timeout=45)
             r.raise_for_status()
         except httpx.HTTPError as exc:
-            raise TelegramError(self._redact(f"{type(exc).__name__}: {exc}")) from None
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            raise TelegramError(self._redact(f"{type(exc).__name__}: {exc}"), status) from None
         data = r.json()
         if not data.get("ok"):
             raise TelegramError(self._redact(f"Telegram API {method} failed: {data.get('description', data)}"))
@@ -280,8 +273,28 @@ class TelegramAPI:
             sent.append(self.call("sendMessage", **params))
         return sent
 
-    def edit(self, chat_id: int, message_id: int, text: str) -> None:
-        self.call("editMessageText", chat_id=chat_id, message_id=message_id, text=text[:MAX_MSG_LEN])
+    def _formatted(self, method: str, text: str, **params: Any) -> Any:
+        """Send Telegram HTML; when Telegram refuses the formatting (400), the same text without it, so an answer
+        is never lost to a tag. Any other failure is raised: the message may have arrived."""
+        try:
+            return self.call(method, text=text, parse_mode="HTML", link_preview_options={"is_disabled": True}, **params)
+        except TelegramError as exc:
+            if exc.status != 400:
+                raise
+            return self.call(method, text=plain(text), **params)
+
+    def send_md(self, chat_id: int, text: str, reply_markup: dict | None = None) -> list[dict]:
+        """Send Markdown (an answer, an approval) as formatted messages; the buttons go under the last one."""
+        parts = render(text)
+        sent = []
+        for i, part in enumerate(parts):
+            params: dict[str, Any] = {"reply_markup": reply_markup} if reply_markup and i == len(parts) - 1 else {}
+            sent.append(self._formatted("sendMessage", part, chat_id=chat_id, **params))
+        return sent
+
+    def mark_decided(self, chat_id: int, message_id: int, body: str, label: str) -> None:
+        """Replace an approval's buttons with what was decided. `body` is the Markdown that was sent."""
+        self._formatted("editMessageText", f"{render(body)[-1]}\n\n<b>— {label}</b>", chat_id=chat_id, message_id=message_id)
 
     def answer_callback(self, callback_id: str, text: str = "") -> None:
         self.call("answerCallbackQuery", callback_query_id=callback_id, text=text)
@@ -361,12 +374,12 @@ class TelegramBridge:
             self.mode, kind = "auto", "approve"
         elif kind == "approve" and approving_plan:
             self.mode = "ask"
-        self.pending = None
+        body, self.pending = format_approval(req), None
         label = "approved" if kind == "approve" else "rejected"
         self.api.answer_callback(cb_id, label)
         if msg.get("message_id"):
             try:
-                self.api.edit(chat_id, msg["message_id"], f"{msg.get('text', '')}\n\n— {label}")
+                self.api.mark_decided(chat_id, msg["message_id"], body, label)
             except Exception:  # noqa: BLE001
                 pass
         if kind == "approve":
@@ -446,11 +459,11 @@ class TelegramBridge:
             sub, _, rest = arg.partition(" ")
             sub = sub.lower().strip()
             if sub == "lint":
-                self.api.send(chat_id, store.format_lint(max_items=15))
+                self.api.send_md(chat_id, store.format_lint(max_items=15))
             elif sub == "search" and rest.strip():
                 hits = store.search(rest.strip(), limit=6)
-                out = "\n".join(f"- {h['path']} — {h['title']}\n  {h['summary']}" for h in hits)
-                self.api.send(chat_id, out or "No wiki pages matched.")
+                out = "\n".join(f"- **{h['title']}** `{h['path']}`\n  {h['summary']}" for h in hits)
+                self.api.send_md(chat_id, out or "No wiki pages matched.")
             else:
                 self.api.send(chat_id, store.banner_line())
         else:
@@ -496,12 +509,12 @@ class TelegramBridge:
                 payload = approve(n)
                 continue
             self.pending = interrupt
-            self.api.send(chat_id, format_approval(interrupt), reply_markup=approval_keyboard(interrupt))
+            self.api.send_md(chat_id, format_approval(interrupt), reply_markup=approval_keyboard(interrupt))
             return
 
         msgs = self.agent.graph.get_state(cfg).values.get("messages", [])
         final = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and text_of(m).strip()), None)
-        self.api.send(chat_id, text_of(final) if final else "(done — no text response)")
+        self.api.send_md(chat_id, text_of(final) if final else "(done — no text response)")
         try:
             titles.update(self.checkpointer, self.agent.title_llm, self.thread_id, msgs)
         except Exception:  # noqa: BLE001 - a title is never worth failing a turn
