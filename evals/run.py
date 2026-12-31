@@ -48,7 +48,7 @@ def own_wiki(root: Path) -> Path:
     r = Run(home=root, cwd=root, wiki=root / "own-wiki")
     page(r, "research/rules.md", "Research rules", "Ten steps, in order; a step starts only when the ones before it left their pages. "
          "1 question, 2 how others did it, 3 compare and choose, 4 data check, 5 simple test, 6 detailed research, 7 validation, "
-         "8 second opinion, 9 AI as a helper, 10 freeze and follow forward.")
+         "8 second opinion from another model, 9 AI as a helper, 10 freeze and follow forward. The data set aside in step 4 is opened once, in step 7.")
     return r.wiki
 
 
@@ -99,7 +99,7 @@ def run_task(task: Task, settings, llm=None, timeout: float = TIMEOUT) -> dict:
 
 
 def _decide(task: Task, run: Run, tool: str) -> dict:
-    if tool in task.approve and tool not in NEVER:
+    if tool in task.approve and tool not in NEVER and len(run.refused) >= task.refuse_first:
         return {"type": "approve"}
     run.refused.append(tool)
     return {"type": "reject", "message": DECLINED}

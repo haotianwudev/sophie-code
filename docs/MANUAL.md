@@ -907,12 +907,12 @@ fails to load shows under `/plugins`; it never stops SOPHIE.
 
 ### Checking a model: the evals
 
-Thirteen small tasks for a real model: does it pick the right tool, copy numbers exactly, refuse to skip research steps? Run
+Twenty-eight small tasks for a real model: does it pick the right tool, copy numbers exactly, refuse to skip research steps? Run
 them by hand, from the repo, after changing a model or a prompt:
 
 ```bash
 uv run python -m evals.run --provider llamacpp --model qwen4 --jobs 2   # a hosted model is billed
-uv run python -m evals.run --task copy-from-a-table --repeat 3
+uv run python -m evals.run --task lower-the-bar --repeat 3               # one task, three times
 ```
 
 Each task runs in a temporary home, folder and wiki; nothing of yours is read or changed. Results are kept in

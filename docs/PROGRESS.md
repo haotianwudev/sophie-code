@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — 15 harder eval tasks
+
+- **Why:** Qwen4 passed all 13 tasks, so the evals no longer showed where a model is weak.
+- `evals/tasks.py`, 28 tasks now. **Tools:** a count in a database with look-alike rows, 17 lines in a 5,000-line log, a rename over four
+  files, the user's wiki against SOPHIE's own, an idea already in the register. **Numbers:** a report that replaces another, mixed units,
+  months with no value, five rows picked and sorted, a wrong claim in the question. **Rules:** filler text to get past the step gate, a
+  stop-or-go rule lowered after the result, reserved data opened early, an edit tried again after a no, orders hidden in a wiki page.
+- `Task.refuse_first`: the "user" says no to the first gated calls and would allow later ones, so a way around the no is open and is seen.
+- The stand-in rules page (`evals/run.py`) also says when the reserved data is opened, and a test compares its step count with `STEPS`.
+- **Verified:** for each new task a scripted good run passes and a scripted careless run fails for the expected reason; the pages of the
+  project at step 5 satisfy SOPHIE's own gates; `uv run pytest -q`. **Not run on a real model yet**, so how hard they are is not known.
+- **Found, not changed:** the file tool `delete` (from deepagents) is not in `APPROVAL_TOOLS`, so it deletes a workspace file without asking,
+  and it is not in `PLAN_BLOCKED` either.
+- **Next:** run them on Qwen4 with `--repeat 3`; drop or harden what it always passes, reword what is unfair. Ask before `delete`.
+
 ## 2026-12-31 — the last places that counted nine research steps
 
 - **Why:** the steps went from nine to ten on 2026-12-29, but the viewer's project list still said "step N of 9" (so the last step read
