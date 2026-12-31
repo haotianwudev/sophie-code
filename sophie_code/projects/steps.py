@@ -1,10 +1,11 @@
 """The ten steps of a research project (SOPHIE's own wiki, `research/rules`), as one table: what each step does, and what
 it leaves in the wiki before the next one starts. `project_update(step=...)` refuses to pass a step whose pages are missing,
 and the prompt, `/project check` and the project's page read the same table. Every step but the last also writes its result,
-decision and where the detail is on one page, `step-results` (`needs_of`), so a project can be followed step by step. A project with step 0 (every project from
+decision and where the detail is on one page, `step-results` (`needs_of`), so a project can be followed step by step. Step 1 again starts a new study
+(`next_study`), which writes its results on a page of its own, `step-results-2`: an earlier study's page does not count for it. A project with step 0 (every project from
 before 2026-12-28, and work that is not research) is not held to it.
 
-    unmet(pages, step)      what the steps before `step` should have left and did not: [(problem, fix), ...]
+    unmet(pages, step, study)   what the steps before `step` should have left and did not: [(problem, fix), ...]
     study_gate(settings)    "" when the open project may set up a study, else why not (for the plugins' study tools)
 """
 
@@ -59,12 +60,31 @@ def needs_of(step: int) -> tuple[tuple[str, tuple[str, ...]], ...]:
     return STEPS[step - 1].needs + ((("results", (RESULT_STEPS[step - 1],)),) if step <= len(RESULT_STEPS) else ())
 
 
-def lacking(pages: list[dict], step: int) -> list[tuple[str, str]]:
-    """What step `step` should leave and has not: [(problem, how to fix it), ...]."""
+def results_topic(study: int) -> str:
+    return "step-results" + (f"-{study}" if study > 1 else "")
+
+
+def of_study(pages: list[dict], study: int) -> list[dict]:
+    """The pages without the step-results pages of other studies. Study 1 takes any: before studies were counted, a project
+    may have numbered its pages by hand."""
+    return [x for x in pages if x["role"] != "results" or study <= 1 or x.get("study", 1) == study]
+
+
+def next_study(p, pages: list[dict]) -> int:
+    """The study that `project_update(step=1)` starts: a new one once the current one is past step 1, or was closed there with its result written."""
+    ended = p.state != "active" and any(x.get("results") for x in of_study(pages, p.study) if x["role"] == "results")
+    if not (p.step > 1 or p.step == 1 and ended):
+        return p.study
+    return max([p.study, *(x.get("study", 1) for x in pages if x["role"] == "results")]) + 1  # never a page that is there already
+
+
+def lacking(pages: list[dict], step: int, study: int = 1) -> list[tuple[str, str]]:
+    """What step `step` of study `study` should leave and has not: [(problem, how to fix it), ...]."""
+    pages = of_study(pages, study)
     out = []
     for role, parts in needs_of(step):
         have = [x for x in pages if x["role"] == role]
-        topic = {"test": "simple-test", "results": "step-results", "opinion": "second-opinion"}.get(role, role)
+        topic = {"test": "simple-test", "results": results_topic(study), "opinion": "second-opinion"}.get(role, role)
         if not have:
             out.append((f"no {topic} page in the wiki", f"project_research_save(topic='{topic}')" + (f" with {', '.join(parts)}" if parts else "")))
             continue
@@ -74,8 +94,8 @@ def lacking(pages: list[dict], step: int) -> list[tuple[str, str]]:
     return out
 
 
-def unmet(pages: list[dict], step: int) -> list[tuple[str, str]]:
-    return list(dict.fromkeys(x for n in range(1, step) for x in lacking(pages, n)))
+def unmet(pages: list[dict], step: int, study: int = 1) -> list[tuple[str, str]]:
+    return list(dict.fromkeys(x for n in range(1, step) for x in lacking(pages, n, study)))
 
 
 TEMPLATES = {
@@ -87,12 +107,12 @@ TEMPLATES = {
 }
 
 
-def template(step: int) -> str:
+def template(step: int, study: int = 1) -> str:
     """The page a step fills, with exactly the headings and labels the checks look for; and the step's section for step-results."""
     page = {1: "plan", 4: "methods", 5: "simple-test"}.get(step)
     out = f"\n\nTemplate for topic '{page}':\n\n{TEMPLATES[step]}" if page else ""
     if step <= len(RESULT_STEPS):
-        out += (f"\n\nWhen the step is done, its section on topic 'step-results' (one page for all steps: keep the earlier sections):\n\n## {RESULT_STEPS[step - 1]}: {STEPS[step - 1].name}\n"
+        out += (f"\n\nWhen the step is done, its section on topic '{results_topic(study)}' (one page for all steps{' of this study' if study > 1 else ''}: keep the earlier sections):\n\n## {RESULT_STEPS[step - 1]}: {STEPS[step - 1].name}\n"
                 + "\n".join(f"- **{s}:** {h}" for s, h in zip(RESULT_LINES, ("<what came out, with its numbers, failures included>", "<go on, change or stop, and why>", "<pages, run ids, files>"))))
     return out
 
@@ -164,13 +184,13 @@ def section(p, pages: list[dict], home=None) -> dict | None:
     """The steps as a section of the project's page (extensions/viewer.py: sections)."""
     if not p.step:
         return None
-    done = p.state != "active"
+    done, pages = p.state != "active", of_study(pages, p.study)
     rows, found = [], {k: v for x in reversed(pages) for k, v in x.get("results", {}).items()}
     for n, s in enumerate(STEPS, 1):
-        gone = lacking(pages, n) if n <= p.step else []
+        gone = lacking(pages, n, p.study) if n <= p.step else []
         state = "now" if n == p.step and not done else "later" if n > p.step else "missing" if gone else "done"
         says = "; ".join(a for a, _ in gone) if state == "missing" else found.get(f"Step {n}", s.leaves) if n <= p.step else s.leaves
         if n == STUDY_STEP and home is not None and (note := early_note(home, p)):
             says += ". " + note
         rows.append([str(n), s.name, {"state": state}, says])
-    return {"id": "steps", "title": "Research steps", "kind": "table", "columns": ["", "step", "state", "result, or what it leaves"], "rows": rows}
+    return {"id": "steps", "title": "Research steps" + (f" (study {p.study})" if p.study > 1 else ""), "kind": "table", "columns": ["", "step", "state", "result, or what it leaves"], "rows": rows}

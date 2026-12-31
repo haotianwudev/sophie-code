@@ -7,7 +7,7 @@ and the NotebookLM bundle reads them from there. Paper summaries already work th
 wiki page (sophie-paper-research), which the Papers tab renders.
 
 A page's name says its role: `...-conclusions` (what we know now), `...-methods` (the technical record: METHODS_SECTIONS),
-`...-plan` (PLAN_SECTIONS), `...-simple-test` (the stop-or-go page: TEST_LINES), `...-step-results` (what each step found: RESULT_LINES), `...-program`, `...-debates`, trials. Pages in SOPHIE's own wiki can carry `project:` too (the long plans do).
+`...-plan` (PLAN_SECTIONS), `...-simple-test` (the stop-or-go page: TEST_LINES), `...-step-results` (what each step found: RESULT_LINES; `...-step-results-2` for the second study), `...-program`, `...-debates`, trials. Pages in SOPHIE's own wiki can carry `project:` too (the long plans do).
 
     research_pages(store, slug)    the project's pages, newest first
     pages_by_project(wikis)        {project: its pages in every wiki, in reading order}, for the viewer and the check
@@ -126,6 +126,12 @@ def step_results(body: str) -> dict[str, str]:
     return out
 
 
+def study_of(path: str) -> int:
+    """The study a step-results page belongs to, from its name: `idea-step-results` 1, `idea-step-results-2` 2."""
+    m = re.search(r"-results-v?(\d{1,2})$", path)
+    return int(m[1]) if m else 1
+
+
 def missing_results(body: str) -> list[str]:
     said = step_results(body)
     return [s for s in RESULT_STEPS if s not in said]
@@ -153,7 +159,7 @@ def pages_by_project(stores: dict, only: str = "") -> dict[str, list[dict]]:
                 r = role(p.path, str(p.raw_frontmatter.get("role") or ""))
                 out.setdefault(slug, []).append({"wiki": key, "path": p.path, "title": p.title, "summary": p.summary, "date": p.date, "role": r,
                                                  "missing": MISSING[r](p.body) if r in MISSING else [],
-                                                 **({"results": step_results(p.body)} if r == "results" else {})})
+                                                 **({"results": step_results(p.body), "study": study_of(p.path)} if r == "results" else {})})
     for pages in out.values():
         pages.sort(key=lambda x: (ROLES.index(x["role"]) if x["role"] else len(ROLES), x["wiki"], x["path"]))
         for x in pages:

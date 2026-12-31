@@ -72,6 +72,7 @@ class Project:
     monitors: list[str] = field(default_factory=list)     # its strategies on the Monitor tab, by card id
     step: int = 0                    # where the research is, 1..10 (projects/steps.py); 0: not held to the steps
     steps_version: int = STEPS_VERSION  # how `step` and `reached` are numbered; older files are renumbered when read
+    study: int = 1                   # which study of the project the steps are at; each has its own step-results page (steps.next_study)
     reached: dict = field(default_factory=dict)           # {"5": when that step was reached}; starts over with step 1
     bars: dict = field(default_factory=dict)              # {wiki path of a stop-or-go page: {"at", "sha"}}: its rule, as saved before the result
     tools: list[str] = field(default_factory=list)        # plugins for other areas whose tools it loads too; "all" (plugins.fit)
