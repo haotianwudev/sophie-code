@@ -21,8 +21,9 @@ from sophie_code.core.messages import text_of, transcript
 
 MIDTURN_TEMPLATE = (
     "<system-reminder>The user sent a new message while you were working. This is how mid-turn "
-    "messages reach you: in the same turn, before your next step. Address it as you continue (change "
-    "course if it asks you to).</system-reminder>\n\n{text}"
+    "messages reach you: in the same turn, before your next step. If it asks something (how the work is "
+    "going, a question), answer it first in a few plain sentences, then go on; change course if it asks "
+    "you to.</system-reminder>\n\n{text}"
 )
 
 BTW_SYSTEM = (

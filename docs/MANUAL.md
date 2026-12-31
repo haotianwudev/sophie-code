@@ -833,9 +833,15 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
   progress, every conversation recorded in it, progress auto-saved after each turn (§12).
 - **From an open window:** `/remote on`, or ask SOPHIE to connect Telegram. Your phone gets a message, and from then on
   that session's answers and approvals (`/remote off` ends it). One window has the bot at a time; closing it frees the bot.
+  With `SOPHIE_REMOTE=auto` in `.env`, the first window to open turns `/remote` on by itself; a window that finds the
+  bot taken says so and stays off.
 - **Answers are formatted:** bold, lists, links and code; a small table is aligned, a wide one becomes a short record per
   row; pictures are links. A long answer is split between paragraphs.
 - **Approvals** appear as inline tap buttons (`Approve` / `Reject` / `Auto`), with the command, the diff or the plan above.
+- **While SOPHIE works** (`/remote` in a window): a message you send is answered at once with where she is
+  ("Got it. SOPHIE is working: 12 min, 40 steps so far, now running execute."). She reads it at her next step; if it
+  asks something, she answers in a few sentences before going on, and that reply comes to the phone. `/status` says the
+  same at any time. If the task is interrupted, fails or ends without an answer, the phone is told.
 - **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/wiki`).
 - Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.
 

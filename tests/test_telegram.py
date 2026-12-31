@@ -346,3 +346,146 @@ def test_approval_shows_the_diff_and_code_with_backticks():
         {"name": "command_run", "args": {"command": "/remote on"}}]})
     page = render(text)[0]
     assert '<pre><code class="language-diff">-x\n+```\n+y</code></pre>' in page and "run <code>/remote on</code>" in page
+
+
+def _attached_app(settings, workspace, monkeypatch, api):
+    from sophie_code.ui.app import SophieApp
+
+    class StubPoller:
+        def __init__(self, *a, **k):
+            self.alive = False
+
+        def start(self):
+            self.alive = True
+
+        def stop(self, timeout=2.0):
+            self.alive = False
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("SOPHIE_TELEGRAM_USER_ID", "42")
+    monkeypatch.setattr("sophie_code.ui.remote.RemotePoller", StubPoller)
+    monkeypatch.setattr("sophie_code.ui.remote.TelegramAPI", lambda token: api)
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted(AIMessage(content="ok")))
+    return SophieApp(agent, agent.graph.checkpointer)
+
+
+def _texts(api, n, timeout=5):
+    import time
+    deadline = time.monotonic() + timeout   # sends run in their own threads
+    while len(api.sent) < n and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return [text for _, text, _ in api.sent]
+
+
+def test_a_phone_message_mid_turn_gets_a_receipt_and_the_models_reply(settings, workspace, monkeypatch):
+    """Mid-turn: the phone hears at once where SOPHIE is, and her next words (before a tool call) go to it
+    once; the final answer is not sent a second time when it is that same message."""
+    import asyncio
+    import time
+
+    from sophie_code import telegram
+
+    api = FakeAPI()
+    app = _attached_app(settings, workspace, monkeypatch, api)
+    msg = {"message": {"from": {"id": 42}, "chat": {"id": 42, "type": "private"}, "text": "updates?"}}
+
+    async def go():
+        async with app.run_test() as pilot:
+            app.toggle_remote("on")
+            await pilot.pause(0.05)
+            n0 = len(_texts(api, 1))
+            app.running, app.started, app.turn_steps = True, time.time() - 125, 7
+            app.active_tools["c1"] = "execute"
+            app._remote_receive(msg)
+            await pilot.pause(0.05)
+            receipt = _texts(api, n0 + 1)[-1]
+            queued = len(app.agent.inbox)
+            app.agent.inbox.drain()
+            app._delivered(1)                                      # the model got it
+            app._remote_interim("a1", "Step 7: checking the data; about 5 more minutes.")
+            app._remote_interim("a2", "Now reading the next file.")  # not a reply: stays in the window
+            await pilot.pause(0.05)
+            texts = _texts(api, n0 + 2)
+            app.running = False
+            app.history = lambda tid: [AIMessage(content="Step 7: checking the data; about 5 more minutes.", id="a1")]
+            assert app._remote_answer_last() is True                 # already sent mid-turn: not again
+            await pilot.pause(0.05)
+            return receipt, queued, texts, len(api.sent)
+
+    try:
+        receipt, queued, texts, total = asyncio.run(go())
+    finally:
+        telegram.release_lock(settings.home)
+    assert receipt.startswith("Got it.") and "2 min, 7 steps" in receipt and "running execute" in receipt
+    assert queued == 1
+    assert "Step 7: checking the data; about 5 more minutes." in texts and "Now reading the next file." not in texts
+    assert total == len(texts)
+
+
+def test_status_says_whether_sophie_works_and_failures_reach_the_phone(settings, workspace, monkeypatch):
+    import asyncio
+
+    from sophie_code import telegram
+
+    api = FakeAPI()
+    app = _attached_app(settings, workspace, monkeypatch, api)
+    status = {"message": {"from": {"id": 42}, "chat": {"id": 42, "type": "private"}, "text": "/status"}}
+
+    async def go():
+        async with app.run_test() as pilot:
+            app.toggle_remote("on")
+            await pilot.pause(0.05)
+            n0 = len(_texts(api, 1))
+            app._remote_receive(status)
+            app._remote_notice("SOPHIE was interrupted; nothing more comes from that task.")
+            app.history = lambda tid: [AIMessage(content="")]
+            ended = app._remote_answer_last()
+            await pilot.pause(0.05)
+            return _texts(api, n0 + 2)[n0:], ended
+
+    try:
+        texts, ended = asyncio.run(go())
+    finally:
+        telegram.release_lock(settings.home)
+    assert texts[0].startswith("SOPHIE is idle.") and "interrupted" in texts[1]
+    assert ended is False   # an empty last message is reported, not sent
+
+
+def test_sophie_remote_auto_attaches_the_first_window_and_others_stay_off(settings, workspace, monkeypatch):
+    import asyncio
+
+    from sophie_code import telegram
+
+    api = FakeAPI()
+    app = _attached_app(settings, workspace, monkeypatch, api)
+    monkeypatch.setenv("SOPHIE_REMOTE", "auto")
+
+    async def first():
+        async with app.run_test() as pilot:
+            app._remote_autostart()
+            await pilot.pause(0.05)
+            return app.remote_active
+
+    try:
+        assert asyncio.run(first()) is True
+    finally:
+        telegram.release_lock(settings.home)
+
+    def taken(home):
+        raise RuntimeError("Telegram remote is already active in another SOPHIE process (PID 1).")
+
+    monkeypatch.setattr("sophie_code.ui.remote.acquire_lock", taken)
+    other = _attached_app(settings, workspace, monkeypatch, FakeAPI())
+    notes = []
+
+    async def second():
+        async with other.run_test() as pilot:
+            other.info = lambda text, style="": notes.append((text, style))
+            other._remote_autostart()
+            await pilot.pause(0.05)
+            return other.remote_active
+
+    assert asyncio.run(second()) is False
+    assert notes and "another SOPHIE window" in notes[-1][0] and notes[-1][1] != "error"
+    monkeypatch.setenv("SOPHIE_REMOTE", "")
+    assert _attached_app(settings, workspace, monkeypatch, FakeAPI()).remote_active is False  # off unless asked

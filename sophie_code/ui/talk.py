@@ -35,6 +35,7 @@ class TalkMixin:
             w.update(Text(f"> {text}   ✓ delivered mid-turn"))
             w.set_classes("user")
         self.queued = self.queued[n:]
+        self._remote_delivered()
 
     def btw(self, question: str) -> None:
         """/btw: a side question answered from the conversation so far, in parallel, not saved."""
