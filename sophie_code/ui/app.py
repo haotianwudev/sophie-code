@@ -41,9 +41,9 @@ from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.widgets import Markdown, Static
 
-from sophie_code.ui import clipboard
 from sophie_code.ui.approvals import approval_widget
 from sophie_code.ui.boot import BootMixin
+from sophie_code.ui.clipboard import CopyMixin
 from sophie_code.ui.command_menu import CommandMenu, MenuMixin
 from sophie_code.ui.guard import guarded
 from sophie_code.ui.prompt import PromptBox
@@ -53,6 +53,7 @@ from sophie_code.ui.talk import TalkMixin
 from sophie_code.ui.widgets import (
     BRAND_COLOR, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
     activity_verbs, context_meter, logo_text, short_args, spinner_text, splash_text,
+    user_row,
 )
 
 from sophie_code.config import Settings
@@ -70,7 +71,7 @@ from sophie_code.core.text import clip
 
 
 
-class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App):
+class SophieApp(BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
@@ -85,7 +86,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
     .thinking {{ color: {THINK_COLOR}; text-style: italic; }}
     .thinkbox > CollapsibleTitle {{ color: {THINK_COLOR}; }}
     .queued {{ margin: 1 0 0 0; color: $text-muted; background: $boost; padding: 0 1; text-style: italic; }}
-    .btw {{ border: dashed $secondary; padding: 0 1; margin: 1 0; }}
+    .btw {{ height: auto; border: dashed $secondary; padding: 0 1; margin: 1 0; }}
     .approval {{ border: round $warning; padding: 0 1; margin: 1 0; }}
     Collapsible {{ border: none; padding: 0; margin: 0; background: transparent; }}
     Collapsible > Contents {{ padding: 0 0 0 4; }}
@@ -106,6 +107,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         Binding("ctrl+t", "toggle_sub", "Subagent steps", priority=True),
         Binding("ctrl+c", "ctrl_c", "Interrupt", priority=True),  # never quits: Ctrl+D does
         Binding("ctrl+d", "quit", "Quit", priority=True),
+        Binding("ctrl+v", "paste_prompt", show=False),  # when the prompt is not focused
         Binding("y", "decide('approve')", show=False),
         Binding("n", "decide('reject')", show=False),
         Binding("a", "decide('auto')", show=False),
@@ -304,7 +306,9 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
 
     def code(self, text: str, lexer: str = "text") -> None:
         self._capture(text)
-        self._mount(Static(Syntax(text, lexer, theme="ansi_dark", word_wrap=True)))
+        w = Static(Syntax(text, lexer, theme="ansi_dark", word_wrap=True))
+        w.copy_text = text
+        self._mount(w)
 
     def _capture(self, text) -> None:
         if self._cmd_out is not None:
@@ -388,7 +392,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         if self.running:
             self._queue(text)
             return
-        self._mount(Static(Text(f"> {shown or text}"), classes="user"))
+        self._mount(user_row(shown or text))
         self.recover_tries = 0
         notes, self.model_notes = self.model_notes, []
         content = (command_notes(notes) + self._expand_mentions(text)
@@ -447,7 +451,7 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
         for m in self.history(tid):
             if isinstance(m, HumanMessage):
                 shown = REMINDER.sub("", text_of(m)).strip()  # SOPHIE's notes and reminders stay off screen
-                self._mount(Static(Text(f"> {shown[:2000]}"), classes="user"))
+                self._mount(user_row(shown, f"> {shown[:2000]}"))
             elif isinstance(m, AIMessage):
                 self._replay_thinking(m)
                 if text_of(m).strip():
@@ -655,32 +659,6 @@ class SophieApp(BootMixin, TalkMixin, RecoveryMixin, RemoteMixin, MenuMixin, App
                          titles.user_turns(self.history(self.thread_id)), manual=True)
         self._show_title(title)
         self.info(f"renamed → {escape(title)}")
-
-    def copy(self, text: str) -> None:
-        """Put text on the system clipboard (ui/clipboard.py)."""
-        clipboard.copy(self, text)
-        self.notify(f"copied {len(text):,} characters", timeout=2)
-
-    @guarded("input")
-    def on_text_selected(self, event) -> None:
-        """Copy on select: a mouse selection is copied when the button is released."""
-        text = self.screen.get_selected_text()
-        if text and text.strip():
-            self.copy(text)
-
-    @guarded("input")
-    def on_mouse_down(self, event) -> None:
-        """Right-click pastes into the prompt (the app captures the mouse, so the terminal's own
-        right-click paste never fires)."""
-        if event.button != 3 or self.agent is None:
-            return
-        text = clipboard.paste_text()
-        if not text:
-            self.notify("the clipboard has no text", timeout=2)
-            return
-        prompt = self.query_one("#prompt", PromptBox)
-        prompt.focus()
-        prompt.insert(text.replace("\r\n", "\n"))
 
     def background(self, fn, then) -> None:
         """For commands: run `fn()` off the UI thread, then `then(result)` back on it. What `then` prints

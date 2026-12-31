@@ -5,7 +5,10 @@
     Shift+Enter      new line (terminals that report it: Windows Terminal, kitty, WezTerm, …)
     Ctrl+J           new line (every terminal)
     \\ then Enter     new line (the backslash is removed), as in Claude Code
-    paste            multi-line text keeps its lines
+    paste            multi-line text keeps its lines, and replaces the selection
+    Ctrl+A           select everything (Home goes to the start of the line)
+    Ctrl+X, Ctrl+V   cut and paste with the system clipboard (ui/clipboard.py), not Textual's own
+    mouse            a selection is copied when the button is released; a double-click copies it all
 
 It keeps the small API the app used with the old one-line Input: `.value`, `.placeholder`,
 `.disabled`, and a `Submitted` message (handled by SophieApp.on_prompt_box_submitted).
@@ -14,6 +17,7 @@ It keeps the small API the app used with the old one-line Input: `.value`, `.pla
 from __future__ import annotations
 
 from textual import events
+from textual.binding import Binding
 from textual.message import Message
 from textual.widgets import TextArea
 
@@ -21,6 +25,15 @@ NEWLINE_KEYS = ("shift+enter", "ctrl+j")
 
 
 class PromptBox(TextArea):
+    BINDINGS = [Binding("ctrl+a", "select_all", "Select all", show=False)]
+
+    class Selected(Message):
+        """Text was selected with the mouse, and the button released."""
+
+        def __init__(self, text: str) -> None:
+            super().__init__()
+            self.text = text
+
     class Submitted(Message):
         def __init__(self, prompt: "PromptBox", value: str) -> None:
             super().__init__()
@@ -42,6 +55,28 @@ class PromptBox(TextArea):
     def value(self, text: str) -> None:
         self.load_text(text)
         self.move_cursor(self.document.end)
+
+    def paste(self, text: str) -> None:
+        start, end = sorted(self.selection)
+        done = self.replace(text.replace("\r\n", "\n").replace("\r", "\n"), start, end)
+        self.move_cursor(done.end_location)
+
+    def action_paste(self) -> None:
+        self.app.action_paste_prompt()
+
+    def action_cut(self) -> None:
+        before = self.text
+        super().action_cut()  # leaves what it cut on Textual's own clipboard
+        if self.text != before:
+            self.app.copy(self.app.clipboard)
+
+    async def _on_mouse_down(self, event: events.MouseDown) -> None:
+        if event.button != 1:  # a right-click pastes: it must not move the cursor or drop the selection first
+            event.prevent_default()
+
+    async def _on_mouse_up(self, event: events.MouseUp) -> None:
+        if self._selecting and self.selected_text.strip():
+            self.post_message(self.Selected(self.selected_text))
 
     async def _on_key(self, event: events.Key) -> None:  # deliberate: TextArea's own key handler
         menu = self.completer

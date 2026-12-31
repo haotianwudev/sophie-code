@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.34.0: easier copy and paste, also in the prompt
+
+- **Why:** the user asked for it. A mouse selection in the prompt was not copied, a double-click highlighted a message without copying it,
+  a paste after clicking in the conversation was lost, Ctrl+V as a key and Ctrl+X used Textual's own clipboard, `/btw` answers could not be
+  selected, and a table selected with the mouse comes out one cell per line.
+- `ui/clipboard.py` `CopyMixin` (the app's clipboard side, moved out of `app.py`): a drag copies in the prompt too; a double-click copies a
+  whole message as written, a code block's code, or the prompt; a paste reaches the prompt wherever the focus is; after a selection in the
+  conversation the prompt has the focus again. A widget whose screen text is not what to copy sets `copy_text` (`user_row`, tool output, approvals).
+- `ui/prompt.py`: Ctrl+A selects all, Ctrl+X / Ctrl+V use the system clipboard, a right-click no longer moves the cursor or drops the selection.
+- `/copy [code|me|all]` (`core/messages.py` `copy_of`). macOS and Linux also copy through `pbcopy`, `wl-copy` or `xclip`.
+- **Limits:** a mouse selection across a table is still one cell per line (double-click or `/copy` keeps the table); approval boxes copy by
+  double-click only. Selecting text in the prompt with the mouse replaces the clipboard; select with Shift+arrows or Ctrl+A to paste over it.
+- **Verified:** `tests/test_copy_paste.py`; a real terminal session on Linux (pasted text, a drag in the prompt, Ctrl+X, `/copy`), reading what reached
+  the terminal's clipboard; `uv run pytest -q`. **Not run on Windows.**
+- **Next:** SOPHIE's own wiki is on the user's machine: its page on keys and commands should name `/copy` and the double-click.
+
 ## 2026-12-31 — 15 harder eval tasks
 
 - **Why:** Qwen4 passed all 13 tasks, so the evals no longer showed where a model is weak.

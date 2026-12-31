@@ -57,6 +57,7 @@ TIPS = (
     "Ctrl+R folds the thinking; Ctrl+O opens the last tool output.",
     "/skills lists skills; /<skill-name> runs one.",
     "/mcp shows connected MCP servers.",
+    "Double-click a message or a code block to copy it.  /copy copies my last answer.",
 )
 SPIN = "·✢✳✶✻✽✻✶✳✢"
 SHIMMER = ("#d97757", "#e08a6d", "#e89e84", "#f0b29b", "#e89e84", "#e08a6d")
@@ -181,6 +182,13 @@ def short_args(args: dict, limit: int = 90) -> str:
     return clip(s.replace("\n", " "), limit, squash=False)
 
 
+def user_row(text: str, shown: str = "", classes: str = "user") -> Static:
+    """A message the user typed. A double-click copies `text`, without the "> " or a queue note."""
+    w = Static(Text(shown or f"> {text}"), classes=classes)
+    w.copy_text = text
+    return w
+
+
 class ToolCall(Collapsible):
     """One tool call: a one-line header, the result folded underneath."""
 
@@ -193,6 +201,7 @@ class ToolCall(Collapsible):
         first = content.strip().splitlines()[0] if content.strip() else "(empty)"
         self.title = f"{self.header}  {'✗' if error else '⎿'} {first[:70]}"
         self.body.update(Text(content[:20000]))
+        self.body.copy_text = content  # a double-click copies all of it
 
 
 class Thinking(Collapsible):
