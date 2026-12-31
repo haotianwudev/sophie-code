@@ -28,7 +28,7 @@ def _host_and_check(name: str):
 def command_view(command: str) -> str:
     """Run a read-only slash command and get what it shows, as the user would see it: /help, /model
     (the numbered model list), /resume (recent conversations), /skills, /project or /project status,
-    /papers, /wiki, /quant, /mcp, /plugins, /agents, /tokens, /nlm status. No approval needed. Anything
+    /papers, /wiki, /quant, /mcp, /plugins, /agents, /tokens, /remote status, /nlm status. No approval needed. Anything
     that changes something goes through command_run instead."""
     line, name, arg = _parse(command)
     host, err = _host_and_check(name)
@@ -44,10 +44,10 @@ def command_view(command: str) -> str:
 @tool
 def command_run(command: str) -> str:
     """Run a slash command that changes something, after the user approves: e.g. /viewer, /project bundle,
-    /terminal <cmd>, /rename <title>, /model <n>, /think off, /project <name>, /resume <n>, /clear, /reload.
+    /terminal <cmd>, /remote on (Telegram on the user's phone joins this session; off ends it), /rename <title>, /model <n>, /think off, /project <name>, /resume <n>, /clear, /reload.
     Commands that switch the model, conversation or project run when this turn ends (say so in your
     answer and stop there); the rest run now and return their output. Never: /quit, /mode, /plan,
-    /remote, /project delete."""
+    /project delete."""
     line, name, arg = _parse(command)
     host, err = _host_and_check(name)
     if err:

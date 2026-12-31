@@ -95,6 +95,23 @@ def lock_path(path: Path | str) -> Path:
     return Path(tempfile.gettempdir()) / "sophie-locks" / f"{Path(full).name or 'root'}-{digest}.lock"
 
 
+def hold_lock(path: Path | str):
+    """Take the lock for `path` without waiting and keep it until `drop_lock` or the end of the process (for a job
+    one window does at a time, like Telegram). The open lock, or None when another holder has it."""
+    lock = lock_path(path)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(lock, "a+b")
+    if _try_lock(fh):
+        return fh
+    fh.close()
+    return None
+
+
+def drop_lock(fh) -> None:
+    _unlock(fh)
+    fh.close()
+
+
 @contextmanager
 def file_lock(path: Path | str, timeout: float = LOCK_TIMEOUT):
     """Hold the lock for `path` (see `lock_path`; the file itself is not touched) against every other SOPHIE

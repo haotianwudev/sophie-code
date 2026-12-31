@@ -3,6 +3,23 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2026-12-31 — v0.34.0: SOPHIE can run /remote, and Telegram messages are formatted
+
+- **Why:** the user asked that the first SOPHIE session can call `/remote` and that Telegram output renders better.
+- **`/remote` by SOPHIE:** `command_bridge.access` had it as `never`; now `/remote status` is `read`, `on` and `off` are `run` (asks first).
+- **The first window gets Telegram:** `telegram.lock` was judged by the PID in it, so a window closed without cleaning up blocked the
+  next one when its PID had gone to another program. The owner now holds an OS lock (`core/files.py` `hold_lock`) that ends with
+  the process; the PID is only for the message.
+- **Answers from the start:** with `SOPHIE_TELEGRAM_USER_ID` set, `/remote on` greets the phone and sends it this session's answers and
+  approvals at once. Before, nothing was sent until the phone had written.
+- **`telegram_format.py`** (new): Markdown to Telegram's HTML, split at blocks. Tables are aligned up to 38 characters wide, else a record
+  per row. Pictures become links. Formatting Telegram refuses (400) is sent again as plain text; other failures are not repeated.
+  Approvals show the command, diff or plan as code. `markdown-it-py[plugins]` is now a direct dependency (it was installed already).
+- **Decision:** not Telegram's rich messages (Bot API 10.1, real tables): some current clients show them as unsupported.
+- **Not done here:** SOPHIE's own wiki (`how-it-works` pages on commands and Telegram) is on the user's machine.
+- **Verified:** new tests in `tests/test_telegram.py` with a stand-in Bot API; the full suite. **Not checked against a real bot.**
+- **Next:** try it on a real phone. In `/remote`, a failed turn is still shown only in the window.
+
 ## 2026-12-31 — 15 harder eval tasks
 
 - **Why:** Qwen4 passed all 13 tasks, so the evals no longer showed where a model is weak.

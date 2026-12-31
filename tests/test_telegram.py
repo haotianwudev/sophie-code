@@ -19,8 +19,10 @@ class FakeAPI:
         self.sent.append((chat_id, text, reply_markup))
         return [{"message_id": len(self.sent)}]
 
-    def edit(self, chat_id, message_id, text):
-        self.edited.append((chat_id, message_id, text))
+    send_md = send
+
+    def mark_decided(self, chat_id, message_id, body, label):
+        self.edited.append((chat_id, message_id, body, label))
 
     def answer_callback(self, callback_id, text=""):
         self.answered.append((callback_id, text))
@@ -71,6 +73,7 @@ def test_message_turn_and_approval_buttons(settings, workspace):
     })
     assert bridge.pending is None
     assert api.answered[-1] == ("cb1", "approved")
+    assert "echo hi" in api.edited[-1][2] and api.edited[-1][3] == "approved"
     assert "Ran the command." in api.sent[-1][1]
 
 
@@ -79,33 +82,36 @@ def test_format_approval_handles_plan():
     assert "Plan:" in text and "1. Do X" in text
 
 
-def test_lock_enforces_single_owner_and_recovers_stale(tmp_path):
+def test_lock_first_process_wins_and_a_leftover_file_never_blocks(tmp_path):
     import os
+
     import pytest
+
     from sophie_code import telegram
+    from sophie_code.core.files import drop_lock, hold_lock
 
     home = tmp_path / "home"
-    lock_path = telegram.acquire_lock(home)
-    assert lock_path.is_file() and lock_path.read_text(encoding="utf-8").strip() == str(os.getpid())
+    home.mkdir()
+    lock = home / telegram.LOCK_FILE
+    # A window that was closed or crashed left its file, and its PID now belongs to another live program.
+    lock.write_text(str(os.getppid()), encoding="utf-8")
+    assert telegram.acquire_lock(home) == telegram.acquire_lock(home) == lock   # twice is fine
+    assert lock.read_text(encoding="utf-8") == str(os.getpid())
+    assert hold_lock(lock) is None                                              # nobody else gets it now
     telegram.release_lock(home)
-    assert not lock_path.exists()
+    assert not lock.exists()
 
-    # Stale PID is overwritten cleanly
-    lock_path.write_text("99999999", encoding="utf-8")
-    telegram.acquire_lock(home)
-    assert lock_path.read_text(encoding="utf-8").strip() == str(os.getpid())
-    telegram.release_lock(home)
-
-    # Active other PID is rejected
-    orig = telegram._pid_alive
-    telegram._pid_alive = lambda pid: pid == 123456
+    other = hold_lock(lock)   # another window has it
+    lock.write_text("123456", encoding="utf-8")
     try:
-        lock_path.write_text("123456", encoding="utf-8")
-        with pytest.raises(RuntimeError, match="already active"):
+        with pytest.raises(RuntimeError, match="already active.*123456"):
             telegram.acquire_lock(home)
+        telegram.release_lock(home)
+        assert lock.exists()   # not ours to remove
     finally:
-        telegram._pid_alive = orig
-        lock_path.unlink(missing_ok=True)
+        drop_lock(other)
+    telegram.acquire_lock(home)
+    telegram.release_lock(home)
 
 
 def test_remote_command_blocks_missing_token_and_attaches(settings, workspace, monkeypatch):
@@ -144,6 +150,7 @@ def test_remote_command_blocks_missing_token_and_attaches(settings, workspace, m
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fake-token")
     monkeypatch.setenv("SOPHIE_TELEGRAM_USER_ID", "42")
     monkeypatch.setattr("sophie_code.ui.remote.RemotePoller", StubPoller)
+    monkeypatch.setattr("sophie_code.ui.remote.TelegramAPI", lambda token: FakeAPI())
 
     async def go_toggle():
         async with app.run_test():
@@ -221,3 +228,121 @@ def test_bridge_without_a_project_never_autosaves(settings, workspace):
     bridge = TelegramBridge(agent, agent.graph.checkpointer, api, allowed_user_id=42)
     bridge.handle_update({"message": {"from": {"id": 42}, "chat": {"id": 1}, "text": "hello"}})
     assert "hi" in api.sent[-1][1] and not (settings.home / "projects").exists()
+
+
+def test_sophie_attaches_telegram_herself_and_the_answer_reaches_the_phone(settings, workspace, monkeypatch):
+    import asyncio
+    import time
+
+    from sophie_code import telegram
+    from sophie_code.ui.app import SophieApp
+
+    from .test_tui import _drive
+
+    api = FakeAPI()
+
+    class StubPoller:
+        def __init__(self, *a, **k):
+            self.alive = False
+
+        def start(self):
+            self.alive = True
+
+        def stop(self, timeout=2.0):
+            self.alive = False
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("SOPHIE_TELEGRAM_USER_ID", "42")
+    monkeypatch.setattr("sophie_code.ui.remote.RemotePoller", StubPoller)
+    monkeypatch.setattr("sophie_code.ui.remote.TelegramAPI", lambda token: api)
+    run = AIMessage(content="", tool_calls=[{"name": "command_run", "id": "r1", "args": {"command": "/remote on"}}])
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(),
+                        llm=scripted(run, AIMessage(content="Your phone is **connected**.")))
+    app = SophieApp(agent, agent.graph.checkpointer)
+    try:
+        asyncio.run(_drive(app, "connect my phone", answers=["y"]))   # she asks first
+        result = next(m.content for m in app.history(app.thread_id) if m.type == "tool")
+        assert "remote: ON" in result and app.remote_active
+        deadline = time.monotonic() + 5   # sends run in their own threads
+        while len([1 for chat, _, kb in api.sent if not kb]) < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        texts = {text for chat, text, _ in api.sent if chat == 42}
+        assert any("connected to this chat" in t for t in texts) and "Your phone is **connected**." in texts
+    finally:
+        telegram.release_lock(settings.home)
+
+
+def test_markdown_becomes_telegram_html():
+    from sophie_code.telegram_format import render
+
+    page = render("# Result & notes\n\n**Up _8%_**, `a<b`, $5 to $10, $\\sigma_t$ <script>\n\n- one\n  - two\n\n"
+                  "[web](https://x.y/?a=1&b=2) [page](research/rules.md) ![pic](https://x.y/p.png)\n\n```python\nx < 1\n```")
+    assert page == ["<b>Result &amp; notes</b>\n\n<b>Up <i>8%</i></b>, <code>a&lt;b</code>, $5 to $10, "
+                    "<code>\\sigma_t</code> &lt;script&gt;\n\n• one\n    • two\n\n"
+                    '<a href="https://x.y/?a=1&amp;b=2">web</a> page <a href="https://x.y/p.png">pic</a>\n\n'
+                    '<pre><code class="language-python">x &lt; 1</code></pre>']
+
+
+def test_tables_are_aligned_or_one_record_per_row():
+    from sophie_code.telegram_format import render
+
+    small = render("| Fund | Sharpe |\n|:--|--:|\n| SPY | 0.52 |\n| **AGG** | -1.1 |")[0]
+    assert small == "<pre>Fund  Sharpe\n────  ──────\nSPY     0.52\nAGG     -1.1</pre>"
+    wide = render("| Strategy | Annual return | Max drawdown |\n|---|---|---|\n| Put writing | 8.1% | -31% |")[0]
+    assert wide == "<b>Put writing</b>\nAnnual return: 8.1%\nMax drawdown: -31%"
+
+
+def test_long_answers_split_with_every_tag_closed():
+    import re
+
+    from sophie_code.telegram_format import LIMIT, plain, render
+
+    text = ("**bold** word " * 100 + "\n\n") * 5 + "```\n" + "line <x>\n" * 1500 + "```\n" + "- item 😀\n" * 900 + "\n" + "w" * 9000
+    pages = render(text)
+    assert len(pages) > 5
+    for page in pages:
+        assert len(plain(page).encode("utf-16-le")) // 2 <= LIMIT
+        tags = re.findall(r"<(/?)(\w+)", page)
+        assert sum(1 for close, _ in tags if close) * 2 == len(tags)
+    everything = "".join(plain(p) for p in pages)
+    assert everything.count("line <x>") == 1500 and everything.count("item 😀") == 900 and "w" * 9000 in everything
+    assert render("") == ["(empty response)"]
+
+
+def test_refused_formatting_is_sent_again_as_plain_text_and_other_failures_are_not():
+    import json
+
+    import httpx
+    import pytest
+
+    from sophie_code.telegram import TelegramAPI, TelegramError
+
+    calls = []
+
+    def answer(status):
+        def handler(req):
+            calls.append(json.loads(req.content))
+            bad = status != 200 and "parse_mode" in calls[-1]
+            return httpx.Response(status if bad else 200, json={"ok": not bad, "result": {"message_id": 1}}, request=req)
+        return TelegramAPI("t", client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+    answer(400).send_md(7, "**a** & b", reply_markup={"inline_keyboard": []})
+    assert [c["text"] for c in calls] == ["<b>a</b> &amp; b", "a & b"]
+    assert "parse_mode" not in calls[1] and "reply_markup" in calls[1]
+    calls.clear()
+    with pytest.raises(TelegramError):
+        answer(502).send_md(7, "**a**")   # it may have arrived: never twice
+    assert len(calls) == 1
+    calls.clear()
+    answer(200).mark_decided(7, 1, "**Approval needed**", "approved")
+    assert calls[0]["text"] == "<b>Approval needed</b>\n\n<b>— approved</b>"
+
+
+def test_approval_shows_the_diff_and_code_with_backticks():
+    from sophie_code.telegram_format import render
+
+    text = format_approval({"action_requests": [
+        {"name": "edit_file", "args": {"file_path": "a.md", "old_string": "x", "new_string": "```\ny"}},
+        {"name": "command_run", "args": {"command": "/remote on"}}]})
+    page = render(text)[0]
+    assert '<pre><code class="language-diff">-x\n+```\n+y</code></pre>' in page and "run <code>/remote on</code>" in page

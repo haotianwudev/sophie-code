@@ -22,7 +22,7 @@ The installer does three things:
 **Several windows at once** are fine: conversations, projects, the run store, datasets, settings, the wiki and
 proposals are shared, and every change to a shared file is made under a lock all windows honour, so no window
 loses another's change. Two windows running the same backtest spec: the second waits and reuses the first's
-result. Telegram stays with one window. One study is best driven from one window (its state is saved whole).
+result. Telegram belongs to one window at a time: the first to run `/remote on`. One study is best driven from one window (its state is saved whole).
 3. On Windows, adds a **SOPHIE shortcut to the Desktop**, which opens SOPHIE in Windows Terminal in
    the `-StartIn` folder.
 
@@ -232,7 +232,7 @@ commands included):
 | `/terminal [command]` | opens a new terminal window in the current folder, running the command and staying open: for sign-ins (`notebooklm login`, `gh auth login`) and anything interactive. SOPHIE can open one too (`open_terminal`, asks first) and checks the result when you say you are done |
 | `/wiki`, `/wiki lint\|index\|log\|search <q>\|links <path>` | LLM Wiki status, health lint, index rebuild, recent log, search, page link graph |
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|tag <project> <id>…\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
-| `/remote [on\|off\|status]` | attach Telegram directly to this live session (single-owner via `telegram.lock`) |
+| `/remote [on\|off\|status]` | attach Telegram to this live session; the first window to ask gets it, the others are told which one has it. SOPHIE can run it too (she asks first) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
 | `/model`, `/model <n>\|all\|<name> [provider]>` | numbered list of the models you can use now (the local server, OpenCode Zen's free models and a few major paid ones, DeepSeek when its key is set) with window and price; switch by number or name for this session |
 | `/think [on/off]` | show or switch thinking |
@@ -269,8 +269,9 @@ shown in `/project`, `/resume` and `/skills` too; anywhere else it is an ordinar
 the viewer", "switch to deepseek-v4.1-flash") and she uses the same commands: lists and status (`/model`,
 `/resume`, `/project`, `/skills`, `/papers`, `/help`) she runs at once; anything that changes something
 asks you first, like a file edit. A command that switches the model, the conversation or the project
-runs when her answer is finished. She never quits, changes the mode (ask / auto / plan), attaches
-Telegram or deletes a project: those stay yours. Her commands are saved with the conversation, marked
+runs when her answer is finished. She can connect your phone too
+("connect Telegram" runs `/remote on`). She never quits, changes the mode (ask / auto / plan) or deletes a
+project: those stay yours. Her commands are saved with the conversation, marked
 "run by SOPHIE".
 
 OpenCode's free models are meant for the OpenCode app: elsewhere they answer "Free usage limit
@@ -823,7 +824,11 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
 
 - **Projects:** add `--project "spx puts"` to work in a project from the phone: its folder, skills and
   progress, every conversation recorded in it, progress auto-saved after each turn (§12).
-- **Approvals** appear as inline tap buttons (`Approve` / `Reject` / `Auto`).
+- **From an open window:** `/remote on`, or ask SOPHIE to connect Telegram. Your phone gets a message, and from then on
+  that session's answers and approvals (`/remote off` ends it). One window has the bot at a time; closing it frees the bot.
+- **Answers are formatted:** bold, lists, links and code; a small table is aligned, a wide one becomes a short record per
+  row; pictures are links. A long answer is split between paragraphs.
+- **Approvals** appear as inline tap buttons (`Approve` / `Reject` / `Auto`), with the command, the diff or the plan above.
 - **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/wiki`).
 - Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.
 
