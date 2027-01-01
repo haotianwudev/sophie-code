@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.47.1: the to-do list goes away when the work is done
+
+- **Why:** the user saw the to-do panel stay after a project was done. Nothing ever hid it, except a new conversation.
+- When a turn ends, and on `/resume`, a list with every item done is hidden, and so is any list once the project is closed
+  (`app._put_away_todos`). A list with open items stays: work is left. The conversation keeps the list itself.
+- A model may also end with finished items not ticked off: `write_todos` now answers with what is still open, and closing a project says to tick it off or drop it.
+- **Verified:** `tests/test_ask.py`; the whole suite; `ruff --select F`. **Not run live** with a real model.
+- **Next:** none.
+
 ## 2027-01-01 — v0.47.0: models through Vercel AI Gateway, with a Token Pass
 
 - **Why:** the user's ask: endpoints that work with a Vercel Token Pass, with the token given to SOPHIE.

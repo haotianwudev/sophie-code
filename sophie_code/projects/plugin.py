@@ -232,6 +232,8 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
         out = f"Project {slug}: default skills {', '.join(p.skills) or 'none'}."
         if p.kind:
             out += f" Area {p.kind}, {p.state}. Result: {p.outcome or 'not written yet (outcome=)'}."
+        if to == "closed":
+            out += " Tick off or drop what is left on your to-do list."
         if step:
             out += " " + step_text(p, wiki_pages(), has_wiki()) + steps.template(step, p.study)
         elif new_area:

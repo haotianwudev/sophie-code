@@ -502,6 +502,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
                 self.info("  ? " + escape(" · ".join(text_of(m).splitlines()[:2])))
         state = self.agent.graph.get_state({"configurable": {"thread_id": tid}})
         self._todos(state.values.get("todos", []))
+        self._put_away_todos()
         last = next((m for m in reversed(state.values.get("messages", []))
                      if isinstance(m, AIMessage) and (getattr(m, "usage_metadata", None) or {}).get("input_tokens")), None)
         if last is not None:
@@ -1120,6 +1121,20 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         panel.update("\n".join(lines))
         panel.display = True
 
+    def _put_away_todos(self) -> None:
+        """Between turns the panel shows only work that is left: not a finished list, nor any list of a closed project."""
+        if all(map(progress.is_done, self.todos)) or self._project_closed():
+            self.query_one("#todos", Static).display = False
+
+    def _project_closed(self) -> bool:
+        from sophie_code.projects.store import ProjectError, ProjectStore
+
+        slug = getattr(self.agent.settings, "project", None) if self.agent is not None else None
+        try:
+            return bool(slug) and ProjectStore(self.agent.settings.home).get(slug).state == "closed"
+        except (ProjectError, OSError):
+            return False
+
     def _todos_moved(self, todos: list) -> None:
         """A to-do update while SOPHIE works: the panel, and a line in the transcript for each item it finished."""
         old = self.todos
@@ -1164,6 +1179,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self._pause(interrupt)
         else:
             self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
+            self._put_away_todos()
             self._mail_end("done")
             if self.after_turn:  # commands SOPHIE asked for (switch model, conversation, project)
                 self._remote_answer_last()
