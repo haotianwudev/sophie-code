@@ -25,7 +25,8 @@ NOTE_RULE = """
 
 ## Notes on finished items
 The user follows this list live. Update it as soon as one item is done, one item at a time, and give that item a `note`:
-one line on what it found or changed (a number, a file, a decision), only what you saw. Do not write "done"."""
+one line on what it found or changed (a number, a file, a decision), only what you saw. Do not write "done".
+Before your last answer, tick off what is done and drop what will not be done: an open item tells the user that work is left."""
 
 
 class Todo(TypedDict):
@@ -98,6 +99,8 @@ def _write_todos(runtime: ToolRuntime, todos: list[Todo]) -> Command:
     reply = f"Updated todo list to {new}"
     if bare := [t["content"] for t in ticked(runtime.state.get("todos") or [], new) if not t.get("note")]:
         reply += f"\nNo note on: {'; '.join(bare)}. Add one line on what it found with your next update."
+    if left := [t["content"] for t in new if not is_done(t)]:
+        reply += f"\nStill open: {'; '.join(left)}. Before your last answer, tick off each one that is done and drop those that will not be done."
     return Command(update={"todos": new, "messages": [ToolMessage(reply, tool_call_id=runtime.tool_call_id)]})
 
 

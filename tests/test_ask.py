@@ -10,6 +10,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from sophie_code.cli import run_once
 from sophie_code.core import ask, progress
 from sophie_code.core.agent import build_agent, reject
+from sophie_code.projects.store import ProjectStore
 from sophie_code.telegram import TelegramBridge
 from sophie_code.ui.app import SophieApp
 
@@ -323,6 +324,35 @@ def test_finished_items_stream_with_their_notes(settings, workspace, capsys):
     agent = make(settings, workspace, *replies)
     assert run_once(agent, "go", auto_approve=False, quiet=False) == 0
     assert "✔ 1/2 Check the data: 14 days are missing" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("last, state, shown", [("completed", "", False), ("in_progress", "", True),
+                                                ("in_progress", "active", True), ("in_progress", "closed", False)])
+def test_the_to_do_panel_goes_away_when_the_work_is_done(settings, workspace, last, state, shown):
+    if state:
+        ProjectStore(settings.home).create("alpha", str(workspace))
+        ProjectStore(settings.home).update("alpha", state=state)
+        settings = replace(settings, project="alpha", project_autosave=False)
+    agent = make(settings, workspace, todos(("Check", "completed", "ok"), ("Run", last, "ok")), AIMessage(content="done"))
+    app = SophieApp(agent, agent.graph.checkpointer)
+    during, move = [], app._todos_moved
+    app._todos_moved = lambda new: (move(new), during.append(app.query_one("#todos").display))
+
+    async def go():
+        async with app.run_test(size=(110, 40)) as pilot:
+            app.query_one("#prompt").value = "go"
+            await pilot.press("enter")
+            await until(pilot, lambda: len(app.history(app.thread_id)) == 4 and not app.running)
+            ended = app.query_one("#todos").display
+            app.query_one("#todos").display = not ended
+            said, info = [], app.info
+            app.info = lambda text, *a, **k: (said.append(text), info(text, *a, **k))[1]
+            app.resume(app.thread_id)
+            await until(pilot, lambda: any(t.startswith("resumed") for t in said))
+            return ended, app.query_one("#todos").display
+
+    assert asyncio.run(go()) == (shown, shown) and during == [True]
+    assert ("Still open: Run." in results(agent, app.thread_id, "write_todos")[-1]) == (last != "completed")
 
 
 def test_the_to_do_tool_the_prompt_names_exists(settings, workspace):

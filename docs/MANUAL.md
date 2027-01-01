@@ -197,6 +197,7 @@ the wiki and the data first, and asks one question at a time:
 
 **Progress.** For work with several steps SOPHIE keeps a to-do list above the prompt. Each item she finishes gets one line on what she
 found, in the list and in the conversation: `✔ 1/3 Check the data: 14 days are missing in 2019`.
+The list goes away at the end of the turn when every item is done, or when its project is closed. Open items stay: work is left.
 
 **Titles.** Like Claude Code, SOPHIE names each conversation with a short summary, such as "Fix median
 bug for even-length lists in stats.py".

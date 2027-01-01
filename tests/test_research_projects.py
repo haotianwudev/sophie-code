@@ -451,7 +451,8 @@ def test_a_weak_idea_closes_early_and_owes_only_what_it_did(home, tmp_path):
     save("plan", PLAN)
     save("step-results", RESULTS(1, 2))
     say(step=3)
-    assert not say(state="closed", outcome="Too small to pay the costs.").startswith("Error")
+    closed = say(state="closed", outcome="Too small to pay the costs.")
+    assert not closed.startswith("Error") and "to-do list" in closed
     pages = research.pages_by_project(research.wikis(settings, tmp_path))["idea"]
     assert [a for a, _ in check.project_gaps(ps.get("idea"), pages)] == ["no conclusions page in the wiki"]
 
