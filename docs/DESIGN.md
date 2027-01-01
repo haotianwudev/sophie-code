@@ -367,7 +367,7 @@ with `sophie_wiki_read`.
 - **Domain agents behind `task`.** About 35 data tools would crowd a 32k local context; behind
   `task` they cost one line per subagent, and the domain agent keeps its guarantees.
 - **DeepSeek through OpenCode Zen is the default model** (2026-12-29, the user's call, for cost); DeepSeek's own API stays a
-  provider of its own. It thinks at `max` effort (2026-12-31, the user's call; `providers.THINKING`, one entry per model family).
+  provider of its own. It thinks at its highest effort, `max`, unless the user tunes it (`/think <level>`, `SOPHIE_THINK_EFFORT`; 2027-01-01, the user's call; `providers.THINKING`, one entry per model family).
 - **Registries, not if/else chains**, for providers, search backends and commands.
 - **Plan mode as a tool plus a UI policy**, as in Claude Code, not a separate agent:
   `exit_plan_mode` reuses the approval flow, and the reminder rides on the user message so the

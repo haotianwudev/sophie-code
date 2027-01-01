@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.45.0: DeepSeek's thinking level can be tuned; the highest stays the default
+
+- **Why:** the user's call: "we can tune but by default highest". The level was fixed at `max`, and the screen said only "thinking on".
+- `SOPHIE_THINK_EFFORT` (`low`, `high`, `max`; empty or unknown = the highest), `/think low|high|max` for the session, `--think` at start.
+  A level chosen with `/think` survives `/upgrade`. `providers.THINKING` lists each family's levels, lowest first.
+- The banner, `/think`, `/model`, `/reload` and error reports name the level (`thinking on, max effort`).
+- **Verified:** the requests the `opencode` and `deepseek` providers send to a stand-in server carry `reasoning_effort: max` by default and nothing else
+  changed; `tests/test_parts.py`; the whole suite; `ruff --select F`. **Not run live** (no key where this was built).
+- **Next:** SOPHIE's own wiki page on models and settings should name `SOPHIE_THINK_EFFORT`.
+
 ## 2027-01-01 — v0.44.0: a clearer picture of the scheduled jobs
 
 - **Why:** the user's ask, to enhance the scheduler's UI.

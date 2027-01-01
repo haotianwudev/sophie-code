@@ -66,6 +66,7 @@ from sophie_code.core import progress
 from sophie_code.core.agent import PLAN_BLOCKED, PLAN_BLOCKED_MESSAGE, Agent, approve, build_agent, reject
 from sophie_code.ui.commands import COMMANDS, run_skill
 from sophie_code.core.messages import REMINDER, reasoning_of, text_of
+from sophie_code.models.providers import thinking_label
 from sophie_code.core.text import columns
 from sophie_code.tools import documents
 from sophie_code.core import command_bridge, titles, transcript
@@ -231,7 +232,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         a, s = self.agent, self.agent.settings
         lines = [
             f"  [b]cwd[/]     {escape(str(a.cwd))}",
-            f"  [b]model[/]   {s.provider}/{s.model}  [dim](thinking {'on' if s.think else 'off'})[/]",
+            f"  [b]model[/]   {s.provider}/{s.model}  [dim](thinking {thinking_label(s)})[/]",
             f"  [b]home[/]    {escape(str(s.home))}  [dim](settings: .env)[/]",
         ]
         lines += self._plugin_lines(a.plugins)
@@ -612,7 +613,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             return
         s = self.agent.settings
         names = ", ".join(p.name for p in self.agent.plugins) or "none"
-        self.info(f"reloaded · {s.provider}/{s.model} · thinking {'on' if s.think else 'off'} · plugins: {names}")
+        self.info(f"reloaded · {s.provider}/{s.model} · thinking {thinking_label(s)} · plugins: {names}")
         self.tell_model(f"/reload: settings re-read from .env; you now run as {s.provider}/{s.model} "
                         f"with plugins {names}. Settings you changed with config_set are in effect now.")
         for err in self.agent.plugin_errors:
@@ -643,8 +644,8 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self._status()
             return
         s = self.agent.settings
-        self.info(f"model → {s.provider}/{s.model} · thinking {'on' if s.think else 'off'}")
-        self.tell_model(f"/model or /think: you now run as {s.provider}/{s.model}, thinking {'on' if s.think else 'off'} "
+        self.info(f"model → {s.provider}/{s.model} · thinking {thinking_label(s)}")
+        self.tell_model(f"/model or /think: you now run as {s.provider}/{s.model}, thinking {thinking_label(s)} "
                         "(for this session; .env is unchanged unless the user asks you to make it the default).")
         self._status()
 
