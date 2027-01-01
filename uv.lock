@@ -4242,8 +4242,8 @@ dependencies = [
 
 [[package]]
 name = "sophie-pipeline-plugin"
-version = "0.1.0"
-source = { git = "https://github.com/haotianwudev/sophie-pipeline?subdirectory=plugin#a5cd7e980ed7b437b492791fde5bc54dcb92ed39" }
+version = "0.1.1"
+source = { git = "https://github.com/haotianwudev/sophie-pipeline?subdirectory=plugin#c2e52feaefea76248afd9fc0b2ab4f1124760ce3" }
 dependencies = [
     { name = "langchain-core" },
 ]
