@@ -45,8 +45,36 @@ def test_deepseek_thinks_at_max_effort_unless_thinking_is_off(monkeypatch, provi
     on = payload(model=model, think=True)
     assert "messages" in on and on["extra_body"] == {"thinking": {"type": "enabled"}, "reasoning_effort": "max"}
     assert payload(model=model, think=False)["extra_body"] == {"thinking": {"type": "disabled"}}
+    tuned = payload(model=model, think=True, effort="low")["extra_body"]
+    assert tuned["reasoning_effort"] == "low"
+    assert payload(model=model, think=True, effort="typo")["extra_body"]["reasoning_effort"] == "max"
     if provider == "opencode":   # other Zen models get nothing extra
         assert not payload(model="glm-5.3", think=True).get("extra_body")
+
+
+def test_thinking_level_from_the_env_and_its_label(monkeypatch):
+    from sophie_code.models.providers import efforts_of, thinking_label
+
+    monkeypatch.delenv("SOPHIE_THINK_EFFORT", raising=False)
+    s = Settings(provider="opencode", model="deepseek-v4.1-flash", think=True)
+    assert s.effort == "" and thinking_label(s) == "on, max effort"
+    monkeypatch.setenv("SOPHIE_THINK_EFFORT", "High")
+    assert thinking_label(Settings(provider="zen", model="deepseek-v4.1-flash", think=True)) == "on, high effort"
+    assert thinking_label(s.with_(think=False)) == "off"
+    local = Settings(provider="llamacpp", model="qwen4", think=True)
+    assert thinking_label(local) == "on" and efforts_of(local) == ()
+
+
+def test_think_command_sets_the_level():
+    from types import SimpleNamespace
+
+    said, built = [], []
+    s = Settings(provider="opencode", model="deepseek-v4.1-flash", think=True, effort="")
+    app = SimpleNamespace(agent=SimpleNamespace(settings=s), info=said.append, rebuild=lambda **kw: built.append(kw))
+    for arg in ("low", "on", "off", "", "medium"):
+        COMMANDS["/think"].run(app, arg)
+    assert built == [{"think": True, "effort": "low"}, {"think": True}, {"think": False}]
+    assert len(said) == 2 and "max effort" in said[0] and "low|high|max" in said[0]
 
 
 def test_provider_aliases():

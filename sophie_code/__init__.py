@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from sophie_code.core.agent import Agent, build_agent
     from sophie_code.extensions.plugins import PLUGIN_API, Plugin, PluginContext
 
-__version__ = "0.44.1"
+__version__ = "0.45.1"
 __all__ = ["Agent", "PLUGIN_API", "Plugin", "PluginContext", "Settings", "build_agent", "__version__"]
 
 # Loaded on first use: launch.py must run without any installed package, or an update could not replace them.

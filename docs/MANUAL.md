@@ -126,7 +126,7 @@ git diff | sophie -q -n "review this diff"                              # piped 
 | `--project NAME` | open a project at launch, in its folder |
 | `--auto-approve` | approve edits and shell without asking (with `-n`, gated calls are rejected unless this is set) |
 | `--model`, `--provider`, `--base-url` | choose the model (see §8) |
-| `--think on/off` | the model's thinking (default on; DeepSeek then thinks at its highest effort, `max`) |
+| `--think on/off/low/high/max` | the model's thinking (default on; DeepSeek at its highest effort, `max`); `low`, `high`, `max` set how hard DeepSeek thinks |
 | `--cwd DIR` | the workspace (default: current directory) |
 | `--plugin MODULE:ATTR` | load a plugin (repeatable); `--no-plugins` skips installed ones |
 | `--as-of YYYY-MM-DD` | point-in-time mode for data plugins; turns the shell off |
@@ -309,7 +309,7 @@ commands included):
 | `/upgrade [branch]` | get SOPHIE's newest code, from `main` or the branch you name, and restart on it, back in this conversation (§1) |
 | `/restart` | restart SOPHIE on the code in her folder, back in this conversation |
 | `/model`, `/model <n>\|all\|<name> [provider]>` | numbered list of the models you can use now (the local server, OpenCode Zen's free models and a few major paid ones, DeepSeek when its key is set) with window and price; switch by number or name for this session |
-| `/think [on/off]` | show or switch thinking. DeepSeek thinks at `max` effort when on; off gives faster, cheaper answers |
+| `/think [on/off/low/high/max]` | show or switch thinking, for this session. DeepSeek thinks at its highest effort, `max`, unless you pick a lower one (faster, cheaper); `SOPHIE_THINK_EFFORT` in `.env` keeps the choice |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
 | `/remember [text]` | add to memory; with no text, SOPHIE saves what it learned |
 | `/agents` | list subagents |
