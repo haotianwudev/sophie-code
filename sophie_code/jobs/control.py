@@ -45,7 +45,7 @@ def act(home: Path, name: str, action: str, who: str, day: str = "") -> str:
     job = _get(spec.load(home), name)
     store, now = Store(home), _now()
     if action == "run":
-        return _ask_run(store, job, who, day, now)
+        return _ask_run(store, job, who, day, now, spec.load(home))
     if action == "stop":
         return _stop(store, job, who, now)
     if action == "remove":
@@ -65,7 +65,7 @@ def act(home: Path, name: str, action: str, who: str, day: str = "") -> str:
     return said
 
 
-def _ask_run(store: Store, job: Job, who: str, day: str, now: datetime) -> str:
+def _ask_run(store: Store, job: Job, who: str, day: str, now: datetime, jobs: dict[str, Job] | None = None) -> str:
     if day:
         try:
             day = date.fromisoformat(day).isoformat()
@@ -88,7 +88,29 @@ def _ask_run(store: Store, job: Job, who: str, day: str, now: datetime) -> str:
             while add_due(db, job.name, day, at, "asked") is None:
                 at += timedelta(seconds=1)
         event(db, now, job.name, "asked", f"run for {day}", who)
-    return f"{job.name} starts for {day} within seconds, whatever its schedule, its hold or the jobs before it say."
+        chain = _queue_followers(db, jobs or {}, job.name, day, now, who)
+    then = f" Then, each after the jobs it waits for: {', '.join(chain)}." if chain else ""
+    return f"{job.name} starts for {day} within seconds, whatever its schedule, its hold or the jobs before it say.{then}"
+
+
+def _queue_followers(db, jobs: dict[str, Job], name: str, day: str, now: datetime, who: str, seen: set | None = None) -> list[str]:
+    """A run asked for brings the jobs after it for the same day, as a scheduled day does: each waits for the jobs it follows
+    (their newest result for that day), so a follower's older result for the day cannot let it start too early."""
+    seen = set() if seen is None else seen
+    out = []
+    for f in jobs.values():
+        if name not in f.after or f.scheduled or f.name in seen:
+            continue
+        seen.add(f.name)
+        if f.hold:
+            continue
+        if not db.execute("SELECT 1 FROM due WHERE job = ? AND asof = ? AND status IN ('waiting', 'running')", (f.name, day)).fetchone():
+            at = now
+            while add_due(db, f.name, day, at, "chain") is None:
+                at += timedelta(seconds=1)
+            event(db, now, f.name, "asked", f"run for {day}, after {name}", who)
+        out += [f.name, *_queue_followers(db, jobs, f.name, day, now, who, seen)]
+    return out
 
 
 def _stop(store: Store, job: Job, who: str, now: datetime) -> str:

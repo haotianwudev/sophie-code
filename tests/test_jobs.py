@@ -406,3 +406,31 @@ def test_an_open_window_runs_the_desk_and_tells_her_what_failed(settings, worksp
     on, notes = asyncio.run(go())
     assert on and "FAILED bad for 2026-12-30 (exit 3)" in notes[0]
     assert not desk_mod.running_somewhere(settings.home)   # the window closed
+
+
+def settle(f, result="ok", detail=""):
+    """End every running run with `result`, again and again, until nothing runs."""
+    while f.living:
+        for run in sorted(f.living):
+            f.end(result, detail, run)
+
+
+def test_a_run_asked_for_brings_the_chain_after_it_and_each_waits_for_its_own(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"), values=dict(after=["prices"]), record=dict(after=["values"]),
+              extra=dict(after=["prices"]))
+    f.to("2026-12-30T18:00")
+    settle(f)
+    assert f.status("record") == [("2026-12-30", "ok")]
+    said = control.act(home, "prices", "run", "user", "2026-12-30")   # the day again, e.g. its prices were late
+    assert "Then, each after the jobs it waits for: values, record, extra." in said
+    f.desk.step()
+    assert f.started[-1][0][1] == "prices" and f.status("record")[-1] == ("2026-12-30", "waiting")
+    assert "waiting for values" in report.board_text(home)   # not its older ok: the newest row of values counts
+    n = len(f.started)
+    f.end("failed", "prices not out")
+    assert len(f.started) == n   # nothing after prices starts
+    control.act(home, "prices", "run", "user", "2026-12-30")
+    f.desk.step()
+    settle(f)
+    assert sorted(c[0][1] for c in f.started[n:]) == ["extra", "prices", "record", "values"]
+    assert f.status("record")[-1] == ("2026-12-30", "ok") and f.status("extra")[-1] == ("2026-12-30", "ok")

@@ -4,6 +4,17 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.47.3: a run asked for brings the chain after it
+
+- **Why:** found on the user's desk: `/jobs run china-fresh 2026-12-31` queued only china-fresh. Its followers got no row for the day,
+  so nothing would start them when it succeeded, and one that still had an older `ok` for the day would not have waited for it.
+- `jobs/control.py` `_queue_followers`: asking for a run adds a waiting row (how `chain`) for the same day to every job after it, down
+  the whole chain (held ones left out); each then waits for the newest result of the jobs it follows, as on a scheduled day. The
+  answer names them.
+- **Verified:** `tests/test_jobs.py` (a chain done for a day, asked again: the followers wait, a failure holds them, a second ask
+  finishes all four); `uv run pytest -q`. MANUAL (`/jobs run`).
+- **Next:** the user's desk: china-fresh for 2026-12-31, asked again.
+
 ## 2027-01-01 — v0.47.2: Vercel is the default, and its key says it is Vercel's
 
 - **Why:** the user's calls: DeepSeek V4.1 Flash through Vercel AI Gateway (the Token Pass pays for it) is the default model, and the

@@ -805,7 +805,7 @@ the job once for approval; after that it runs by itself.
 |---|---|
 | `/jobs`, `/jobs <n>` | every job: how its last run went and for which day, why it waits, when it runs next; one job's history |
 | `/jobs log <name>` | the output of its newest run |
-| `/jobs run <name> [YYYY-MM-DD]` | runs it now, for that day (default: the last day it was due for) |
+| `/jobs run <name> [YYYY-MM-DD]` | runs it now, for that day (default: the last day it was due for); the jobs after it follow for the same day, each after the jobs it waits for |
 | `/jobs stop`, `hold`, `release`, `remove <name>` | ends a run · records its days but does not run them · lets it go on · takes it off the schedule |
 | `/jobs events [name]` | who did what and when; this list can only grow |
 | `/viewer jobs` | the same as a page: what needs you, every job day by day, what comes up in the next 7 days, each job's log and run times |
