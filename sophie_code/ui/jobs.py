@@ -5,20 +5,23 @@ A mixin of SophieApp (ui/app.py): it uses the app's state and methods directly."
 from __future__ import annotations
 
 import os
+import time
 
 from rich.markup import escape
 
-from sophie_code.jobs import spec
+from sophie_code.jobs import report, spec
 from sophie_code.jobs.desk import Desk, phone_alert
 from sophie_code.ui.guard import guarded
 
 JOBS_EVERY = 10  # seconds between tries to take the desk
+LOOK_EVERY = 3   # seconds between looks at the record for the status bar
 
 
 class JobsMixin:
     def _jobs_init(self) -> None:
         self.desk: Desk | None = None
         self._jobs_watched = False
+        self._jobs_seen: tuple[float, str] = (0.0, "")   # when the status bar last looked, and what it shows
 
     def _jobs_start(self) -> None:
         if not self._jobs_watched and os.environ.get("SOPHIE_JOBS", "1").strip() != "0":
@@ -30,6 +33,18 @@ class JobsMixin:
         if self.desk is not None:
             self.desk.stop()
             self.desk = None
+
+    def jobs_status(self) -> str:
+        """The status bar's word on the jobs, in every window: what needs the user, else what runs; nothing when all is well."""
+        if time.monotonic() - self._jobs_seen[0] > LOOK_EVERY:
+            try:
+                n = report.trouble(self.agent.settings.home)
+            except Exception:  # noqa: BLE001 - the record is busy: show what was there, never break the status bar
+                return self._jobs_seen[1]
+            bad = [f"{n[k]} {k}" for k in ("failed", "late") if n[k]]
+            text = f"[b red]jobs: {', '.join(bad)}[/] [dim](/jobs)[/]" if bad else f"[cyan]jobs: {n['running']} running[/]" if n["running"] else ""
+            self._jobs_seen = (time.monotonic(), text)
+        return self._jobs_seen[1]
 
     @guarded("ui")
     def _jobs_take(self) -> None:

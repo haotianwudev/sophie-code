@@ -39,7 +39,7 @@ def run(argv, home: Path) -> tuple[int, str]:
         return start(home)
     if a.do == "board":
         b = report.board(home)
-        bad = b["error"] or any(r["status"] in ("failed", "missed") or (r["late"] and r["status"] != "ok") for r in b["jobs"])
+        bad = b["error"] or any(map(report.in_trouble, b["jobs"]))
         return int(bool(bad)), report.board_text(home)
     if a.do == "events":
         return 0, "\n".join(f"{e['at']}  {e['job']}  {e['kind']}  {e['text']}  ({e['who']})" for e in report.events(home, a.name, a.lines)) or "nothing recorded yet"

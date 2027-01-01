@@ -109,7 +109,7 @@ def command(home: Path):
                 app.jobs_listing = [r["name"] for r in b["jobs"]]
                 app.pick_command = "/jobs" if b["jobs"] else None
                 if b["jobs"]:
-                    show_list(app, numbered([report.line(r) for r in b["jobs"]], "type a number for its history · /jobs log <n> · /jobs run <n>"))
+                    show_list(app, report.headline(b["jobs"]) + "\n" + numbered(report.lines(b["jobs"]), "type a number for its history · /jobs log <n> · /jobs run <n>"))
                 elif not b["error"]:
                     app.info("no jobs yet: ask me to schedule one, in plain words")
         except (JobError, TypeError, OSError) as exc:

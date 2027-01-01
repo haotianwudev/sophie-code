@@ -788,7 +788,7 @@ the job once for approval; after that it runs by itself.
 | `/jobs run <name> [YYYY-MM-DD]` | runs it now, for that day (default: the last day it was due for) |
 | `/jobs stop`, `hold`, `release`, `remove <name>` | ends a run · records its days but does not run them · lets it go on · takes it off the schedule |
 | `/jobs events [name]` | who did what and when; this list can only grow |
-| `/viewer jobs` | the same as a page |
+| `/viewer jobs` | the same as a page: what needs you, every job day by day, what comes up in the next 7 days, each job's log and run times |
 | `sophie jobs` (`-h`) | the same from a shell or another agent; `sophie jobs start` runs the jobs without a window |
 
 - **Days:** every trading day, the last one of the week, the first or last of the month, on a real exchange calendar (`XNYS`, `XSHG`, `XHKG`,
@@ -798,6 +798,7 @@ the job once for approval; after that it runs by itself.
   Jobs that share a lock word never run at the same time.
 - **Trouble:** retries, a time limit, a deadline, and files the run must have written. You get an alert in the window, and on the phone when
   Telegram is set up, when a job failed for good, is late or was missed. A success is silent.
+- **Status bar:** every window shows `jobs: 1 failed` (or late, or running) until that is solved, and nothing when all is well.
 - **SOPHIE closed or updated:** a job under way goes on and she finds its result. For days missed while she was closed, a job runs the
   latest one (default), all of them, or none (`catch_up`).
 
