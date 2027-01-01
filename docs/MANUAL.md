@@ -78,9 +78,10 @@ built-in default. In `.env`, put values containing spaces or backslashes in **si
 
 ## 3. Start the model
 
-SOPHIE defaults to **DeepSeek (`deepseek-v4.1-flash`) through OpenCode Zen**: put `OPENCODE_API_KEY` in `.env` and
-start her. It is hosted, so your prompts and the files she reads go to OpenCode and the host it uses for DeepSeek, and are
-billed to your key. An `.env` made before v0.31.1 still names its old provider: set `SOPHIE_PROVIDER=opencode` and
+SOPHIE defaults to **DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash`) through Vercel AI Gateway**, which a Vercel Token Pass
+pays for first: put `VERCEL_AI_GATEWAY_API_KEY` in `.env` and start her (Token Pass below). It is hosted, so your prompts and the
+files she reads go to Vercel and the host it uses for DeepSeek. OpenCode Zen (`SOPHIE_PROVIDER=opencode`, `OPENCODE_API_KEY`)
+was the default before v0.47.2. An `.env` made before v0.31.1 still names its old provider: set `SOPHIE_PROVIDER=opencode` and
 `SOPHIE_MODEL=deepseek-v4.1-flash` to switch. DeepSeek's own API still works: `SOPHIE_PROVIDER=deepseek`,
 `SOPHIE_MODEL=deepseek-flash` and `DEEPSEEK_API_KEY`.
 
@@ -327,8 +328,8 @@ commands included):
 | `ollama` | `--provider ollama --model qwen3.5:latest` | Sets `num_ctx` from `SOPHIE_NUM_CTX` |
 | `deepseek` | `--provider deepseek --model deepseek-flash` | DeepSeek's own API. Key: `DEEPSEEK_API_KEY` in `.env`; thinking is shown |
 | `gemini` | `--provider gemini --model gemini-4-hydrogen` | Google AI Studio. Key: `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in `.env`, from aistudio.google.com; billed to your AI Studio credit. `/model` lists the key's three newest Gemini models; the window comes from Google's list; thinking is shown. Aliases: `google`, `aistudio`. |
-| `opencode` (default) | `--model deepseek-v4.1-flash` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
-| `vercel` | `--provider vercel --model deepseek/deepseek-v4.1-flash` | Vercel AI Gateway, also with a Token Pass (below). Key: `AI_GATEWAY_API_KEY` in `.env` (or `VERCEL_OIDC_TOKEN`, which lasts 12 hours). Model ids are `creator/model`. Aliases: `ai-gateway`, `token-pass`. |
+| `opencode` | `--model deepseek-v4.1-flash` | OpenCode Zen. Key: `OPENCODE_API_KEY` in `.env`, else the OpenCode CLI's own login. Models, prices and windows: <https://opencode.ai/zen/v1/models>; free ones end in `-free`. Aliases: `zen`. |
+| `vercel` (default) | `--provider vercel --model deepseek/deepseek-v4.1-flash` | Vercel AI Gateway, also with a Token Pass (below). Key: `VERCEL_AI_GATEWAY_API_KEY` in `.env` (also read: `AI_GATEWAY_API_KEY`, Vercel's own name, and `VERCEL_OIDC_TOKEN`, which lasts 12 hours). Model ids are `creator/model`. Aliases: `ai-gateway`, `token-pass`. |
 | anything else | `--provider anthropic --model claude-sonnet-5-6` | Through LangChain's `init_chat_model` |
 
 **Vercel Token Pass.** The pass is a monthly allowance for a few open models (DeepSeek V4.1 Flash, GLM 5.3 and 5.4, Kimi K3 and
@@ -336,7 +337,7 @@ K3.1 Pro, Amazon Ergo 1.0) through Vercel AI Gateway. To use it:
 
 1. In the Vercel dashboard, under AI Gateway, create an API key for the team that has the pass.
 2. Give it to SOPHIE ("here is my Vercel key: … , use DeepSeek on it as the main model"), or write it in `.env` yourself:
-   `AI_GATEWAY_API_KEY=…`, `SOPHIE_PROVIDER=vercel`, `SOPHIE_MODEL=deepseek/deepseek-v4.1-flash`. Then `/reload`.
+   `VERCEL_AI_GATEWAY_API_KEY=…`, `SOPHIE_PROVIDER=vercel`, `SOPHIE_MODEL=deepseek/deepseek-v4.1-flash`. Then `/reload`.
 3. `/model` now lists the pass's models and, under the list, what is left on the pass. `sophie --check` shows it too.
    The price after "else" is what the gateway charges when the pass does not pay.
 
@@ -346,7 +347,7 @@ why, and you pick another model with `/model`. The pass's rules and models: <htt
 
 **Choosing a model.** `/model` shows a short numbered list: the local llama.cpp server if it runs,
 the three newest Gemini models when `GEMINI_API_KEY` is set, DeepSeek's own API models when
-`DEEPSEEK_API_KEY` is set, the Token Pass models when `AI_GATEWAY_API_KEY` is set, and five major paid OpenCode Zen models when you have a Zen key (DeepSeek V4.1 Flash, GLM 5.3,
+`DEEPSEEK_API_KEY` is set, the Token Pass models when `VERCEL_AI_GATEWAY_API_KEY` is set, and five major paid OpenCode Zen models when you have a Zen key (DeepSeek V4.1 Flash, GLM 5.3,
 Kimi K3.1 Pro, Claude Sonnet 5.6, GPT-6.2 Sol; `SOPHIE_MODELS=<id>,<id>` picks your own), each with its window and price per 1M tokens, and the
 model in use marked. Type a number right after the list to switch for this session; ask SOPHIE
 ("make gemini-4-hydrogen the default") to keep it. `/model all` lists everything: every Gemini, Vercel and Zen

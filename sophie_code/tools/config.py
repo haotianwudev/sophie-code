@@ -61,7 +61,7 @@ RECIPES = """How to set things up (then the user runs /reload):
   model: SOPHIE_PROVIDER=opencode and SOPHIE_MODEL=<model id>. Ids, prices and windows are listed at
   https://opencode.ai/zen/v1/models (web_fetch it); free models end in -free, e.g. flint-v1.1-free.
   The context window is read from that list, nothing to set.
-- Vercel AI Gateway, also for a Vercel Token Pass: AI_GATEWAY_API_KEY=<key>, SOPHIE_PROVIDER=vercel, SOPHIE_MODEL=<creator/model>,
+- Vercel AI Gateway, also for a Vercel Token Pass: VERCEL_AI_GATEWAY_API_KEY=<key>, SOPHIE_PROVIDER=vercel, SOPHIE_MODEL=<creator/model>,
   e.g. deepseek/deepseek-v4.1-flash. /model lists the models the pass pays for and what is left on it. When the pass is used up, or
   for any other model, a standard key goes on with the team's paid gateway credits; a key made with "Restrict to Token Pass only" never does.
 - Gemini (Google AI Studio): GEMINI_API_KEY=<key>, SOPHIE_PROVIDER=gemini, SOPHIE_MODEL=<id> (/model

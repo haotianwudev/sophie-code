@@ -12,11 +12,11 @@ care that LangChain's generic factory does not give them:
 - `gemini` (aliases: google, google_genai, aistudio): Google AI Studio's Gemini API through
   langchain-google-genai. The key comes from SOPHIE_API_KEY, GEMINI_API_KEY or GOOGLE_API_KEY; each
   model's window from Google's own model list. Thinking is shown when SOPHIE_THINK is on.
-- `opencode` (the default, with DeepSeek; aliases: zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, including its free
+- `opencode` (aliases: zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, including its free
   `*-free` models. The key comes from SOPHIE_API_KEY, OPENCODE_API_KEY, or the OpenCode CLI's own login;
   each model's context window comes from Zen's public catalog.
-- `vercel` (aliases: ai-gateway, token-pass): Vercel AI Gateway's OpenAI-compatible API. A Vercel Token Pass pays for its
-  featured models (TOKEN_PASS_MODELS) first. The key comes from SOPHIE_API_KEY, AI_GATEWAY_API_KEY or VERCEL_OIDC_TOKEN.
+- `vercel` (the default, with DeepSeek V4.1 Flash; aliases: ai-gateway, token-pass): Vercel AI Gateway's OpenAI-compatible API. A Vercel Token Pass pays for its
+  featured models (TOKEN_PASS_MODELS) first. The key comes from SOPHIE_API_KEY, VERCEL_AI_GATEWAY_API_KEY, AI_GATEWAY_API_KEY or VERCEL_OIDC_TOKEN.
 
 Every other name is passed to LangChain's `init_chat_model` (anthropic, openai, deepseek, groq,
 google_genai, ...), so any provider LangChain knows works once its package is installed.
@@ -240,7 +240,7 @@ def _opencode(s: Settings) -> BaseChatModel:
     """OpenCode Zen (OpenAI-compatible). Free models end in -free; `/model` shows the window."""
     key = opencode_key(s)
     if not key:
-        raise RuntimeError("OpenCode Zen (the default) needs a key: OPENCODE_API_KEY in ~/sophie-code-cache/.env, or log "
+        raise RuntimeError("OpenCode Zen needs a key: OPENCODE_API_KEY in ~/sophie-code-cache/.env, or log "
                            "in with the OpenCode CLI (`opencode auth login`). "
                            "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     url = s.base_url or ZEN_URL
@@ -261,10 +261,12 @@ TOKEN_PASS_MODELS = ("deepseek/deepseek-v4.1-flash", "zai/glm-5.4", "zai/glm-5.3
 
 
 def vercel_key(s: Settings) -> str | None:
-    """SOPHIE_API_KEY, then AI_GATEWAY_API_KEY, then VERCEL_OIDC_TOKEN (`vercel env pull`; good for 12 hours)."""
+    """SOPHIE_API_KEY, then VERCEL_AI_GATEWAY_API_KEY (SOPHIE's own name, so the key says whose it is), then
+    AI_GATEWAY_API_KEY (the name Vercel's own tools use), then VERCEL_OIDC_TOKEN (`vercel env pull`; good for 12 hours)."""
     import os
 
-    return s.api_key or os.environ.get("AI_GATEWAY_API_KEY") or os.environ.get("VERCEL_OIDC_TOKEN") or None
+    return (s.api_key or os.environ.get("VERCEL_AI_GATEWAY_API_KEY") or os.environ.get("AI_GATEWAY_API_KEY")
+            or os.environ.get("VERCEL_OIDC_TOKEN") or None)
 
 
 @cache
@@ -321,8 +323,9 @@ def _vercel(s: Settings) -> BaseChatModel:
     pass first, so no routing is sent. No temperature either: some of its models refuse one."""
     key = vercel_key(s)
     if not key:
-        raise RuntimeError("Vercel AI Gateway needs a key: AI_GATEWAY_API_KEY in ~/sophie-code-cache/.env (Vercel dashboard, "
-                           "AI Gateway, API keys; \"Restrict to Token Pass only\" there means it can never spend more than the pass)")
+        raise RuntimeError("Vercel AI Gateway needs a key: VERCEL_AI_GATEWAY_API_KEY in ~/sophie-code-cache/.env (Vercel dashboard, "
+                           "AI Gateway, API keys; \"Restrict to Token Pass only\" there means it can never spend more than the pass). "
+                           "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     url = s.base_url or VERCEL_URL
     entry = vercel_catalog(url).get(s.model, {})
     llm = _chat_openai_compatible()(model=s.model, base_url=url, api_key=key, stream_usage=True, timeout=600,

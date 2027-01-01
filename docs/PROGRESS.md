@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+
+## 2027-01-01 — v0.47.2: Vercel is the default, and its key says it is Vercel's
+
+- **Why:** the user's calls: DeepSeek V4.1 Flash through Vercel AI Gateway (the Token Pass pays for it) is the default model, and the
+  key has a name that says it is Vercel's.
+- `config.py`: the defaults are `SOPHIE_PROVIDER=vercel`, `SOPHIE_MODEL=deepseek/deepseek-v4.1-flash`; a new `.env` gets
+  `VERCEL_AI_GATEWAY_API_KEY=`. `models/providers.py` `vercel_key`: `VERCEL_AI_GATEWAY_API_KEY` first, then `AI_GATEWAY_API_KEY`
+  (Vercel's own tools use it, so a key set that way still works), then `VERCEL_OIDC_TOKEN`. Without a key the error names the new
+  key and the local model, as OpenCode's did. OpenCode Zen stays a provider (`--provider opencode`).
+- An `.env` that names `SOPHIE_PROVIDER=opencode` keeps it: the default only applies where nothing is set.
+- **Verified:** `tests/test_vercel.py` (the new name wins over the old one), `tests/test_parts.py` (the default, the error without a key);
+  `uv run pytest -q`. MANUAL, README, DESIGN (decisions) and SOPHIE's wiki (`how-it-works/models`, which lacked Vercel; `architecture`,
+  `core-internals`).
+- **Next:** on the user's machine, the key in `.env`, then `sophie --check` and `/model`.
+
 ## 2027-01-01 — v0.47.1: the to-do list goes away when the work is done
 
 - **Why:** the user saw the to-do panel stay after a project was done. Nothing ever hid it, except a new conversation.

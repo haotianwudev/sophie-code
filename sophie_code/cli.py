@@ -166,7 +166,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("-q", "--quiet", action="store_true", help="with -n or piped input: print only the answer")
     p.add_argument("--cwd", default=None, help="workspace root (default: current directory)")
     p.add_argument("--model", default=None, help="model name (default: $SOPHIE_MODEL or deepseek-v4.1-flash)")
-    p.add_argument("--provider", default=None, help="opencode (default), vercel, llamacpp, ollama, anthropic, openai, deepseek, ...")
+    p.add_argument("--provider", default=None, help="vercel (default), opencode, llamacpp, ollama, anthropic, openai, deepseek, ...")
     p.add_argument("--base-url", default=None, help="endpoint for OpenAI-compatible providers")
     p.add_argument("--think", choices=("on", "off", "low", "high", "max"), default=None,
                    help="model thinking (default on, DeepSeek at high); low, high, max: how hard DeepSeek thinks")

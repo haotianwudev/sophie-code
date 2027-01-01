@@ -1,7 +1,7 @@
 """Chat models: a provider registry, the built-in providers, and local-server autostart.
 
     registry.py   Provider, register, resolve, build_model, check_model
-    providers.py  opencode (default), vercel, llamacpp, ollama, deepseek, gemini; sampling presets; reasoning-keeping ChatOpenAI
+    providers.py  vercel (default), opencode, llamacpp, ollama, deepseek, gemini; sampling presets; reasoning-keeping ChatOpenAI
     server.py     ensure_server: start SOPHIE_SERVER_CMD when the local server is down
 """
 

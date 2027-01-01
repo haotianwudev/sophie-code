@@ -366,9 +366,10 @@ with `sophie_wiki_read`.
   dangling tool calls after an interrupt, HITL, skills, memory. SOPHIE stays a thin shell.
 - **Domain agents behind `task`.** About 35 data tools would crowd a 32k local context; behind
   `task` they cost one line per subagent, and the domain agent keeps its guarantees.
-- **DeepSeek through OpenCode Zen is the default model** (2026-12-29, the user's call, for cost); DeepSeek's own API stays a
+- **DeepSeek V4.1 Flash through Vercel AI Gateway is the default model** (2027-01-01, the user's call: the Token Pass pays for it;
+  OpenCode Zen was the default from 2026-12-29, for cost, and stays a provider). DeepSeek's own API stays a
   provider of its own. It thinks at `high` effort (`max` for a day, then back), unless the user tunes it (`/think <level>`, `SOPHIE_THINK_EFFORT`; 2027-01-01, the user's call; `providers.THINKING`, one entry per model family).
-- **Vercel Token Pass through a provider of its own, `vercel`** (2027-01-01, the user's ask). Vercel picks what pays; SOPHIE sends no routing.
+- **Vercel Token Pass through a provider of its own, `vercel`** (2027-01-01, the user's ask); its key is `VERCEL_AI_GATEWAY_API_KEY`, a name that says whose it is (`AI_GATEWAY_API_KEY` is read too). Vercel picks what pays; SOPHIE sends no routing.
   A hard cap is the key's own "Restrict to Token Pass only", not a SOPHIE setting.
 - **Registries, not if/else chains**, for providers, search backends and commands.
 - **Plan mode as a tool plus a UI policy**, as in Claude Code, not a separate agent:

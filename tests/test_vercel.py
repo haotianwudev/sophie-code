@@ -21,20 +21,22 @@ MODELS = {
 
 @pytest.fixture(autouse=True)
 def gateway(monkeypatch):
-    for k in ("SOPHIE_API_KEY", "SOPHIE_BASE_URL", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "SOPHIE_MODELS"):
+    for k in ("SOPHIE_API_KEY", "SOPHIE_BASE_URL", "VERCEL_AI_GATEWAY_API_KEY", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "SOPHIE_MODELS"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(providers, "vercel_catalog", lambda url=providers.VERCEL_URL: MODELS)
 
 
 def test_the_key_and_where_it_goes(monkeypatch):
     s = Settings(provider="token-pass", model=FLASH)
-    with pytest.raises(RuntimeError, match="AI_GATEWAY_API_KEY"):
+    with pytest.raises(RuntimeError, match="VERCEL_AI_GATEWAY_API_KEY"):
         build_model(s)
     monkeypatch.setenv("VERCEL_OIDC_TOKEN", "oidc")
     assert build_model(s).openai_api_key.get_secret_value() == "oidc"
     monkeypatch.setenv("AI_GATEWAY_API_KEY", "key")
     llm = build_model(s)
     assert llm.openai_api_key.get_secret_value() == "key" and str(llm.openai_api_base) == "https://ai-gateway.vercel.sh/v1"
+    monkeypatch.setenv("VERCEL_AI_GATEWAY_API_KEY", "own")  # SOPHIE's own name comes first
+    assert build_model(s).openai_api_key.get_secret_value() == "own"
     assert resolve("ai-gateway").name == "vercel" and llm.profile["max_input_tokens"] == 900_000
     assert build_model(s.with_(model="zai/unlisted")).profile["max_input_tokens"] == 128_000
 
