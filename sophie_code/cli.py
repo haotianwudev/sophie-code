@@ -23,7 +23,7 @@ from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from sophie_code import __version__
+from sophie_code import __version__, launch
 from sophie_code.core.agent import Agent, approve, build_agent, reject
 from sophie_code.core.ask import Pause
 from sophie_code.core.mailbox import Mailbox, open_mailbox
@@ -216,6 +216,10 @@ def main(argv=None) -> int:
 def _main(args) -> int:
     if args.as_of:
         date.fromisoformat(args.as_of)  # fail early on a bad date
+    back = launch.came_back()  # after /update or /restart: the window that was open
+    if back:
+        args.project, args.cwd, args.resume, args.continue_ = back.get("project"), back.get("cwd"), back.get("thread"), False
+        args.auto_approve = back.get("mode") == "auto"
     init_home(resolve_home())  # before Settings(): its defaults read the .env just loaded
     settings = Settings().with_(
         model=args.model,
@@ -223,7 +227,7 @@ def _main(args) -> int:
         base_url=args.base_url,
         think=None if args.think is None else args.think == "on",
         entry_point_plugins=False if args.no_plugins else None,
-    )
+    ).with_(**back.get("settings", {}))
     project_folder = None
     if args.project:
         from sophie_code.projects.store import ProjectStore
@@ -282,7 +286,7 @@ def _main(args) -> int:
     resume = args.resume
     if args.continue_ and not resume:
         resume = next(iter(recent_threads(checkpointer, 1)), None)
-    run_tui(None, checkpointer, auto_approve=args.auto_approve, resume=resume, builder=builder, cwd=cwd)
+    run_tui(None, checkpointer, auto_approve=args.auto_approve, resume=resume, builder=builder, cwd=cwd, back=back)
     return 0
 
 

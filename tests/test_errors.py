@@ -72,7 +72,7 @@ def test_tui_reports_a_failed_turn_and_the_model_recovers(settings, workspace, m
             for _ in range(100):
                 await pilot.pause(0.05)
                 msgs = app.history(app.thread_id)
-                if msgs and isinstance(msgs[-1], AIMessage) and "Recovered" in msgs[-1].content:
+                if not app.running and msgs and isinstance(msgs[-1], AIMessage) and "Recovered" in msgs[-1].content:
                     break
             return app.history(app.thread_id), app.recover_tries, app.is_running
 

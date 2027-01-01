@@ -178,6 +178,16 @@ def _reload(app, arg):
     app.reload()
 
 
+@command("/update", "", "get SOPHIE's newest code and restart on it, back in this conversation", group="Session")
+def _update(app, arg):
+    app.update_now()
+
+
+@command("/restart", "", "restart SOPHIE on the code on disk, back in this conversation", group="Session")
+def _restart(app, arg):
+    app.restart_now()
+
+
 def tell(app, note: str) -> None:
     """Leave the model a note about what a command did (ui/app.py tell_model); test fakes may lack it."""
     if hasattr(app, "tell_model"):

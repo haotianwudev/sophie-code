@@ -28,6 +28,18 @@ result. Telegram belongs to one window at a time: the first to run `/remote on`.
 
 `~/.local/bin` must be on PATH. Then type `sophie` in any terminal.
 
+**New code.** SOPHIE looks for new code on GitHub, and in her own folder, 20 seconds after she starts and every 30 minutes.
+When there is some, the status bar says `new code: /update`.
+- **`/update`** lists what is new, restarts her on it and comes back to the same conversation, project, mode and unsent text, and
+  Telegram if it was on. A turn that is running finishes first. You can send `/update` from the phone too.
+- **Let her do it:** set `SOPHIE_UPDATE=auto` in `.env`. She then restarts by herself once the window has been idle for five minutes with
+  nothing typed. `notify` (the default) only says so; `off` looks only when you ask.
+- **`/restart`** starts her again on the code in her folder as it is, also changes that are not committed yet.
+- **If the new code does not start,** she goes back to the version she had and says why. Uncommitted changes in the folder are kept. She does not
+  pull when your own commits or uncommitted changes are in the way, and says which file it is.
+- **If packages changed** while another SOPHIE window or a job uses them, Windows may refuse to replace them. She says so; `/update` tries again.
+- It works when she was started with the `sophie` launcher or the shortcut. The first time, close her and start her again once.
+
 ## 2. Your SOPHIE folder
 
 On first run SOPHIE creates **`~/sophie-code-cache/`** (set `SOPHIE_HOME` to move it). Everything
@@ -286,6 +298,8 @@ commands included):
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|tag <project> <id>…\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram to this live session; the first window to ask gets it, the others are told which one has it. SOPHIE can run it too (she asks first) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
+| `/update` | get SOPHIE's newest code and restart on it, back in this conversation (§1) |
+| `/restart` | restart SOPHIE on the code in her folder, back in this conversation |
 | `/model`, `/model <n>\|all\|<name> [provider]>` | numbered list of the models you can use now (the local server, OpenCode Zen's free models and a few major paid ones, DeepSeek when its key is set) with window and price; switch by number or name for this session |
 | `/think [on/off]` | show or switch thinking. DeepSeek thinks at `max` effort when on; off gives faster, cheaper answers |
 | `/init` | have SOPHIE write an `AGENTS.md` for this project |
@@ -919,7 +933,7 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
   ("Got it. SOPHIE is working: 12 min, 40 steps so far, now running execute."). She reads it at her next step; if it
   asks something, she answers in a few sentences before going on, and that reply comes to the phone. `/status` says the
   same at any time. If the task is interrupted, fails or ends without an answer, the phone is told.
-- **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/wiki`).
+- **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/update`, `/wiki`).
 - Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.
 
 ## 16. When something goes wrong

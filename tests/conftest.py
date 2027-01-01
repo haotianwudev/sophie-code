@@ -71,6 +71,7 @@ def no_browser(monkeypatch):
     opened: list[str] = []
     monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url) or True)
     monkeypatch.setenv("SOPHIE_VIEWER_ON_START", "0")
+    monkeypatch.setenv("SOPHIE_UPDATE", "off")  # never ask git or GitHub about the real checkout
     return opened
 
 
