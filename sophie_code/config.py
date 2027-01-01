@@ -93,7 +93,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
         ("SOPHIE_ASK_TIMEOUT", "10", "minutes SOPHIE waits for an answer to her question before she takes the option she suggested; 0 = wait until you answer"),
         ("SOPHIE_JOBS", "1", "1 = an open SOPHIE window runs the scheduled jobs (/jobs), 0 = this one never does"),
-        ("SOPHIE_UPDATE", "notify", "new SOPHIE code: notify = say so in the status bar (/update restarts on it), auto = also restart on it by herself when idle, off = only look on /update"),
+        ("SOPHIE_UPDATE", "notify", "new SOPHIE code: notify = say so in the status bar (/upgrade restarts on it), auto = also restart on it by herself when idle, off = only look on /upgrade"),
         ("SOPHIE_NLM_MAX_NOTEBOOKS", "80", "cap on NotebookLM notebooks; nlm_create refuses at it, nlm_purge lists what can go"),
     ]),
     ("Quant research", [

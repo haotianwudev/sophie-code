@@ -164,7 +164,7 @@ def test_update_leaves_and_comes_back_to_the_same_conversation(settings, workspa
             app.submit("hi")
             await _wait(pilot, lambda: not app.running)
             app.set_mode("plan")
-            app.slash("/update")
+            app.slash("/upgrade")
             app.query_one("#prompt").value = "half a question"
             await _wait(pilot, lambda: app._exit)
 
@@ -238,7 +238,7 @@ def test_notify_says_it_once_and_without_the_launcher_it_says_how(settings, work
             app.info = lambda text, cls="info": said.append(text)
             app._update_found(NEWS)
             app._update_found(NEWS)
-            assert len(said) == 1 and "/update" in said[0] and "/update" in app.update_status()
+            assert len(said) == 1 and "/upgrade" in said[0] and "/upgrade" in app.update_status()
             app.restart_now()
             assert "launcher" in said[-1] and not app._update_due
 

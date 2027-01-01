@@ -1,8 +1,8 @@
 """New code for a running SOPHIE: notice it, restart on it, and carry on in the same conversation.
 
-/update gets the newest code and restarts; /restart restarts on what is on disk. SOPHIE_UPDATE in .env: `notify` (default)
+/upgrade gets the newest code and restarts; /restart restarts on what is on disk. SOPHIE_UPDATE in .env: `notify` (default)
 looks now and then and says so in the status bar, `auto` also restarts by herself once the window has been idle for a
-while, `off` only looks on /update. The restart itself is launch.py's job. core/update.py asks git.
+while, `off` only looks on /upgrade. The restart itself is launch.py's job. core/update.py asks git.
 
 A mixin of SophieApp (ui/app.py): it uses the app's state and methods directly."""
 
@@ -23,7 +23,7 @@ LOOK_AGAIN = 5 * 60   # after a look that failed (no network yet when the comput
 TICK = 5
 IDLE = 5 * 60         # how long nothing happens in the window before an automatic restart
 SHOWN = 8             # commits listed
-NO_LAUNCHER = ("I cannot restart myself here: start me with the `sophie` launcher or `python -m sophie_code`, and /update works.")
+NO_LAUNCHER = ("I cannot restart myself here: start me with the `sophie` launcher or `python -m sophie_code`, and /upgrade works.")
 
 
 class UpdateMixin:
@@ -65,23 +65,23 @@ class UpdateMixin:
             self._update_told = news.target
             auto = self._update_policy() == "auto" and launch.request_file is not None
             self.info(f"new code for SOPHIE ({self._commits(len(news.local + news.remote))}): "
-                      + ("I restart on it when this window is idle, or now with /update" if auto else "/update restarts me on it"))
+                      + ("I restart on it when this window is idle, or now with /upgrade" if auto else "/upgrade restarts me on it"))
         self._status()
 
     def _update_waiting(self) -> bool:
         return self.news.ready and self.news.target != self._update_skip
 
     def update_status(self) -> str:
-        return "[b yellow]new code: /update[/]" if self._update_waiting() else ""
+        return "[b yellow]new code: /upgrade[/]" if self._update_waiting() else ""
 
     @staticmethod
     def _commits(n: int) -> str:
         return f"{n} change{'' if n == 1 else 's'}"
 
-    # ------------------------------------------------------------------ /update and /restart
+    # ------------------------------------------------------------------ /upgrade and /restart
 
     def update_now(self, phone: bool = False) -> None:
-        """/update: look, show what is new, and restart on it. phone: it was sent from Telegram, so the answer goes there too."""
+        """/upgrade: look, show what is new, and restart on it. phone: it was sent from Telegram, so the answer goes there too."""
         self.info("looking for new code…")
         self.background(lambda: update.look(update.running()), lambda news: self._update_show(news, phone))
 
@@ -164,7 +164,7 @@ class UpdateMixin:
             self._update_due, self._update_skip = "", self.news.target
             said = f"the code on disk does not start, so I stay on the one I run: {update.last_line(out)}"
             self.info(escape(said), "error")
-            self.tell_model(f"/{kind}: {said}")
+            self.tell_model(f"/{'upgrade' if kind == 'update' else kind}: {said}")
             self._remote_notice(said)
             self._status()
             return

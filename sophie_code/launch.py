@@ -1,7 +1,7 @@
 """`python -m sophie_code`: keeps SOPHIE's window open while she restarts on new code.
 
 Python and Windows cannot replace code and packages that are in use, so an interactive SOPHIE runs as the child of this
-small process. To restart (/update, /restart, SOPHIE_UPDATE=auto) the child writes what to come back to into the request
+small process. To restart (/upgrade, /restart, SOPHIE_UPDATE=auto) the child writes what to come back to into the request
 file and exits by itself. This process then pulls, syncs the packages, checks that the new code starts, and runs
 a new child in the same terminal, which reads the file and carries on (ui/update.py). No process is ever killed.
 
@@ -118,7 +118,7 @@ def prepare(state: dict, repo: Path = update.REPO) -> dict:
     synced, out = sync(repo)
     if not synced:
         problems.append("some packages were not updated, often because another SOPHIE window or a job is using them; "
-                        f"/update tries again ({update.last_line(out)})")
+                        f"/upgrade tries again ({update.last_line(out)})")
     ok, out = check(repo)
     if not ok:
         skip = new

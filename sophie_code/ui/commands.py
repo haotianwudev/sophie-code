@@ -178,7 +178,7 @@ def _reload(app, arg):
     app.reload()
 
 
-@command("/update", "", "get SOPHIE's newest code and restart on it, back in this conversation", group="Session")
+@command("/upgrade", "", "get SOPHIE's newest code and restart on it, back in this conversation", group="Session")
 def _update(app, arg):
     app.update_now()
 

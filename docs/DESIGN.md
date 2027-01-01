@@ -234,7 +234,7 @@ sophie_code/
   core/               the agent: build_agent (model + tools + plugins + middleware + approvals), prompts,
                       threads and titles, mid-turn messages, other agents' messages, questions to the user, to-do progress,
                       errors and recovery, transcripts, command bridge
-  launch.py           `python -m sophie_code`: the small parent process that restarts SOPHIE on new code (/update)
+  launch.py           `python -m sophie_code`: the small parent process that restarts SOPHIE on new code (/upgrade)
   cli_send.py         `sophie send`: a message from another agent to a running SOPHIE
   models/             providers (registry), context windows, the helper model, the /model list, server autostart
   tools/              web, documents, images, read-only SQL, SOPHIE's own settings, commands, terminal windows

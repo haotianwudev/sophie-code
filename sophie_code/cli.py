@@ -216,7 +216,7 @@ def main(argv=None) -> int:
 def _main(args) -> int:
     if args.as_of:
         date.fromisoformat(args.as_of)  # fail early on a bad date
-    back = launch.came_back()  # after /update or /restart: the window that was open
+    back = launch.came_back()  # after /upgrade or /restart: the window that was open
     if back:
         args.project, args.cwd, args.resume, args.continue_ = back.get("project"), back.get("cwd"), back.get("thread"), False
         args.auto_approve = back.get("mode") == "auto"

@@ -3,6 +3,12 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.41.1: /update is now /upgrade
+
+- The user's ask: the command is `/upgrade`, in the window and on the phone; `/update` is gone. The setting stays `SOPHIE_UPDATE`.
+- **Verified:** the whole suite; `ruff --select F`. SOPHIE's own wiki says `/upgrade`.
+- **Next:** none. A SOPHIE still running v0.40.0 or v0.41.0 needs `/update` one last time.
+
 ## 2027-01-01 — v0.41.0: scheduled jobs, run like a fund's batch desk
 
 - **Why:** the user's ask: organize the jobs with an open-source scheduler (APScheduler) inside SOPHIE, who will start with the computer, and
