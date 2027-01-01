@@ -4,6 +4,22 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.0: the job desk is its own service; SOPHIE is its client
+
+- **Why:** the user's call: the schedule logic belongs in sophie-pipeline, the desk runs on its own from logon whether SOPHIE is open or
+  not, and it picks up new code by itself.
+- **Moved to sophie-pipeline `jobdesk/`** (with its tests): spec, calendars, store, desk, worker, control, report, the command line, and a
+  new `server.py`: `python -m jobdesk serve` runs the desk and a local JSON API (127.0.0.1:8765) and restarts itself when its code changes.
+  Same jobs, record and logs in `SOPHIE_HOME/jobs`, so nothing is lost in the move.
+- **Left here, as a client:** `jobs/client.py` (the API; `sophie jobs` runs the desk's own `python -m jobdesk`), `jobs/plugin.py` (the same
+  tools and `/jobs`, through the API), `ui/jobs.py` (no desk in the window: the status bar and new alerts from the desk, off the window's
+  thread), `extensions/viewer_jobs.py` (the Jobs tab's data through the API, and a POST `/api/jobs/action` for its buttons: run, stop, hold,
+  release). `apscheduler` and the `jobs` extra (`exchange-calendars`) are gone from sophie-code.
+- **Verified:** `tests/test_jobs.py` (a fake desk service: tools, `/jobs`, the tab and its buttons, the window's alerts once, the service
+  down); the suite never reaches the real desk (`SOPHIE_DESK_URL` in conftest); `uv run pytest -q`. The real service answered the real
+  jobs and restarted itself on a code change. MANUAL, DESIGN, SOPHIE's wiki (`how-it-works/jobs`, `how-to-develop/jobs-internals`).
+- **Next:** the Windows logon tasks (the desk, and the viewer as the dashboard); the dashboard's buttons and dates.
+
 ## 2027-01-01 — v0.47.3: a run asked for brings the chain after it
 
 - **Why:** found on the user's desk: `/jobs run china-fresh 2026-12-31` queued only china-fresh. Its followers got no row for the day,

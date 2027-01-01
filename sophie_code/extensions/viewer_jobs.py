@@ -1,26 +1,43 @@
-"""The viewer's Jobs tab: the board of the scheduled jobs, each job's history and log, and the event log (sophie_code/jobs).
-Read-only: jobs are changed through SOPHIE, `/jobs` or `sophie jobs`. Shown once there is a jobs.json."""
+"""The viewer's Jobs tab: the board of the scheduled jobs, each job's history and log, and the event log. The desk is its own
+service (sophie-pipeline's jobdesk); this tab shows what its API says (sophie_code/jobs/client.py) and passes on the actions of
+its buttons (`action`, a POST the viewer checks first: JSON, same origin). Shown once there is a jobs.json."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+ROUTES = ("/api/jobs", "/api/jobs/one", "/api/jobs/run")
+
 
 def wanted(home: Path | None) -> bool:
-    from sophie_code.jobs import spec
-
-    return home is not None and spec.path_of(home).is_file()
+    return home is not None and (Path(home) / "jobs" / "jobs.json").is_file()
 
 
 def api(route: str, qs: dict, home, store) -> tuple[int, object]:
-    from sophie_code.jobs import report
+    from sophie_code.jobs import client
 
-    name = qs.get("name", [""])[0]
-    if route == "/api/jobs":
-        return 200, {**report.board(home), **report.grid(home), "upcoming": report.upcoming(home), "events": report.events(home, limit=60)}
-    if route == "/api/jobs/one" and name:
-        return 200, {"history": report.history(home, name, 60), "events": report.events(home, name), "log": report.log(home, name, 200)}
-    return 404, {"error": "unknown jobs route"}
+    if route not in ROUTES:
+        return 404, {"error": "unknown jobs route"}
+    try:
+        return 200, client.get(route, **{k: v[0] for k, v in qs.items() if v})
+    except client.DeskRefused as exc:
+        return 400, {"error": str(exc)}
+    except client.DeskDown as exc:
+        return 503, {"error": str(exc), "down": True}
+
+
+def action(body: dict) -> tuple[int, object]:
+    """A button of the tab: run (with the chain after it), stop, hold or release one job, said to be the user's."""
+    from sophie_code.jobs import client
+
+    if body.get("action") not in ("run", "stop", "hold", "release"):
+        return 400, {"error": "the buttons run, stop, hold or release a job"}
+    try:
+        return 200, client.post("/api/jobs/action", {**{k: str(body.get(k) or "") for k in ("name", "action", "day")}, "who": "user (dashboard)"})
+    except client.DeskRefused as exc:
+        return 400, {"error": str(exc)}
+    except client.DeskDown as exc:
+        return 503, {"error": str(exc)}
 
 
 BODY = r"""<style>
@@ -105,7 +122,9 @@ function drawList(name) {
   el.querySelectorAll(".item").forEach(b => b.onclick = () => show(b.dataset.name));
 }
 async function show(name, keep) {   // keep: the same page with newer data, so it stays where it was scrolled
-  const r = DATA.jobs.find(x => x.name === name), el = document.getElementById("detail"), d = r && await fetch("/api/jobs/one?name=" + encodeURIComponent(name)).then(x => x.json());
+  const r = DATA.jobs.find(x => x.name === name), el = document.getElementById("detail");
+  let d = r && await fetch("/api/jobs/one?name=" + encodeURIComponent(name)).then(x => x.json());
+  if (d && !d.history) d = {history: [], events: [], log: d.error || ""};
   const text = JSON.stringify([name, DATA, d]), top = [el.scrollTop, window.scrollY];
   if (keep && text === LAST) return;
   LAST = text;
@@ -116,7 +135,7 @@ async function show(name, keep) {   // keep: the same page with newer data, so i
   el.querySelectorAll("td.day[data-name] .cell").forEach(b => b.onclick = () => show(b.parentElement.dataset.name));
   if (keep) { el.scrollTop = top[0]; window.scrollTo(0, top[1]); } else { el.scrollTop = 0; window.scrollTo(0, 0); }
 }
-const load = keep => fetch("/api/jobs").then(x => x.json()).then(d => { DATA = d; return show(new URLSearchParams(location.search).get("name") || "", keep); })
+const load = keep => fetch("/api/jobs").then(x => x.json()).then(d => { DATA = d.jobs ? d : {jobs: [], events: [], days: [], cells: {}, upcoming: [], desk: false, error: d.error, down: d.down}; return show(new URLSearchParams(location.search).get("name") || "", keep); })
   .catch(e => { if (!keep) document.getElementById("detail").innerHTML = `<div class="card err">${esc(e.message)}</div>`; });
 load();
 setInterval(() => load(true), 10000);

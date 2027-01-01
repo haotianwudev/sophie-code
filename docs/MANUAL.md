@@ -797,7 +797,8 @@ their scheduled task runs; Cloud Run jobs are not run from here. The scheduled t
 
 ### Scheduled jobs
 
-SOPHIE runs your recurring jobs while one of her windows is open, so let her start with the computer. Ask in plain words ("pull prices
+Your recurring jobs run on the **job desk**, a service of its own (sophie-pipeline's `jobdesk`) that starts when you log on (Windows task
+"SOPHIE job desk"), whether SOPHIE is open or not, and restarts itself when its code changes. SOPHIE shows it and acts on it. Ask in plain words ("pull prices
 30 minutes after the New York close every trading day, then the signals; tell me if the signals are not done by 18:30"). She shows you
 the job once for approval; after that it runs by itself.
 
@@ -809,7 +810,7 @@ the job once for approval; after that it runs by itself.
 | `/jobs stop`, `hold`, `release`, `remove <name>` | ends a run · records its days but does not run them · lets it go on · takes it off the schedule |
 | `/jobs events [name]` | who did what and when; this list can only grow |
 | `/viewer jobs` | the same as a page: what needs you, every job day by day, what comes up in the next 7 days, each job's log and run times |
-| `sophie jobs` (`-h`) | the same from a shell or another agent; `sophie jobs start` runs the jobs without a window |
+| `sophie jobs` (`-h`) | the same from a shell or another agent (it runs the desk's own `python -m jobdesk` in sophie-pipeline) |
 
 - **Days:** every trading day, the last one of the week, the first or last of the month, on a real exchange calendar (`XNYS`, `XSHG`, `XHKG`,
   ...) with its holidays and half days; or plain days, or cron. Times are a clock time or minutes around the open or close. T+1 is `offset: 1`.
@@ -819,12 +820,13 @@ the job once for approval; after that it runs by itself.
 - **Trouble:** retries, a time limit, a deadline, and files the run must have written. You get an alert in the window, and on the phone when
   Telegram is set up, when a job failed for good, is late or was missed. A success is silent.
 - **Status bar:** every window shows `jobs: 1 failed` (or late, or running) until that is solved, and nothing when all is well.
-- **SOPHIE closed or updated:** a job under way goes on and she finds its result. For days missed while she was closed, a job runs the
-  latest one (default), all of them, or none (`catch_up`).
+- **The desk restarted** (new code, a reboot): a job under way goes on and the desk finds its result. For days missed while the desk was
+  not running, a job runs the latest one (default), all of them, or none (`catch_up`).
 
 The jobs are in `jobs/jobs.json` in your SOPHIE folder, which you may edit; a mistake there is reported and the jobs run as before. Logs are
-kept 90 days, the record for good. A job in Windows Task Scheduler stays there: never have the same job in both. `SOPHIE_JOBS=0` keeps a
-window from running jobs.
+kept 90 days, the record for good, all in your SOPHIE folder (`jobs/runs/<run>.log`, `jobs/jobs.sqlite`, the desk's own `jobs/desk.log`). A job
+in Windows Task Scheduler stays there: never have the same job in both. When the desk is not running, `/jobs`, the tools and the Jobs tab say
+so and how to start it. `SOPHIE_JOBS=0` keeps a window from watching the desk (status bar, alerts); `SOPHIE_DESK_URL` points elsewhere.
 
 ### Paper research
 

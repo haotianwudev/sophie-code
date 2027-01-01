@@ -194,10 +194,10 @@ def main(argv=None) -> int:
         from sophie_code.projects import research_cli
 
         return research_cli.main(argv[1:])
-    if argv[:1] == ["jobs"]:  # the scheduled jobs from a shell, and the desk without a window (jobs/cli.py)
-        from sophie_code.jobs import cli as jobs_cli
+    if argv[:1] == ["jobs"]:  # the job desk's own command line (sophie-pipeline: python -m jobdesk ...)
+        from sophie_code.jobs import client
 
-        return jobs_cli.main(argv[1:])
+        return client.command_line(argv[1:])
     args = parse_args(argv)
     try:
         return _main(args)

@@ -1,14 +1,19 @@
-"""SOPHIE's tools for the scheduled jobs and the `/jobs` command (a built-in plugin, plugins.BUILTIN)."""
+"""SOPHIE's tools for the scheduled jobs and the `/jobs` command (a built-in plugin, plugins.BUILTIN). The desk is its own
+service (sophie-pipeline's jobdesk); these go through its API (client.py), and its words are the desk's own."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from sophie_code.jobs import control, report
-from sophie_code.jobs.spec import JobError
+from sophie_code.jobs import client
+from sophie_code.jobs.client import DeskDown, DeskRefused
+
+ACTIONS = ("run", "stop", "hold", "release", "remove")
+FIELDS = {"run": [], "cwd": "", "about": "", "on": "", "at": "", "calendar": "XNYS", "offset": 0, "tz": "", "cron": "", "after": [], "due_by": "",
+          "retries": 0, "retry_wait": 5, "timeout": 60, "locks": [], "outputs": [], "catch_up": "latest"}
 
 PROMPT = """## Scheduled jobs
-The user's recurring jobs run from SOPHIE's own job desk: `jobs_view` shows them, `job_save` adds or changes one, `job_action` runs,
+The user's recurring jobs run from the job desk (its own service, sophie-pipeline's jobdesk, started at logon): `jobs_view` shows them, `job_save` adds or changes one, `job_action` runs,
 stops, holds, releases or removes one. Use these, not Windows Task Scheduler or a loop in the shell. When a job failed, read its log
 (`jobs_view(name, log_lines=60)`) before you say why."""
 
@@ -20,10 +25,13 @@ def make_tools(home: Path) -> list:
     def jobs_view(name: str = "", log_lines: int = 0) -> str:
         """The scheduled jobs. No name: the board, one line per job (last result and its day, why it waits, next run). With a name: its
         schedule and last runs; with log_lines also the end of its newest log."""
-        if not name:
-            return report.board_text(home) + "\nNext: jobs_view(name) for one job's history, log_lines=60 for its output."
-        text = report.card(home, name)
-        return text + (f"\n\n{report.log(home, name, log_lines)}" if log_lines > 0 else "")
+        try:
+            if not name:
+                return client.get("/api/jobs/text", what="board")["text"] + "\nNext: jobs_view(name) for one job's history, log_lines=60 for its output."
+            text = client.get("/api/jobs/text", what="card", name=name)["text"]
+            return text + (f"\n\n{client.get('/api/jobs/text', what='log', name=name, lines=log_lines)['text']}" if log_lines > 0 else "")
+        except (DeskDown, DeskRefused) as exc:
+            return f"Error: {exc}"
 
     @tool
     def job_save(name: str, run: list[str] | None = None, cwd: str = "", about: str = "", on: str = "", at: str = "", calendar: str = "",
@@ -43,34 +51,28 @@ def make_tools(home: Path) -> list:
         retries, retry_wait (minutes), timeout (minutes, default 60). locks: words; jobs that share one never run together (same files).
         outputs: files the run must have written, or it counts as failed. catch_up, for days missed while SOPHIE was closed: latest
         (default), all (each day, for data with no gaps), none. clear: fields to set back to their default."""
-        from sophie_code.jobs import spec
-
         given = {"run": run, "cwd": cwd or None, "about": about or None, "on": on or None, "at": at or None, "calendar": calendar or None,
                  "offset": offset, "tz": tz or None, "cron": cron or None, "after": after, "due_by": due_by or None, "retries": retries,
                  "retry_wait": retry_wait, "timeout": timeout, "locks": locks, "outputs": outputs, "catch_up": catch_up or None}
         values = {k: v for k, v in given.items() if v is not None}
-        blank = spec.Job(name=name)
+        if bad := [f for f in clear or [] if f not in FIELDS]:
+            return f"Error: clear: no field {bad[0]!r}"
         try:
-            for f in clear or []:
-                if f not in given:
-                    raise JobError(f"clear: no field {f!r}")
-                values[f] = getattr(blank, f)
-            job, new = control.save(home, name, values, "SOPHIE")
-        except (JobError, TypeError, OSError) as exc:
+            got = client.post("/api/jobs/save", {"name": name, "values": values, "clear": list(clear or []), "who": "SOPHIE"})
+        except (DeskDown, DeskRefused) as exc:
             return f"Error: {exc}"
-        row = next(r for r in report.board(home)["jobs"] if r["name"] == name)
-        return (f"{name} is {'scheduled' if new else 'changed'}: {job.when()}." + (f" Next: {row['next']}, for {row['next_day']}." if row["next"] else "") +
-                f" Tell the user when it runs next. job_action('{name}', 'run') tries it now; /jobs shows the board." +
-                ("" if report.board(home)["desk"] else " " + report.desk_line({"error": "", "desk": False})))
+        return (got["said"] + f" Tell the user when it runs next. job_action('{name}', 'run') tries it now; /jobs shows the board."
+                + (f" {got['desk_line']}" if got.get("desk_line") else ""))
 
     @tool
     def job_action(name: str, action: str, date: str = "") -> str:
         """run a job now (date: the day it is for, YYYY-MM-DD; default the last one it was due for), stop its run, hold it (no runs until
         released), release it, or remove it from the schedule (its record stays)."""
         try:
-            return control.act(home, name, action, "SOPHIE", date) + (" See it with jobs_view." if action == "run" else "")
-        except (JobError, TypeError, OSError) as exc:
+            said = client.post("/api/jobs/action", {"name": name, "action": action, "day": date, "who": "SOPHIE"})["said"]
+        except (DeskDown, DeskRefused) as exc:
             return f"Error: {exc}"
+        return said + (" See it with jobs_view." if action == "run" else "")
 
     return [jobs_view, job_save, job_action]
 
@@ -90,29 +92,28 @@ def command(home: Path):
         rest = rest.strip()
         name = listed_item(app, "jobs_listing", arg)
         try:
-            if word in control.ACTIONS:
+            if word in ACTIONS:
                 target, _, day = rest.partition(" ")
                 target = listed_item(app, "jobs_listing", target) or target
                 who = "SOPHIE" if getattr(app, "_model_pending", None) is not None else "user"
-                app.info(escape(control.act(home, target, word, who, day.strip())))
+                app.info(escape(client.post("/api/jobs/action", {"name": target, "action": word, "day": day.strip(), "who": who})["said"]))
             elif word == "log" and rest:
-                app.code(report.log(home, listed_item(app, "jobs_listing", rest) or rest))
+                app.code(client.get("/api/jobs/text", what="log", name=listed_item(app, "jobs_listing", rest) or rest)["text"])
             elif word == "events":
-                found = report.events(home, rest)
-                show_list(app, "\n".join(f"{e['at']}  {e['job']}  {e['kind']}  {e['text']}  ({e['who']})" for e in found) or "nothing recorded yet")
+                show_list(app, client.get("/api/jobs/text", what="events", name=rest, lines=50)["text"])
             elif name or word:
-                app.markdown(report.card(home, name or word))
+                app.markdown(client.get("/api/jobs/text", what="card", name=name or word)["text"])
             else:
-                b = report.board(home)
-                if warn := report.desk_line(b):
-                    app.info(escape(warn), "error")
-                app.jobs_listing = [r["name"] for r in b["jobs"]]
-                app.pick_command = "/jobs" if b["jobs"] else None
-                if b["jobs"]:
-                    show_list(app, report.headline(b["jobs"]) + "\n" + numbered(report.lines(b["jobs"]), "type a number for its history · /jobs log <n> · /jobs run <n>"))
+                b = client.get("/api/jobs/text", what="board")
+                if b["desk_line"]:
+                    app.info(escape(b["desk_line"]), "error")
+                app.jobs_listing = b["names"]
+                app.pick_command = "/jobs" if b["names"] else None
+                if b["names"]:
+                    show_list(app, b["headline"] + "\n" + numbered(b["lines"], "type a number for its history · /jobs log <n> · /jobs run <n>"))
                 elif not b["error"]:
                     app.info("no jobs yet: ask me to schedule one, in plain words")
-        except (JobError, TypeError, OSError) as exc:
+        except (DeskDown, DeskRefused) as exc:
             app.info(escape(str(exc)), "error")
 
     return SlashCommand("/jobs", USAGE, "scheduled jobs: how each stands, its history and log; run, stop or hold one", run, group="Project & knowledge")
@@ -120,13 +121,12 @@ def command(home: Path):
 
 def load(ctx):
     from sophie_code.extensions.plugins import Plugin
-    from sophie_code.jobs import spec
 
     home = Path(ctx.settings.home)
     try:
-        n = len(spec.load(home))
-        badge, attention = (f"{n} scheduled" if n else ""), ""
-    except (JobError, TypeError, OSError) as exc:
-        badge, attention = "", f"jobs.json cannot be used: {exc}"
+        b = client.get("/api/jobs/text", timeout=3, what="board")
+        badge, attention = (f"{len(b['names'])} scheduled" if b["names"] else ""), b["desk_line"]
+    except (DeskDown, DeskRefused) as exc:
+        badge, attention = "", str(exc)
     return Plugin(name="jobs", tools=make_tools(home), prompt=PROMPT, commands=[command(home)], ask_before=["job_save", "job_action"],
                   badge=badge, attention=attention, banner="scheduled jobs: /jobs")

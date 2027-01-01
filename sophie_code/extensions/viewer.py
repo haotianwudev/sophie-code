@@ -1222,7 +1222,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 self._json(403, {"error": "forbidden host"})
                 return
             route = urlparse(self.path).path
-            if route not in ("/api/sqlite/query", "/api/prefs", "/api/project/delete"):
+            if route not in ("/api/sqlite/query", "/api/prefs", "/api/project/delete", "/api/jobs/action"):
                 self._json(404, {"error": "not found"})
                 return
             # JSON only (a cross-site form or text/plain POST would need no CORS preflight), and
@@ -1246,6 +1246,11 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                 return
             if route == "/api/project/delete":
                 self._delete_project(body if isinstance(body, dict) else {})
+                return
+            if route == "/api/jobs/action":   # the Jobs tab's buttons (extensions/viewer_jobs.py)
+                from sophie_code.extensions import viewer_jobs
+
+                self._json(*viewer_jobs.action(body if isinstance(body, dict) else {}))
                 return
             db = server_obj.get_db(str(body.get("db") or ""))
             if db is None:
