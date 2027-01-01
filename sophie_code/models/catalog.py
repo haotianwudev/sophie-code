@@ -130,7 +130,7 @@ def _vercel(settings: Settings, everything: bool) -> list[Choice]:
             continue
         price = _vercel_price(m)
         if mid in TOKEN_PASS_MODELS:
-            price = f"Token Pass, list {price}" if price else "Token Pass"
+            price = f"Token Pass, else {price}" if price else "Token Pass"
         out.append(Choice("vercel", mid, m.get("context_window") or known_window("vercel", mid), price, m.get("name") or ""))
     return out
 

@@ -95,8 +95,8 @@ def test_the_list_has_the_pass_models_first(monkeypatch, settings):
     assert catalog._vercel(settings, False) == []          # no key, nothing listed
     monkeypatch.setenv("AI_GATEWAY_API_KEY", "key")
     short = catalog._vercel(settings, False)
-    assert [(c.model, c.price) for c in short] == [(FLASH, "Token Pass, list $0.15 / $0.6"),
-                                                   ("zai/glm-5.3", "Token Pass, list $1.4 / $4.4")]
+    assert [(c.model, c.price) for c in short] == [(FLASH, "Token Pass, else $0.15 / $0.6"),
+                                                   ("zai/glm-5.3", "Token Pass, else $1.4 / $4.4")]
     assert [c.model for c in catalog._vercel(settings, True)] == [FLASH, "zai/glm-5.3", "openai/big"]
     assert [c.model for c in catalog._vercel(settings.with_(featured_models="openai/big"), False)][-1] == "openai/big"
     monkeypatch.setattr(providers, "vercel_catalog", lambda url=providers.VERCEL_URL: {})   # unreadable

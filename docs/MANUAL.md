@@ -337,6 +337,7 @@ K3.1 Pro, Amazon Ergo 1.0) through Vercel AI Gateway. To use it:
 2. Give it to SOPHIE ("here is my Vercel key: … , use DeepSeek on it as the main model"), or write it in `.env` yourself:
    `AI_GATEWAY_API_KEY=…`, `SOPHIE_PROVIDER=vercel`, `SOPHIE_MODEL=deepseek/deepseek-v4.1-flash`. Then `/reload`.
 3. `/model` now lists the pass's models and, under the list, what is left on the pass. `sophie --check` shows it too.
+   The price after "else" is what the gateway charges when the pass does not pay.
 
 **Which key:** with a standard key, Vercel goes on with your paid gateway credits when the pass or its 5-hour window is used up, and for
 any model outside the pass. A key made with **Restrict to Token Pass only** never spends more than the pass: SOPHIE then stops, says
