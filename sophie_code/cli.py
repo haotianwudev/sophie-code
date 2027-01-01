@@ -30,7 +30,8 @@ from sophie_code.core.mailbox import Mailbox, open_mailbox
 from sophie_code.core.progress import tick_lines
 from sophie_code.config import Settings, init_home, resolve_home
 from sophie_code.core.messages import text_of
-from sophie_code.models import build_model, check_model, ensure_server
+from sophie_code.models import build_model, check_model, ensure_server, resolve
+from sophie_code.models.catalog import credits_line
 from sophie_code.core import titles
 from sophie_code.core.errors import MAX_RECOVERY, Reporter, is_connection_error, needs_user, open_report, recovery_prompt
 from sophie_code.core.threads import checkpointer_for, new_thread_id, recent_threads
@@ -165,7 +166,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("-q", "--quiet", action="store_true", help="with -n or piped input: print only the answer")
     p.add_argument("--cwd", default=None, help="workspace root (default: current directory)")
     p.add_argument("--model", default=None, help="model name (default: $SOPHIE_MODEL or deepseek-v4.1-flash)")
-    p.add_argument("--provider", default=None, help="opencode (default), llamacpp, ollama, anthropic, openai, deepseek, ...")
+    p.add_argument("--provider", default=None, help="opencode (default), vercel, llamacpp, ollama, anthropic, openai, deepseek, ...")
     p.add_argument("--base-url", default=None, help="endpoint for OpenAI-compatible providers")
     p.add_argument("--think", choices=("on", "off", "low", "high", "max"), default=None,
                    help="model thinking (default on, DeepSeek at high); low, high, max: how hard DeepSeek thinks")
@@ -259,6 +260,8 @@ def _main(args) -> int:
             llm = build_model(settings)
             ok, msg = check_model(llm)
             print(f"{settings.provider}/{settings.model}: {msg}")
+            if resolve(settings.provider) is resolve("vercel") and (left := credits_line(settings)):
+                print(left)
             from sophie_code.models.helper import resolve_helper, window_of
 
             try:

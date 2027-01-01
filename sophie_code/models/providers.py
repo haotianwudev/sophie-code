@@ -15,6 +15,8 @@ care that LangChain's generic factory does not give them:
 - `opencode` (the default, with DeepSeek; aliases: zen, opencode-zen): OpenCode Zen's OpenAI-compatible API, including its free
   `*-free` models. The key comes from SOPHIE_API_KEY, OPENCODE_API_KEY, or the OpenCode CLI's own login;
   each model's context window comes from Zen's public catalog.
+- `vercel` (aliases: ai-gateway, token-pass): Vercel AI Gateway's OpenAI-compatible API. A Vercel Token Pass pays for its
+  featured models (TOKEN_PASS_MODELS) first. The key comes from SOPHIE_API_KEY, AI_GATEWAY_API_KEY or VERCEL_OIDC_TOKEN.
 
 Every other name is passed to LangChain's `init_chat_model` (anthropic, openai, deepseek, groq,
 google_genai, ...), so any provider LangChain knows works once its package is installed.
@@ -33,6 +35,7 @@ from sophie_code.models.registry import register, resolve
 
 LLAMACPP_URL = "http://127.0.0.1:8080/v1"
 ZEN_URL = "https://opencode.ai/zen/v1"
+VERCEL_URL = "https://ai-gateway.vercel.sh/v1"
 
 
 # Recommended sampling by model family (from the model cards), sent with each request so a bare
@@ -55,7 +58,7 @@ def sampling_for(model: str, think: bool) -> dict:
 
 
 # How hosted model families are told to think, on the providers that serve them (deepseek, opencode); goes in
-# extra_body. "efforts" are its levels, lowest first, "default" the one used unless Settings.effort picks another.
+# extra_body (vercel takes the same levels in its own shape: vercel_thinking). "efforts" are its levels, lowest first, "default" the one used unless Settings.effort picks another.
 # DeepSeek thinks at "high" unless told otherwise, and also when thinking is off unless told to stop.
 # https://api-docs.deepseek.com/guides/thinking_mode
 THINKING: dict[str, dict] = {
@@ -68,7 +71,7 @@ THINKING: dict[str, dict] = {
 }
 
 
-THINKING_PROVIDERS = ("opencode", "deepseek")
+THINKING_PROVIDERS = ("opencode", "deepseek", "vercel")
 
 
 def _thinking_family(model: str) -> dict | None:
@@ -245,6 +248,87 @@ def _opencode(s: Settings) -> BaseChatModel:
                                     temperature=0, **thinking_for(s))
     window = zen_window(zen_catalog(url).get(s.model, {})) if not s.context_window else None
     if window:
+        llm.profile = {**(llm.profile or {}), "max_input_tokens": window}
+    return llm
+
+
+# ---- Vercel AI Gateway (Token Pass) --------------------------------------------------------------
+
+# The models a Vercel Token Pass pays for, the default first; /model lists them. Vercel may change them at a billing
+# period's start: https://vercel.com/docs/ai-gateway/token-pass (read 2027-01-01; its dated DeepSeek snapshots left out).
+TOKEN_PASS_MODELS = ("deepseek/deepseek-v4.1-flash", "zai/glm-5.4", "zai/glm-5.3", "zai/glm-5.3-flash",
+                     "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3", "amazon/ergo-1.0")
+
+
+def vercel_key(s: Settings) -> str | None:
+    """SOPHIE_API_KEY, then AI_GATEWAY_API_KEY, then VERCEL_OIDC_TOKEN (`vercel env pull`; good for 12 hours)."""
+    import os
+
+    return s.api_key or os.environ.get("AI_GATEWAY_API_KEY") or os.environ.get("VERCEL_OIDC_TOKEN") or None
+
+
+@cache
+def vercel_catalog(url: str = VERCEL_URL) -> dict[str, dict]:
+    """The gateway's model list (public, no key), by id; {} when it cannot be read. Read once per process."""
+    import httpx
+
+    try:
+        data = httpx.get(f"{url.rstrip('/')}/models", timeout=5).json().get("data") or []
+        return {m["id"]: m for m in data if isinstance(m, dict) and m.get("id")}
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return {}
+
+
+def vercel_credits(key: str, url: str = VERCEL_URL) -> str:
+    """What is left on this key's team, in one line: the Token Pass, then the gateway credits; "" when unreadable."""
+    import httpx
+
+    try:
+        r = httpx.get(f"{url.rstrip('/')}/credits", headers={"Authorization": f"Bearer {key}"}, timeout=5)
+        data = r.json() if r.status_code == 200 else None
+        if not isinstance(data, dict):
+            return ""
+        token_pass = data.get("token_pass")
+        if not token_pass:
+            parts = ["no active Token Pass"]
+        else:
+            left = token_pass.get("remaining")
+            parts = [f"Token Pass {'unknown' if left is None else f'${float(left):.2f}'} left, "
+                     f"resets {str(token_pass.get('resets_at') or '?')[:10]}"]
+            if window := token_pass.get("window"):
+                parts.append(f"5-hour window ${float(window['used']):.2f} of ${float(window['limit']):.2f} used"
+                             + (f", resets {window['resets_at'][11:16]} UTC" if window.get("resets_at") else ""))
+        if data.get("balance") is not None:
+            parts.append(f"other gateway credits ${float(data['balance']):.2f}")
+        return "Vercel: " + " · ".join(parts)
+    except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
+        return ""
+
+
+def vercel_thinking(s: Settings, model: dict) -> dict:
+    """The gateway's `reasoning` object for this model (`model`: its catalog entry). A family in THINKING gets its level.
+    Any other thinks as its maker set it, and is told to stop only when the catalog says that it can."""
+    if efforts_of(s):
+        return {"extra_body": {"reasoning": {"effort": effort_of(s)} if s.think else {"enabled": False}}}
+    options = [o for o in model.get("reasoning_options") or [] if isinstance(o, dict)]
+    can_stop = any(o.get("type") == "toggle" or "none" in (o.get("values") or []) for o in options)
+    return {"extra_body": {"reasoning": {"enabled": False}}} if can_stop and not s.think else {}
+
+
+@register("vercel", "ai-gateway", "vercel-ai-gateway", "token-pass")
+def _vercel(s: Settings) -> BaseChatModel:
+    """Vercel AI Gateway (OpenAI-compatible); model ids are `creator/model`. Vercel itself bills a Token Pass model to the
+    pass first, so no routing is sent. No temperature either: some of its models refuse one."""
+    key = vercel_key(s)
+    if not key:
+        raise RuntimeError("Vercel AI Gateway needs a key: AI_GATEWAY_API_KEY in ~/sophie-code-cache/.env (Vercel dashboard, "
+                           "AI Gateway, API keys; \"Restrict to Token Pass only\" there means it can never spend more than the pass)")
+    url = s.base_url or VERCEL_URL
+    entry = vercel_catalog(url).get(s.model, {})
+    llm = _chat_openai_compatible()(model=s.model, base_url=url, api_key=key, stream_usage=True, timeout=600,
+                                    **vercel_thinking(s, entry))
+    window = entry.get("context_window")
+    if not s.context_window and isinstance(window, int) and window > 0:
         llm.profile = {**(llm.profile or {}), "max_input_tokens": window}
     return llm
 

@@ -106,8 +106,9 @@ def resolve_helper(settings: Settings, main_llm, injected: bool = False) -> Help
         hs = dataclasses.replace(settings, provider="llamacpp", model=model_id, base_url=url, api_key=None,
                                  think=False)
     else:
-        provider, sep, model = choice.replace("/", ":", 1).partition(":")
-        if not sep or not provider or not model:
+        sep = min((c for c in ":/" if c in choice), key=choice.index, default=":")   # vercel:zai/glm-5.3, ollama/qwen3:8b
+        provider, _, model = choice.partition(sep)
+        if not provider or not model:
             raise ValueError(f"SOPHIE_HELPER={choice!r}: use auto, main or provider:model")
         hs = dataclasses.replace(settings, provider=provider, model=model, base_url=settings.helper_url or None,
                                  api_key=None, think=False)

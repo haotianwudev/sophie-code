@@ -51,7 +51,7 @@ cd your-project && sophie        # go; `sophie -c` continues the last conversati
 
 - **Model.** By default SOPHIE talks to `deepseek-v4.1-flash` on OpenCode Zen (`OPENCODE_API_KEY` in `.env`).
   Local: `--provider llamacpp --model qwen4`; see the manual for setup. Others: `--provider ollama --model qwen3.5:latest`, or
-  anything LangChain's `init_chat_model` knows.
+  anything LangChain's `init_chat_model` knows. A Vercel Token Pass works too: `--provider vercel` (`AI_GATEWAY_API_KEY`).
 - **Settings, conversations, plans and memory** live in `~/sophie-code-cache/`; edit its `.env`.
 - **Inside:** `/plan`, `/skills`, `/resume`, `/help`. Ctrl+C interrupts and Ctrl+D quits.
 

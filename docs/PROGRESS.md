@@ -3,6 +3,18 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.47.0: models through Vercel AI Gateway, with a Token Pass
+
+- **Why:** the user's ask: endpoints that work with a Vercel Token Pass, with the token given to SOPHIE.
+- New provider `vercel` (`providers._vercel`): `AI_GATEWAY_API_KEY`, else `VERCEL_OIDC_TOKEN`; windows and prices from the gateway's public
+  catalog. DeepSeek's thinking level goes in the gateway's own `reasoning` object; no temperature is sent.
+- `/model` lists the pass's models (`TOKEN_PASS_MODELS`, from Vercel's page) and what is left on the pass; `sophie --check` shows it too.
+- A used-up pass, or a model outside it with a pass-only key, stops with Vercel's message and is not retried (`errors.USER_FIXABLE`).
+- `SOPHIE_HELPER=vercel:creator/model` keeps the slash in the model's id (`helper.resolve_helper` cut at every one before).
+- **Verified:** `tests/test_vercel.py` (with a stand-in server for the request); the whole suite; `ruff --select F`. Against the gateway itself:
+  its catalog has every model of the pass, and a wrong key stops with what to do. **Not run live:** an answer paid by a pass (no key here).
+- **Next:** on the user's machine, `sophie --check` with the key. SOPHIE's own wiki page on models should name the provider.
+
 ## 2027-01-01 — v0.46.1: DeepSeek's default thinking effort is high again
 
 - **Why:** the user's call. `providers.THINKING` names each family's `default` level; DeepSeek's is `high`. `/think max`, `--think max` or

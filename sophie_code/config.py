@@ -69,7 +69,7 @@ def _skill_dirs() -> tuple[str, ...]:
 ENV_TEMPLATE = [
     ("Model", [
         ("SOPHIE_MODEL", "deepseek-v4.1-flash", "model name"),
-        ("SOPHIE_PROVIDER", "opencode", "opencode, llamacpp, ollama, deepseek, gemini, anthropic, openai, ..."),
+        ("SOPHIE_PROVIDER", "opencode", "opencode, vercel, llamacpp, ollama, deepseek, gemini, anthropic, openai, ..."),
         ("SOPHIE_BASE_URL", "", "OpenAI-compatible endpoint; empty = http://127.0.0.1:8080/v1 for llamacpp"),
         ("SOPHIE_API_KEY", "", "key for SOPHIE_BASE_URL, if it needs one"),
         ("SOPHIE_NUM_CTX", "32768", "the local model's context window; match the server's -c"),
@@ -78,7 +78,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_CONTEXT_WINDOW", "", "the main model's input window in tokens; empty = known value (num_ctx for local models)"),
         ("SOPHIE_HELPER", "auto", "model for titles, auto-save, /btw, summaries: auto (free local server when the main model is hosted), main, or provider:model"),
         ("SOPHIE_HELPER_URL", "", "the helper's server; empty = http://127.0.0.1:8080/v1"),
-        ("SOPHIE_MODELS", "", "paid OpenCode Zen models /model lists, comma separated ids; empty = a built-in pick (GLM, DeepSeek, Kimi, Claude, GPT, Gemini)"),
+        ("SOPHIE_MODELS", "", "paid OpenCode Zen or Vercel models /model lists, comma separated ids; empty = a built-in pick (GLM, DeepSeek, Kimi, Claude, GPT, Gemini)"),
         ("SOPHIE_SERVER_CMD", "", "command that starts the local model server when it is down"),
     ]),
     ("Agent", [
@@ -107,6 +107,7 @@ ENV_TEMPLATE = [
     ("API keys (only the providers you use)", [
         ("DEEPSEEK_API_KEY", "", ""),
         ("OPENCODE_API_KEY", "", "OpenCode Zen (provider opencode); empty = the OpenCode CLI's own login"),
+        ("AI_GATEWAY_API_KEY", "", "Vercel AI Gateway (provider vercel); a Vercel Token Pass pays for its models first"),
         ("GEMINI_API_KEY", "", "Google AI Studio (provider gemini), from aistudio.google.com"),
         ("ANTHROPIC_API_KEY", "", ""),
         ("OPENAI_API_KEY", "", ""),

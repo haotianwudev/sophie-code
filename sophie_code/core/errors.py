@@ -160,7 +160,7 @@ TRANSIENT = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTi
 # no credit, an expired key). Retrying or a recovery turn would hit the same wall on the same model.
 USER_FIXABLE = {
     "model": ("usage limit", "free usage", "quota", "insufficient balance", "insufficient_quota",
-              "credit balance", "payment required", "billing", "subscribe"),
+              "credit balance", "payment required", "billing", "subscribe", "vercel token pass"),
     "key": ("api_key_expired", "invalid api key", "invalid_api_key", "incorrect api key", "api key has expired",
             "authentication_error", "unauthorized"),
 }
