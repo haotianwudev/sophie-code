@@ -74,6 +74,7 @@ def no_browser(monkeypatch):
     monkeypatch.setenv("SOPHIE_UPDATE", "off")  # never ask git or GitHub about the real checkout
     monkeypatch.setenv("SOPHIE_DESK_URL", "http://127.0.0.1:9")  # never the real job desk service (a test that needs one starts a fake)
     monkeypatch.setenv("SOPHIE_DASHBOARD", "0")  # never the real dashboard either
+    monkeypatch.setenv("SOPHIE_REMOTE", "")  # never the machine's own .env SOPHIE_REMOTE=auto: a window would attach on start
     return opened
 
 

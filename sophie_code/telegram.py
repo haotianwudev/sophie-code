@@ -113,6 +113,7 @@ class RemotePoller:
         self.on_error = on_error
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._said_conflict = False
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -121,15 +122,28 @@ class RemotePoller:
         self._thread = threading.Thread(target=self._loop, name="sophie-telegram-remote", daemon=True)
         self._thread.start()
 
-    def stop(self, timeout: float = 2.0) -> None:
+    def stop(self, timeout: float = 20.0) -> None:
+        """Stop polling and wait for the open long poll to come back. Telegram ends a poller's long poll (409) the
+        moment a second getUpdates arrives, so a new poller must not start while this one's request is still open:
+        the two would cancel each other for as long as they both run. The API's `abort` cuts the request at once,
+        so the wait is normally a few milliseconds, not the 15 s a long poll would take."""
         self._stop.set()
+        abort = getattr(self.api, "abort", None)
+        if callable(abort):
+            abort()
         if self._thread is not None:
             self._thread.join(timeout=timeout)
-            self._thread = None
+            if not self._thread.is_alive():
+                self._thread = None
 
     @property
     def alive(self) -> bool:
         return self._thread is not None and self._thread.is_alive() and not self._stop.is_set()
+
+    @property
+    def busy(self) -> bool:
+        """A poll thread is still running (even after stop was asked: the last getUpdates has not come back yet)."""
+        return self._thread is not None and self._thread.is_alive()
 
     def _loop(self) -> None:
         offset: int | None = None
@@ -140,9 +154,18 @@ class RemotePoller:
                     if self._stop.is_set():
                         return
                     self.on_update(upd)
+                self._said_conflict = False
             except Exception as exc:  # noqa: BLE001 - retry on transient polling blips
                 if self._stop.is_set():
                     return
+                if getattr(exc, "status", None) == 409:
+                    # Another program is polling this bot (a second window, or the standalone bridge). Retrying at
+                    # once makes the two cancel each other in a loop; say it once and try again in a while.
+                    if not self._said_conflict and self.on_error is not None:
+                        self._said_conflict = True
+                        self.on_error(exc)
+                    self._stop.wait(30.0)
+                    continue
                 if self.on_error is not None:
                     self.on_error(exc)
                 self._stop.wait(3.0)
@@ -274,8 +297,11 @@ class TelegramAPI:
         """One Bot API call. The bot token is part of the URL, and httpx errors quote the URL, so
         errors are re-raised with the token replaced and without the original exception attached:
         the token never reaches the console, the TUI or an error report."""
+        client = self.client
+        if client is None:  # aborted: the object is on its way out
+            raise TelegramError("Telegram client was closed")
         try:
-            r = self.client.post(f"{self.base}/{method}", json=params, timeout=45)
+            r = client.post(f"{self.base}/{method}", json=params, timeout=45)
             r.raise_for_status()
         except httpx.HTTPError as exc:
             status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
@@ -287,6 +313,16 @@ class TelegramAPI:
 
     def _redact(self, text: str) -> str:
         return text.replace(self._token, "<token>") if self._token else text
+
+    def abort(self) -> None:
+        """Cut an open long poll now (closing the client makes the pending request fail at once). Used when
+        Telegram is turned off so no getUpdates is still in flight when another poller starts; harmless otherwise."""
+        client, self.client = self.client, None
+        if client is not None:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001 - closing must never raise into the UI
+                pass
 
     def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict]:
         params: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}

@@ -77,6 +77,16 @@ class RemoteMixin:
         if self.remote_active:
             self.info("remote: already ON for this session")
             return
+        # A poller from an earlier /remote on that has not finished its last long poll yet: two of them would cancel
+        # each other (Telegram answers 409 to whichever asks second, and ends the first one's poll). Stop it, and let
+        # go of its lock, before taking the bot again.
+        old = getattr(self, "_remote_poller", None)
+        if old is not None:
+            self.stop_remote(quiet=True)
+            if getattr(old, "busy", False):
+                self.info("remote: the last Telegram poll is still closing; try again in a moment", "error")
+                return
+        self._remote_poller = None
         token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
         if not token:
             self.info("remote: missing TELEGRAM_BOT_TOKEN in ~/sophie-code-cache/.env", "error")
@@ -114,7 +124,7 @@ class RemoteMixin:
     def stop_remote(self, quiet: bool = False) -> None:
         poller = getattr(self, "_remote_poller", None)
         if poller is not None:
-            poller.stop()
+            poller.stop()          # waits for the open long poll: the lock is only given up once it has ended
         self._remote_poller = None
         self._remote_api = None
         self._remote_pending_msg = None

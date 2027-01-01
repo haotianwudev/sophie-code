@@ -489,3 +489,63 @@ def test_sophie_remote_auto_attaches_the_first_window_and_others_stay_off(settin
     assert notes and "another SOPHIE window" in notes[-1][0] and notes[-1][1] != "error"
     monkeypatch.setenv("SOPHIE_REMOTE", "")
     assert _attached_app(settings, workspace, monkeypatch, FakeAPI()).remote_active is False  # off unless asked
+
+
+def test_a_second_poller_is_not_started_while_the_first_one_is_still_polling():
+    """Telegram answers 409 to the second getUpdates and ends the first one's poll, so two pollers cancel each other
+    forever. `stop` must finish the old one before a new one starts (abort cuts its open long poll at once)."""
+    import threading
+    import time
+
+    from sophie_code.telegram import RemotePoller, TelegramError
+
+    class SlowAPI:
+        def __init__(self):
+            self.aborted = threading.Event()
+            self.calls = 0
+
+        def get_updates(self, offset, timeout=15):
+            self.calls += 1
+            if not self.aborted.wait(30):  # a long poll that only ends when cut off
+                raise TelegramError("409 Conflict")
+            raise TelegramError("RemoteProtocolError: client closed")
+
+        def abort(self):
+            self.aborted.set()
+
+    api = SlowAPI()
+    got = []
+    poller = RemotePoller(api, on_update=got.append)
+    poller.start()
+    time.sleep(0.2)  # it is inside get_updates now
+    assert poller.alive and poller.busy
+    t0 = time.monotonic()
+    poller.stop()
+    assert time.monotonic() - t0 < 5.0, "stop waited for the long poll instead of cutting it"
+    assert not poller.alive and not poller.busy and api.calls == 1  # one call only: no retry after stop
+    poller.stop()  # twice is fine
+
+
+def test_a_409_is_reported_once_and_retried_slowly():
+    """Another program polling the bot must not make our loop hammer getUpdates every 3 s (which keeps the conflict
+    going): one message to the user, then a long wait before trying again."""
+    import time
+
+    from sophie_code.telegram import RemotePoller, TelegramError
+
+    class ConflictAPI:
+        def __init__(self):
+            self.calls = []
+
+        def get_updates(self, offset, timeout=15):
+            self.calls.append(time.monotonic())
+            raise TelegramError("HTTPStatusError: 409 Conflict", status=409)
+
+    api = ConflictAPI()
+    errors = []
+    poller = RemotePoller(api, on_update=lambda u: None, on_error=errors.append)
+    poller.start()
+    time.sleep(0.3)  # it has failed once and is now waiting 30 s
+    poller.stop()
+    assert len(api.calls) == 1 and len(errors) == 1
+    assert getattr(errors[0], "status", None) == 409
