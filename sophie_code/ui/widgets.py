@@ -7,6 +7,9 @@ import re
 import time
 
 from rich.text import Text
+from textual.content import Content
+from textual.geometry import Region
+from textual.widget import Widget
 from textual.widgets import Collapsible, Static
 
 from sophie_code.core.text import clip
@@ -206,6 +209,32 @@ class ToolCall(Collapsible):
         self.body.copy_text = content  # a double-click copies all of it
 
 
+class LiveText(Widget):
+    """Plain text that grows at its end. Static.update redraws every row of the widget; while text streams in,
+    that is most of the screen many times a second, and the terminal flashes. Here a word added to the last
+    row redraws that row only; the widget is drawn whole when a new row starts (everything scrolls then)."""
+
+    DEFAULT_CSS = "LiveText { height: auto; }"
+
+    def __init__(self, classes: str | None = None) -> None:
+        super().__init__(classes=classes)
+        self.shown = Content("")
+
+    def render(self) -> Content:
+        return self.shown
+
+    def update(self, text: str) -> None:
+        old, self.shown = self.shown.plain, Content(text)
+        width, height = self.size
+        if old and width and text.startswith(old) and self.shown.get_height(self.styles, width) == height:
+            self.refresh(Region(0, height - 1, width, 1))
+        else:
+            self.refresh(layout=True)
+
+
+THINK_LIVE = 30_000  # characters a streaming thinking block shows before its start is cut, once, to half
+
+
 class Thinking(Collapsible):
     """The model's reasoning, streamed live in its own colour. It stays open after the model moves
     on unless the user folds it (click its title, or Ctrl+R for all)."""
@@ -214,19 +243,26 @@ class Thinking(Collapsible):
         self.started = time.time()
         self.flushed = 0.0
         self.buf = ""
-        self.body = Static("", classes="thinking")
+        self.live_from = 0  # where the text shown while streaming starts
+        self.body = LiveText(classes="thinking")
         super().__init__(self.body, title="✻ Thinking…", collapsed=False, classes="thinkbox")
         self.keep_open = expanded
 
     def add(self, piece: str) -> None:
-        """Re-rendered at most every 80 ms while streaming, as answers are; done() renders it all."""
+        """Re-rendered at most every 80 ms while streaming, as answers are; done() renders it all.
+
+        The shown text keeps its start, so the lines already on screen stay as they are. A window of
+        the last N characters would wrap every line anew at each update: the whole screen flashes."""
         self.buf += piece
         now = time.time()
         if now - self.flushed >= 0.08:
             self.flushed = now
-            self.body.update(Text(self.buf[-6000:], style=f"italic {THINK_COLOR}"))
+            if len(self.buf) - self.live_from > THINK_LIVE:
+                cut = len(self.buf) - THINK_LIVE // 2
+                self.live_from = self.buf.find("\n", cut) + 1 or cut  # at a line's start, if there is one
+            self.body.update(self.buf[self.live_from:])
 
     def done(self) -> None:
         self.title = f"∴ Thought for {max(1, round(time.time() - self.started))}s"
-        self.body.update(Text(self.buf, style=f"italic {THINK_COLOR}"))
+        self.body.update(self.buf)
         self.collapsed = not self.keep_open

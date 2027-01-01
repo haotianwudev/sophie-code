@@ -29,6 +29,7 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -211,6 +212,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         command_bridge.detach(self)
 
     def on_mount(self) -> None:
+        self._ask_for_sync()
         command_bridge.attach(self)   # SOPHIE's command_view / command_run reach this window
         prompt = self.query_one("#prompt", PromptBox)
         prompt.completer = self  # the "/" menu (MenuMixin)
@@ -227,6 +229,12 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
 
     # ------------------------------------------------------------------ startup
 
+    def _ask_for_sync(self) -> None:
+        """Ask the terminal if it can show each screen update in one go (mode 2026, Windows Terminal 1.24 on).
+        Textual uses it when the terminal says yes, but its Windows driver (8.2) never asks."""
+        if sys.platform == "win32" and self._driver is not None and not self.is_headless:
+            self._driver.write("\x1b[?2026$p")
+            self._driver.flush()
 
     def _banner(self) -> Text:
         a, s = self.agent, self.agent.settings
@@ -998,7 +1006,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
                 self.thought_this_message = True
                 self._mount(self.thinking)
             self.thinking.add(thought)
-            self.query_one("#log", VerticalScroll).scroll_end(animate=False)
+            self._follow()
         if piece:
             self._end_thinking()
             if self.answer is None:
@@ -1009,10 +1017,29 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             if time.time() - self.answer_flush > 0.08:
                 self.answer_flush = time.time()
                 self.answer.update(self.answer_buf)
-                self.query_one("#log", VerticalScroll).scroll_end(animate=False)
+                self._follow()
+
+    def _follow(self) -> None:
+        """Keep the transcript at its end while text streams in, as part of the same paint. A `scroll_end`
+        after each update paints twice, first with the new line out of view: that flickers. Scrolling up
+        stops it until the next block; scrolling back to the end resumes it."""
+        log = self.query_one("#log", VerticalScroll)
+        if log.max_scroll_y <= 0:  # Textual scrolls an anchored view that is not full to a negative place
+            log.anchor(False)
+        elif not log.is_anchored:
+            log.anchor()
+
+    def _unfollow(self) -> None:
+        """The block is complete: show its last lines if the user is at the end, and leave the scrolling to them."""
+        log = self.query_one("#log", VerticalScroll)
+        at_end = log.is_vertical_scroll_end
+        log.anchor(False)
+        if at_end:
+            log.scroll_end(animate=False)
 
     def _end_thinking(self) -> None:
         if self.thinking is not None:
+            self._unfollow()
             self.thinking.done()
             self.thinking = None
 
@@ -1046,6 +1073,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
                     self._remote_interim(m.id, text)  # a reply to a mid-turn message from the phone
                     self._mail_said(text)             # ... or from another agent
                 if self.answer is not None:
+                    self._unfollow()
                     self.answer.update(text or self.answer_buf)
                 elif text.strip():
                     self._mount(Markdown(text))
@@ -1108,6 +1136,8 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
     def _finish(self, interrupt) -> None:
         self.running = False
         self._end_thinking()
+        if self.answer is not None:  # interrupted or failed in the middle of an answer
+            self._unfollow()
         self.answer = None
         if self.failed is not None:
             exc, path = self.failed

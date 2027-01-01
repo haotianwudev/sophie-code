@@ -275,6 +275,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | Ctrl+C on a selection | copy it (without a selection, Ctrl+C interrupts or clears the prompt) |
 | Ctrl+O | open or close the last tool output |
 | Ctrl+R | fold or unfold all thinking blocks (open by default; click one to fold just it) |
+| Mouse wheel, scrollbar | scroll up to read while text streams in: the view stays there until the next block starts; back at the end, it follows again |
 | Ctrl+T | show or hide subagent steps |
 
 Type **`/`** and the commands appear above the prompt, filtered as you type (skills and plugin
