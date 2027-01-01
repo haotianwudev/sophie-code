@@ -49,7 +49,7 @@ class FakeDesk:
                 if u.path == "/api/jobs/alerts":
                     after = int(q.get("after", 0))
                     return self._json(200, {"alerts": [a for a in fake.alerts if a["id"] > after], "last": fake.last})
-                if u.path in ("/api/jobs", "/api/jobs/one", "/api/jobs/run"):
+                if u.path in ("/api/jobs", "/api/jobs/one", "/api/jobs/run", "/api/jobs/day"):
                     return self._json(200, {"route": u.path, "query": q, "jobs": []})
                 self._json(404, {"error": "unknown route"})
 
@@ -133,7 +133,9 @@ def test_the_viewer_tab_passes_on_its_data_and_buttons(desk, tmp_path, monkeypat
     assert "/jobs" in [t.path for t in viewer.viewer_tabs(tmp_path)]
     code, data = viewer_jobs.api("/api/jobs/one", {"name": ["prices"]}, tmp_path, None)
     assert code == 200 and data["route"] == "/api/jobs/one" and data["query"] == {"name": "prices"}
+    assert viewer_jobs.api("/api/jobs/day", {"day": ["2026-12-31"]}, tmp_path, None)[1]["query"] == {"day": "2026-12-31"}
     assert viewer_jobs.api("/api/jobs/anything", {}, tmp_path, None)[0] == 404
+    assert 'data-act="run"' in viewer_jobs.BODY and "/api/jobs/day?day=" in viewer_jobs.BODY   # the buttons and the day view
     assert viewer_jobs.action({"name": "prices", "action": "run", "day": "2026-12-30"})[0] == 200
     assert desk.posts[-1] == ("/api/jobs/action", {"name": "prices", "action": "run", "day": "2026-12-30", "who": "user (dashboard)"})
     assert viewer_jobs.action({"name": "prices", "action": "remove"})[0] == 400   # no remove button

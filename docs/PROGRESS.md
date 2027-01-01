@@ -4,6 +4,17 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.1: the dashboard's buttons, the day view and each run's log
+
+- **Why:** the user's ask: a proper dashboard with buttons, dates from the schedule, logs in the cache folder.
+- `extensions/viewer_jobs.py`: buttons (run for a day with the chain after it, stop, hold, release; each asks first, then the viewer's guarded
+  POST `/api/jobs/action`, said to be the user's); "one day, every job" (a date picker over the desk's `/api/jobs/day`: what happened, or what
+  the schedule has that day); the grid's coming days (○, from the schedule); a click on a day or a history row opens that run (command, times,
+  result and the log from `SOPHIE_HOME/jobs/runs/`). The desk's side is in sophie-pipeline (`report.grid` with run ids and planned days,
+  `report.day`, `/api/jobs/day`).
+- **Verified:** `tests/test_jobs.py`; `uv run pytest -q`; the page rendered in headless Edge against the real desk; the button route refused
+  another origin and reached the desk.
+
 ## 2027-01-01 — v0.48.0: the job desk is its own service; SOPHIE is its client
 
 - **Why:** the user's call: the schedule logic belongs in sophie-pipeline, the desk runs on its own from logon whether SOPHIE is open or
