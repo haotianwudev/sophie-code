@@ -242,6 +242,30 @@ def test_the_event_log_says_who_and_cannot_be_changed(home):
                 db.execute(sql)
 
 
+def test_the_board_shows_chains_their_record_and_what_comes_next(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"), signals=dict(after=["prices"]), archive=dict(on="daily", at="19:00"))
+    f.to("2026-12-30T18:00")
+    f.now = at("2026-12-30T18:04")
+    f.end()
+    f.end("failed", "exit 1")
+    b = report.board(home, f.now)
+    assert [(r["name"], r["depth"], r["done"], r["of"], r["usual"]) for r in b["jobs"]] == [
+        ("prices", 0, 1, 1, "4 min"), ("signals", 1, 0, 1, ""), ("archive", 0, 0, 0, "")]   # the chain in trouble first
+    assert report.headline(b["jobs"]) == "1 needs you: signals · 1 done"
+    assert report.lines(b["jobs"])[1].startswith("✗ └ signals  failed") and report.trouble(home) == {"failed": 1, "late": 0, "running": 0}
+    assert report.grid(home) == {"days": ["2026-12-30"], "cells": {"prices": {"2026-12-30": {"status": "ok", "late": False, "tries": 1}},
+                                                                   "signals": {"2026-12-30": {"status": "failed", "late": False, "tries": 1}}}}
+    coming = report.upcoming(home, f.now, days=1)
+    assert [(u["name"], u["then"]) for u in coming] == [("archive", []), ("prices", ["signals"])]
+
+
+def test_times_as_a_person_says_them():
+    now = datetime(2026, 12, 30, 12).astimezone()
+    say = lambda *d: report.near(datetime(*d).astimezone(), now)  # noqa: E731
+    assert (say(2026, 12, 30, 16, 30), say(2026, 12, 31, 9), say(2027, 1, 4, 16, 30)) == ("today 16:30", "tomorrow 09:00", "Mon 4 Jan 16:30")
+    assert (report.span(90), report.span(300), report.span(7500)) == ("90 s", "5 min", "2 h 5 min")
+
+
 # ---- the real thing: APScheduler, a worker in its own process --------------------------------------------------------
 
 def wait(until, seconds=30):
@@ -329,7 +353,7 @@ def test_tools_command_and_shell(home, tmp_path):
     app = SimpleNamespace(info=lambda t, c="": out.append(t), plain=out.append, markdown=out.append, code=out.append)
     cmd = plugin.command(home)
     cmd.run(app, "")
-    assert app.pick_command == "/jobs" and "1  prices" in out[-1]
+    assert app.pick_command == "/jobs" and "1  … prices" in out[-1]
     cmd.run(app, "1")
     assert out[-1].startswith("**prices**")
     cmd.run(app, "hold 1")
@@ -350,7 +374,7 @@ def test_the_viewer_shows_a_jobs_tab_once_there_are_jobs(home, tmp_path):
     control.save(home, "prices", {"run": ["x"], "cwd": str(tmp_path), "on": "daily", "at": "18:00", "tz": "UTC"}, "user")
     assert "/jobs" in [t.path for t in viewer.viewer_tabs(home)]
     code, data = viewer_jobs.api("/api/jobs", {}, home, None)
-    assert code == 200 and data["jobs"][0]["name"] == "prices" and data["events"][0]["who"] == "user"
+    assert code == 200 and data["upcoming"] and data["jobs"][0]["name"] == "prices" and data["events"][0]["who"] == "user"
     assert viewer_jobs.api("/api/jobs/one", {"name": ["prices"]}, home, None)[1]["log"] == "prices has not run yet."
 
 
@@ -375,6 +399,8 @@ def test_an_open_window_runs_the_desk_and_tells_her_what_failed(settings, worksp
             await _wait(pilot, lambda: app.desk is not None)
             await asyncio.to_thread(control.act, settings.home, "bad", "run", "test", "2026-12-30")
             await _wait(pilot, lambda: app.model_notes)
+            app._jobs_seen = (0.0, "")
+            assert "1 failed" in app.jobs_status()   # in the status bar
             return desk_mod.running_somewhere(settings.home), list(app.model_notes)
 
     on, notes = asyncio.run(go())

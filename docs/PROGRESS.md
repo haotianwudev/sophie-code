@@ -3,7 +3,7 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
-## 2027-01-01 — v0.44.0: DeepSeek's thinking level can be tuned; the highest stays the default
+## 2027-01-01 — v0.45.0: DeepSeek's thinking level can be tuned; the highest stays the default
 
 - **Why:** the user's call: "we can tune but by default highest". The level was fixed at `max`, and the screen said only "thinking on".
 - `SOPHIE_THINK_EFFORT` (`low`, `high`, `max`; empty or unknown = the highest), `/think low|high|max` for the session, `--think` at start.
@@ -12,6 +12,17 @@ every change that ships adds an entry here in the same commit (see AGENTS.md).
 - **Verified:** the requests the `opencode` and `deepseek` providers send to a stand-in server carry `reasoning_effort: max` by default and nothing else
   changed; `tests/test_parts.py`; the whole suite; `ruff --select F`. **Not run live** (no key where this was built).
 - **Next:** SOPHIE's own wiki page on models and settings should name `SOPHIE_THINK_EFFORT`.
+
+## 2027-01-01 — v0.44.0: a clearer picture of the scheduled jobs
+
+- **Why:** the user's ask, to enhance the scheduler's UI.
+- **Jobs tab:** what needs the user and the command that helps; a grid of every job by day, followers below the job they wait for; each job's record
+  (days done, usual time); what comes up in 7 days; on a job's page its chain, log first, and a chart of run times. It looks for news every 10 s and
+  stays where it was scrolled. Narrow windows show 7 days instead of 14.
+- **Window:** `/jobs` is in columns, chains in order, trouble first, with one line on top; the status bar names failed, late or running jobs.
+- All from `jobs/report.py` (`board`, `grid`, `upcoming`, `records`, `trouble`).
+- **Verified:** `tests/test_jobs.py`; the whole suite; `ruff --select F`; the page in a browser with made-up history, wide and narrow.
+- **Next:** none.
 
 ## 2027-01-01 — v0.43.0: SOPHIE knows her own code and sorts out a blocked upgrade
 
