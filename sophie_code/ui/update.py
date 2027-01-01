@@ -45,7 +45,8 @@ class UpdateMixin:
 
     def _model_choice(self) -> dict:
         s = self.agent.settings
-        return {"model": s.model, "provider": s.provider, "think": s.think}
+        return {"model": s.model, "provider": s.provider, "think": s.think,
+                **({"effort": s.effort} if s.effort else {})}   # only when chosen: older code does not know it
 
     def _update_start(self) -> None:
         self._booted_with = {} if self.came_back.get("settings") else self._model_choice()

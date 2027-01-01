@@ -267,12 +267,19 @@ def _model(app, arg):
     app.background(listing, show)
 
 
-@command("/think", "[on|off]", "show or switch the model's thinking", group="Model & settings")
+@command("/think", "[on|off|low|high|max]", "show or switch the model's thinking, and how hard DeepSeek thinks", group="Model & settings")
 def _think(app, arg):
-    if arg not in ("on", "off"):
-        app.info(f"thinking: {'on' if app.agent.settings.think else 'off'}  (/think on|off)")
-        return
-    app.rebuild(think=arg == "on")
+    from sophie_code.models.providers import efforts_of, thinking_label
+
+    s = app.agent.settings
+    arg, levels = arg.strip().lower(), efforts_of(s)
+    if arg in levels:
+        app.rebuild(think=True, effort=arg)
+    elif arg in ("on", "off"):
+        app.rebuild(think=arg == "on")
+    else:
+        app.info(f"thinking: {thinking_label(s)}  (/think {'|'.join(('on', 'off', *levels))})"
+                 + ("" if levels else f" · {s.model} has no levels SOPHIE can set"))
 
 
 @command("/mode", "", "cycle modes: ask / auto / plan (same as Shift+Tab)", group="Modes & planning")

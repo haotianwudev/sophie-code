@@ -101,6 +101,8 @@ class Reporter:
             except FileExistsError:
                 path = self.folder / f"{stamp}-{type(exc).__name__}-{n}.txt"
                 n += 1
+        from sophie_code.models.providers import thinking_label
+
         s = self.settings
         lines = [
             f"SOPHIE error report — {datetime.now().isoformat(timespec='seconds')}",
@@ -108,7 +110,7 @@ class Reporter:
             f"error:     {type(exc).__name__}: {exc}",
             f"phase:     {phase}",
             f"cwd:       {self.cwd}",
-            f"model:     {s.provider}/{s.model}  (thinking {'on' if s.think else 'off'}, num_ctx {s.num_ctx})",
+            f"model:     {s.provider}/{s.model}  (thinking {thinking_label(s)}, num_ctx {s.num_ctx})",
             f"server:    {self._server()}",
             f"home:      {s.home}",
             f"python:    {sys.version.split()[0]} on {platform.platform()}",

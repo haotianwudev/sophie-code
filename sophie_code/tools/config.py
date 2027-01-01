@@ -150,7 +150,7 @@ def make_config_tools(settings: Settings, cwd: Path, local_model: bool) -> list:
     @tool
     def config_set(key: str, value: str) -> str:
         """Change one of SOPHIE's settings in her .env file, e.g. SOPHIE_WIKI_DIR, SOPHIE_MODEL,
-        SOPHIE_PROVIDER, SOPHIE_NUM_CTX, SOPHIE_SERVER_CMD, SOPHIE_THINK, SOPHIE_HELPER,
+        SOPHIE_PROVIDER, SOPHIE_NUM_CTX, SOPHIE_SERVER_CMD, SOPHIE_THINK, SOPHIE_THINK_EFFORT (low, high, max), SOPHIE_HELPER,
         SOPHIE_CONTEXT_WINDOW, or an API key such as OPENCODE_API_KEY or DEEPSEEK_API_KEY. Switching
         provider takes its key, SOPHIE_PROVIDER and SOPHIE_MODEL together; config_get (no key) lists
         what each provider needs. An empty value clears a setting. When the user pastes a key, save it

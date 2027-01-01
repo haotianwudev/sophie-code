@@ -18,6 +18,7 @@ Environment variables (all optional):
     SOPHIE_BASE_URL / SOPHIE_API_KEY endpoint for OpenAI-compatible providers (llamacpp, vllm, ...)
     SOPHIE_NUM_CTX                   context window of a local model (default 32768)
     SOPHIE_THINK=0                   turn the model's thinking off (on by default; shown in the UI)
+    SOPHIE_THINK_EFFORT=high         how hard DeepSeek thinks: low, high, max (default: the highest)
     SOPHIE_EXECUTE_TIMEOUT           seconds before a shell command is killed (default 300)
     SOPHIE_HOME                      the folder above (only settable in the real environment)
     SOPHIE_PLUGINS                   extra plugins, comma separated "module:attr"
@@ -72,7 +73,8 @@ ENV_TEMPLATE = [
         ("SOPHIE_BASE_URL", "", "OpenAI-compatible endpoint; empty = http://127.0.0.1:8080/v1 for llamacpp"),
         ("SOPHIE_API_KEY", "", "key for SOPHIE_BASE_URL, if it needs one"),
         ("SOPHIE_NUM_CTX", "32768", "the local model's context window; match the server's -c"),
-        ("SOPHIE_THINK", "1", "1 = model thinking on (shown in the UI; DeepSeek at max effort), 0 = off"),
+        ("SOPHIE_THINK", "1", "1 = model thinking on (shown in the UI), 0 = off"),
+        ("SOPHIE_THINK_EFFORT", "", "how hard DeepSeek thinks: low, high or max; empty = the highest (max)"),
         ("SOPHIE_CONTEXT_WINDOW", "", "the main model's input window in tokens; empty = known value (num_ctx for local models)"),
         ("SOPHIE_HELPER", "auto", "model for titles, auto-save, /btw, summaries: auto (free local server when the main model is hosted), main, or provider:model"),
         ("SOPHIE_HELPER_URL", "", "the helper's server; empty = http://127.0.0.1:8080/v1"),
@@ -200,6 +202,8 @@ class Settings:
     # answer inside the reasoning and an empty message; the UI flags that, and SOPHIE_THINK=0 or
     # /think turns it off.
     think: bool = field(default_factory=lambda: _env("SOPHIE_THINK", "1") == "1")
+    # How hard it thinks, for models with levels (models/providers.py THINKING); "" = the highest.
+    effort: str = field(default_factory=lambda: (_env("SOPHIE_THINK_EFFORT", "") or "").strip().lower())
     # The main model's input window when its profile does not say (models/registry.py).
     context_window: int | None = field(default_factory=lambda: int(v) if (v := _env("SOPHIE_CONTEXT_WINDOW", "")) and v.isdigit() else None)
     # The model for side calls: titles, project auto-save, /btw, context summaries (models/helper.py).

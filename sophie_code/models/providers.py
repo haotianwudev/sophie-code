@@ -29,7 +29,7 @@ from functools import cache
 from langchain_core.language_models import BaseChatModel
 
 from sophie_code.config import Settings
-from sophie_code.models.registry import register
+from sophie_code.models.registry import register, resolve
 
 LLAMACPP_URL = "http://127.0.0.1:8080/v1"
 ZEN_URL = "https://opencode.ai/zen/v1"
@@ -55,22 +55,54 @@ def sampling_for(model: str, think: bool) -> dict:
 
 
 # How hosted model families are told to think, on the providers that serve them (deepseek, opencode); goes in
-# extra_body. DeepSeek thinks at "high" unless told otherwise, and also when thinking is off unless told to stop.
+# extra_body. "efforts" are its levels, lowest first: the last is the default, Settings.effort picks another.
+# DeepSeek thinks at "high" unless told otherwise, and also when thinking is off unless told to stop.
 # https://api-docs.deepseek.com/guides/thinking_mode
-THINKING: dict[str, dict[str, dict]] = {
+THINKING: dict[str, dict] = {
     "deepseek": {
-        "think": {"thinking": {"type": "enabled"}, "reasoning_effort": "max"},
+        "efforts": ("low", "high", "max"),
+        "think": {"thinking": {"type": "enabled"}},
         "no_think": {"thinking": {"type": "disabled"}},
     },
 }
 
 
-def thinking_for(model: str, think: bool) -> dict:
+THINKING_PROVIDERS = ("opencode", "deepseek")
+
+
+def _thinking_family(model: str) -> dict | None:
+    return next((sets for prefix, sets in THINKING.items() if model.lower().startswith(prefix)), None)
+
+
+def efforts_of(s: Settings) -> tuple[str, ...]:
+    """The thinking levels SOPHIE can choose for this model, lowest first; () when there are none."""
+    provider = resolve(s.provider)
+    family = _thinking_family(s.model) if provider and provider.name in THINKING_PROVIDERS else None
+    return family["efforts"] if family else ()
+
+
+def effort_of(s: Settings) -> str:
+    """The level in use: the one chosen (SOPHIE_THINK_EFFORT, /think <level>) when the model has it, else its highest."""
+    levels = efforts_of(s)
+    return (s.effort if s.effort in levels else levels[-1]) if levels else ""
+
+
+def thinking_label(s: Settings) -> str:
+    """For the banner, /think, /model and error reports: off, on, or on with the level."""
+    if not s.think:
+        return "off"
+    effort = effort_of(s)
+    return f"on, {effort} effort" if effort else "on"
+
+
+def thinking_for(s: Settings) -> dict:
     """Constructor arguments for this model's thinking; {} for a family with no entry."""
-    for prefix, sets in THINKING.items():
-        if model.lower().startswith(prefix):
-            return {"extra_body": dict(sets["think" if think else "no_think"])}
-    return {}
+    family = _thinking_family(s.model)
+    if family is None:
+        return {}
+    if not s.think:
+        return {"extra_body": dict(family["no_think"])}
+    return {"extra_body": {**family["think"], "reasoning_effort": effort_of(s)}}
 
 
 def _reasoning_of(obj) -> str | None:
@@ -153,7 +185,7 @@ def _deepseek(s: Settings) -> BaseChatModel:
                            "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     kwargs = {"api_base": s.base_url} if s.base_url else {}
     return ChatDeepSeek(model=s.model, api_key=key, temperature=0, stream_usage=True,
-                        **thinking_for(s.model, s.think), **kwargs)
+                        **thinking_for(s), **kwargs)
 
 
 # ---- OpenCode Zen -------------------------------------------------------------------------------
@@ -209,7 +241,7 @@ def _opencode(s: Settings) -> BaseChatModel:
                            "For a local model instead: SOPHIE_PROVIDER=llamacpp and SOPHIE_MODEL=qwen4")
     url = s.base_url or ZEN_URL
     llm = _chat_openai_compatible()(model=s.model, base_url=url, api_key=key, stream_usage=True, timeout=600,
-                                    temperature=0, **thinking_for(s.model, s.think))
+                                    temperature=0, **thinking_for(s))
     window = zen_window(zen_catalog(url).get(s.model, {})) if not s.context_window else None
     if window:
         llm.profile = {**(llm.profile or {}), "max_input_tokens": window}

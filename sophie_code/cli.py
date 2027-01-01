@@ -167,7 +167,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--model", default=None, help="model name (default: $SOPHIE_MODEL or deepseek-v4.1-flash)")
     p.add_argument("--provider", default=None, help="opencode (default), llamacpp, ollama, anthropic, openai, deepseek, ...")
     p.add_argument("--base-url", default=None, help="endpoint for OpenAI-compatible providers")
-    p.add_argument("--think", choices=("on", "off"), default=None, help="model thinking (default on)")
+    p.add_argument("--think", choices=("on", "off", "low", "high", "max"), default=None,
+                   help="model thinking (default on, DeepSeek at max); low, high, max: how hard DeepSeek thinks")
     p.add_argument("--as-of", default=None, help="YYYY-MM-DD point-in-time mode for data plugins (shell off)")
     p.add_argument("--auto-approve", action="store_true", help="approve edits and shell without asking")
     p.add_argument("--plugin", action="append", default=[], metavar="MODULE:ATTR", help="load a plugin (repeatable)")
@@ -225,7 +226,8 @@ def _main(args) -> int:
         model=args.model,
         provider=args.provider,
         base_url=args.base_url,
-        think=None if args.think is None else args.think == "on",
+        think=None if args.think is None else args.think != "off",
+        effort=args.think if args.think in ("low", "high", "max") else None,
         entry_point_plugins=False if args.no_plugins else None,
     ).with_(**back.get("settings", {}))
     project_folder = None
