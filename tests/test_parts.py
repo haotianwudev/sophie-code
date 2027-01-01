@@ -37,17 +37,17 @@ def test_the_default_without_a_key_says_what_to_do(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("provider, model", [("opencode", "deepseek-v4.1-flash"), ("deepseek", "deepseek-flash")])
-def test_deepseek_thinks_at_max_effort_unless_thinking_is_off(monkeypatch, provider, model):
+def test_deepseek_thinks_at_high_effort_unless_thinking_is_off(monkeypatch, provider, model):
     from sophie_code.models import providers
 
     monkeypatch.setattr(providers, "zen_catalog", lambda url: {})
     payload = lambda **kw: build_model(Settings(provider=provider, api_key="k", base_url=None, **kw))._get_request_payload("hi")  # noqa: E731
     on = payload(model=model, think=True)
-    assert "messages" in on and on["extra_body"] == {"thinking": {"type": "enabled"}, "reasoning_effort": "max"}
+    assert "messages" in on and on["extra_body"] == {"thinking": {"type": "enabled"}, "reasoning_effort": "high"}
     assert payload(model=model, think=False)["extra_body"] == {"thinking": {"type": "disabled"}}
-    tuned = payload(model=model, think=True, effort="low")["extra_body"]
-    assert tuned["reasoning_effort"] == "low"
-    assert payload(model=model, think=True, effort="typo")["extra_body"]["reasoning_effort"] == "max"
+    tuned = payload(model=model, think=True, effort="max")["extra_body"]
+    assert tuned["reasoning_effort"] == "max"
+    assert payload(model=model, think=True, effort="typo")["extra_body"]["reasoning_effort"] == "high"
     if provider == "opencode":   # other Zen models get nothing extra
         assert not payload(model="glm-5.3", think=True).get("extra_body")
 
@@ -57,9 +57,9 @@ def test_thinking_level_from_the_env_and_its_label(monkeypatch):
 
     monkeypatch.delenv("SOPHIE_THINK_EFFORT", raising=False)
     s = Settings(provider="opencode", model="deepseek-v4.1-flash", think=True)
-    assert s.effort == "" and thinking_label(s) == "on, max effort"
-    monkeypatch.setenv("SOPHIE_THINK_EFFORT", "High")
-    assert thinking_label(Settings(provider="zen", model="deepseek-v4.1-flash", think=True)) == "on, high effort"
+    assert s.effort == "" and thinking_label(s) == "on, high effort"
+    monkeypatch.setenv("SOPHIE_THINK_EFFORT", "Max")
+    assert thinking_label(Settings(provider="zen", model="deepseek-v4.1-flash", think=True)) == "on, max effort"
     assert thinking_label(s.with_(think=False)) == "off"
     local = Settings(provider="llamacpp", model="qwen4", think=True)
     assert thinking_label(local) == "on" and efforts_of(local) == ()
@@ -74,7 +74,7 @@ def test_think_command_sets_the_level():
     for arg in ("low", "on", "off", "", "medium"):
         COMMANDS["/think"].run(app, arg)
     assert built == [{"think": True, "effort": "low"}, {"think": True}, {"think": False}]
-    assert len(said) == 2 and "max effort" in said[0] and "low|high|max" in said[0]
+    assert len(said) == 2 and "high effort" in said[0] and "low|high|max" in said[0]
 
 
 def test_provider_aliases():

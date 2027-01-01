@@ -168,7 +168,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--provider", default=None, help="opencode (default), llamacpp, ollama, anthropic, openai, deepseek, ...")
     p.add_argument("--base-url", default=None, help="endpoint for OpenAI-compatible providers")
     p.add_argument("--think", choices=("on", "off", "low", "high", "max"), default=None,
-                   help="model thinking (default on, DeepSeek at max); low, high, max: how hard DeepSeek thinks")
+                   help="model thinking (default on, DeepSeek at high); low, high, max: how hard DeepSeek thinks")
     p.add_argument("--as-of", default=None, help="YYYY-MM-DD point-in-time mode for data plugins (shell off)")
     p.add_argument("--auto-approve", action="store_true", help="approve edits and shell without asking")
     p.add_argument("--plugin", action="append", default=[], metavar="MODULE:ATTR", help="load a plugin (repeatable)")
