@@ -4,6 +4,28 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.3: a host path handed to a file tool is turned back into its virtual path
+
+- **Why:** the user's error report: `read_file` on
+  `C:\Users\lswht\sophie-code-cache\projects\china-small-cap-trading\PROGRESS.md` raised
+  `ValueError: Path … outside root directory: F:\workspace`. The shell section of the prompt maps `/~sophie/`
+  to that host folder, so a model handed the host path to a tool that only takes virtual paths.
+- `core/paths.py` (new): `host_path`, `to_virtual`, `no_root_message` and `HostPathMiddleware` (sync and async).
+  It sees the arguments of `read_file`, `write_file`, `edit_file`, `delete`, `ls`, `glob`, `grep` and swaps a
+  host path under the workspace, SOPHIE_HOME or an extra skill folder for its virtual path before the tool runs;
+  a host path under none of them becomes a tool error naming those folders, so there is no exception and no
+  error report. Already-virtual and relative paths, `pattern`, and the shell's own arguments are untouched.
+- `core/agent.py`: the session's roots are `(cwd, "/")`, `(settings.home, "/~sophie/")` and the extra skill
+  folders; the middleware goes in the main stack, and `_with_host_paths` gives it to each declarative plugin
+  subagent too (a subagent is its own graph and inherits no middleware).
+- **Verified:** `tests/test_paths.py` (the path helpers; the middleware rewrites a host path, leaves a virtual
+  or relative one alone, never touches `pattern`, and answers a stranger with an error; a scripted `read_file`
+  on the host path of a file under SOPHIE_HOME returns the content with no error report in
+  `SOPHIE_HOME/errors`; a subagent spec carries the middleware and a compiled one is left alone).
+  `uv run pytest -q`: 482 passed, 7 failed — all 7 also fail on a clean `HEAD` worktree (they read this
+  machine's wiki and plugins and an env value), so nothing regressed.
+- **Next:** none.
+
 ## 2027-01-01 — v0.48.2: a window uses the running dashboard
 
 - **Why:** the user's call: with the dashboard up from logon (127.0.0.1:8766), a SOPHIE window must not start a second viewer.

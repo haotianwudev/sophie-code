@@ -7,6 +7,8 @@
         /~sophie/  SOPHIE_HOME: memory + skills
     interrupt_on: APPROVAL_TOOLS, ask_user ──┘
 
+`core/paths.py:HostPathMiddleware` turns a host path a model hands to a file tool back into its virtual path.
+
 The UI (ui/app.py) and the one-shot runner (cli.py) only ever talk to `Agent.graph`.
 """
 
@@ -24,6 +26,7 @@ from sophie_code.config import Settings, ensure_home_dirs
 from sophie_code.core.ask import ASK, pauses
 from sophie_code.core.errors import Reporter, fault_tolerance
 from sophie_code.core.midturn import Inbox, InboxMiddleware
+from sophie_code.core.paths import HostPathMiddleware
 from sophie_code.core.progress import TodoNotes
 from sophie_code.models import build_model
 from sophie_code.extensions.plugins import Plugin, PluginContext, left_out_prompt, load_plugins
@@ -143,6 +146,14 @@ def skill_sources(settings: Settings, cwd: Path) -> list[tuple[str, Path, str]]:
     ]
 
 
+def _with_host_paths(spec, host_paths) -> Any:
+    """A declarative subagent spec with the host-path fix in its own middleware list (a subagent is a
+    graph of its own and inherits none of the session's). A compiled subagent is left as it is."""
+    if not isinstance(spec, dict):
+        return spec
+    return {**spec, "middleware": [host_paths, *(spec.get("middleware") or ())]}
+
+
 def _is_local(settings: Settings) -> bool:
     """Whether the model runs on this machine (then config_get may show keys in full)."""
     from sophie_code.models import resolve
@@ -181,6 +192,11 @@ def build_agent(
                    for label, folder, virtual in skill_sources(settings, cwd)
                    if virtual.startswith(EXTRA_SKILLS_ROUTE) and folder.is_dir()}},
     )
+    # A host path handed to a file tool (the mapping the shell section spells out) is turned back into
+    # its virtual path there, so deepagents' backend never refuses it as outside its root.
+    host_roots = [(cwd, "/"), (settings.home, HOME_ROUTE),
+                  *[(folder, virtual) for _, folder, virtual in skill_sources(settings, cwd)
+                    if virtual.startswith(EXTRA_SKILLS_ROUTE) and folder.is_dir()]]
 
     extra = [x for x in (*(p.prompt for p in plugins), left_out_prompt(plugins)) if x]
     if own := code_prompt(cwd):
@@ -198,13 +214,17 @@ def build_agent(
         helper = resolve_helper(settings, llm)
         summary = helper_summarization(llm, helper, backend)
     asks = [ask_user] if checkpointer is not None else []   # a pause is kept in the checkpointer
+    # A subagent is its own graph and gets none of this session's middleware: give it the path fix itself.
+    host_paths = HostPathMiddleware(host_roots)
+    subagents = [_with_host_paths(s, host_paths) for p in plugins for s in p.subagents]
     graph = create_deep_agent(
         model=llm,
-        middleware=[TodoNotes(), InboxMiddleware(inbox), *fault_tolerance(reporter), *summary],
+        middleware=[TodoNotes(), InboxMiddleware(inbox), host_paths,
+                    *fault_tolerance(reporter), *summary],
         tools=[*DEFAULT_TOOLS, *asks, *make_workspace_tools(cwd, llm, settings, _is_local(settings)),
                *(t for p in plugins for t in p.tools)],
         system_prompt=prompt,
-        subagents=[s for p in plugins for s in p.subagents],
+        subagents=subagents,
         backend=backend,
         memory=[f"{HOME_ROUTE}AGENTS.md"] + [f"/{f}" for f in MEMORY_FILES if (cwd / f).is_file()],
         # Only pass skill folders that exist: a missing one logs an error on every turn.

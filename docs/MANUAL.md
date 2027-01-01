@@ -981,6 +981,14 @@ SOPHIE never crashes on an error.
 Set `SOPHIE_OPEN_ERRORS=0` in `.env` to keep saving reports without opening them. Attach a report
 when you file a bug.
 
+**Host paths in file tools.** The file tools take virtual paths (`/` is the working folder, `/~sophie/` is
+`~/sophie-code-cache`), and the shell takes real host paths; the prompt maps one to the other. When the model
+writes the host path (`C:\Users\…\sophie-code-cache\projects\x\PROGRESS.md`, or the same with a leading `/`)
+to `read_file`, `write_file`, `edit_file`, `delete`, `ls`, `glob` or `grep`, SOPHIE turns it back into the
+virtual path before the tool runs (`core/paths.py:HostPathMiddleware`, also on subagents): the file is read, no
+error report. A host path under none of those folders comes back as a tool error naming the folders the
+session can see.
+
 **Improvement proposals.** When SOPHIE's own tools, engines, data or instructions hold her back (she needs a
 workaround, tests a proxy for something a tool cannot do, misses a feature or a dataset), she finishes the task
 and proposes the fix: `~/sophie-code-cache/improvements/<time>-<title>.txt`, opened like an error report, and
