@@ -121,8 +121,9 @@ def test_the_launcher_starts_a_new_child_with_what_the_old_one_left(tmp_path):
 
 
 def test_the_launcher_loads_no_installed_package():
-    code = ("import sys; import sophie_code.__main__; "
-            "print([m for m, v in sys.modules.items() if 'site-packages' in (getattr(v, '__file__', '') or '') and not m.startswith('_')])")
+    # `before`: what a .pth file loads into every Python at startup (pywin32 on Windows) is not the launcher's
+    code = ("import sys; before = set(sys.modules); import sophie_code.__main__; "
+            "print([m for m, v in sys.modules.items() if m not in before and 'site-packages' in (getattr(v, '__file__', '') or '') and not m.startswith('_')])")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert r.stdout.strip() == "[]", r.stdout + r.stderr
 
