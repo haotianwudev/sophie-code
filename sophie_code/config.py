@@ -93,6 +93,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
         ("SOPHIE_ASK_TIMEOUT", "10", "minutes SOPHIE waits for an answer to her question before she takes the option she suggested; 0 = wait until you answer"),
         ("SOPHIE_JOBS", "1", "1 = an open SOPHIE window runs the scheduled jobs (/jobs), 0 = this one never does"),
+        ("SOPHIE_CODE_DIR", "", "the folder of SOPHIE's own code (the sophie-code git repository); filled in at the first start"),
         ("SOPHIE_UPDATE", "notify", "new SOPHIE code: notify = say so in the status bar (/upgrade restarts on it), auto = also restart on it by herself when idle, off = only look on /upgrade"),
         ("SOPHIE_NLM_MAX_NOTEBOOKS", "80", "cap on NotebookLM notebooks; nlm_create refuses at it, nlm_purge lists what can go"),
     ]),
@@ -146,6 +147,22 @@ def ensure_home_dirs(home: Path) -> None:
         memory.write_text("# SOPHIE memory\n\n", encoding="utf-8")
 
 
+def _record_code_dir(env_file: Path) -> None:
+    """Write where SOPHIE's code is into the .env when it does not say so yet (she runs from that checkout)."""
+    from dotenv import dotenv_values
+
+    from sophie_code.core.update import REPO
+
+    if os.environ.get("SOPHIE_CODE_DIR") or dotenv_values(env_file).get("SOPHIE_CODE_DIR") or not (REPO / ".git").exists():
+        return
+    from sophie_code.tools.config import set_value
+
+    try:
+        set_value(env_file, "SOPHIE_CODE_DIR", str(REPO))
+    except OSError:  # a read-only .env: she still finds the checkout she runs from
+        pass
+
+
 def init_home(home: Path) -> Path:
     """Create SOPHIE_HOME and its .env on first run (moving a legacy ~/.sophie in), then load the
     .env into the process environment without overriding what is already set. Returns the .env path."""
@@ -163,6 +180,7 @@ def init_home(home: Path) -> Path:
                 lines.append(f"{key}={_quote(os.environ.get(key, default))}")
             lines.append("")
         env_file.write_text("\n".join(lines), encoding="utf-8")
+    _record_code_dir(env_file)
     from dotenv import load_dotenv
 
     load_dotenv(env_file, override=False)

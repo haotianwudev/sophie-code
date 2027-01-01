@@ -143,5 +143,7 @@ def prepare(state: dict, repo: Path = update.REPO) -> dict:
         if new != old and update.head(repo) == new and update.git(repo, *back)[0]:
             synced = sync(repo)[0]
             problems.append("went back to the code from before")
+    for stash in update.set_aside(repo):
+        problems.append(f"changes are still set aside from an upgrade ({stash}); `git -C \"{repo}\" stash pop` puts them back")
     return {"problems": problems, "skip": skip, "unsynced": not synced,
             "commits": list(update.commits(repo, state.get("running") or old, "HEAD"))}
