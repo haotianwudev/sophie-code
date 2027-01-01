@@ -43,6 +43,7 @@ def test_a_word_more_redraws_its_row_and_a_new_row_is_never_out_of_view(settings
     async def go():
         async with app.run_test(size=SIZE) as pilot:
             await pilot.pause(0.1)
+            app.show_thinking = True
             app._stream("word " * 2000 + "\n", "")  # more than a screen
             await pilot.pause(0.1)
             _flush(app, "start")
@@ -72,6 +73,7 @@ def test_a_short_transcript_stays_at_the_top_and_scrolling_up_is_respected(setti
         async with app.run_test(size=SIZE) as pilot:
             log = app.query_one("#log")
             await pilot.pause(0.1)
+            app.show_thinking = True
             for _ in range(3):
                 _flush(app, "a little ")
                 await pilot.pause(0.02)
@@ -100,6 +102,7 @@ def test_a_long_thought_keeps_its_start_while_it_streams(settings, workspace, mo
 
     async def go():
         async with app.run_test(size=SIZE) as pilot:
+            app.show_thinking = True
             starts, whole = [], ""
             for i in range(120):
                 whole += f"thought {i}\n"

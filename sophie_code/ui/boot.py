@@ -55,6 +55,7 @@ class BootMixin:
             pass
 
     def _after_ready(self) -> None:
+        self.show_thinking = self.agent.settings.show_thinking  # before /resume draws the old blocks
         self.set_mode(self.mode)
         self._status()
         for err in self.agent.plugin_errors:

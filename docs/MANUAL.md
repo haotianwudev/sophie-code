@@ -161,8 +161,7 @@ The full screen:
 ```
  SOPHIE banner · cwd · model · home · plugins (a grid: name + short status; what needs you in yellow)
  > your message
- ▼ ∴ Thought for 3s                       ← the model's thinking, in lavender, shown in full
-     The user wants… (click the title or press Ctrl+R to fold)
+ ▶ ∴ Thought for 3s                       ← the model's thinking, folded; click it or press Ctrl+R to read it
  ▶ ● grep(pattern='mean')  ⎿ /mathx.py    ← a tool call; click it or press Ctrl+O to open
  ┌ Approve?  [y] yes  [n] no  [a] yes + auto-approve from now on ┐
  │ --- /mathx.py   - old line   + new line                       │
@@ -274,7 +273,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 | Ctrl+A, Ctrl+X | in the prompt: select everything, cut (Home goes to the start of the line) |
 | Ctrl+C on a selection | copy it (without a selection, Ctrl+C interrupts or clears the prompt) |
 | Ctrl+O | open or close the last tool output |
-| Ctrl+R | fold or unfold all thinking blocks (open by default; click one to fold just it) |
+| Ctrl+R | show or hide the text of all thinking blocks, also while she thinks (hidden by default; click one for just it). `SOPHIE_SHOW_THINKING=1` in `.env` shows it from the start. The model thinks the same either way: that is `/think` |
 | Mouse wheel, scrollbar | scroll up to read while text streams in: the view stays there until the next block starts; back at the end, it follows again |
 | Ctrl+T | show or hide subagent steps |
 

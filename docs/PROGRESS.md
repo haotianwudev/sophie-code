@@ -3,6 +3,15 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.46.0: the thinking text is hidden by default
+
+- **Why:** the user's ask: "make thinking hide by default on". Read as: the model thinks as before (on, highest effort); only its text is hidden.
+- A thinking block is one folded line, `Thinking…`, then `Thought for 12s`. A click opens it; Ctrl+R shows or hides all, now also the one
+  that is streaming. `SOPHIE_SHOW_THINKING=1` shows the text from the start, as before; `/reload` picks it up.
+- A folded block draws nothing while text comes in, and has all of it when opened. A finished block stays as the user left it.
+- **Verified:** `tests/test_thinking_shown.py`; the whole suite; `ruff --select F`.
+- **Next:** none.
+
 ## 2027-01-01 — v0.45.1: no flashing while the thinking streams
 
 - **Why:** the user saw the terminal flash while the thinking is shown. Three causes, measured by counting what Textual writes:

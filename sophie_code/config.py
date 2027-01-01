@@ -93,6 +93,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_VIEWER_ON_START", "1", "1 = launch the local viewer in the browser when SOPHIE starts, 0 = don't"),
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
+        ("SOPHIE_SHOW_THINKING", "0", "1 = show the model's thinking text as it streams, 0 = one folded line (click it, or Ctrl+R for all, to read it)"),
         ("SOPHIE_ASK_TIMEOUT", "10", "minutes SOPHIE waits for an answer to her question before she takes the option she suggested; 0 = wait until you answer"),
         ("SOPHIE_JOBS", "1", "1 = an open SOPHIE window runs the scheduled jobs (/jobs), 0 = this one never does"),
         ("SOPHIE_CODE_DIR", "", "the folder of SOPHIE's own code (the sophie-code git repository); filled in at the first start"),
@@ -238,6 +239,7 @@ class Settings:
     project_autosave: bool = field(default_factory=lambda: _env("SOPHIE_PROJECT_AUTOSAVE", "1") != "0")
 
     # Minutes a question of SOPHIE's waits before its suggested option is taken (core/ask.py); 0 = no limit.
+    show_thinking: bool = field(default_factory=lambda: _env("SOPHIE_SHOW_THINKING", "0") == "1")  # the text in the window
     ask_timeout: float = field(default_factory=lambda: _minutes(_env("SOPHIE_ASK_TIMEOUT", "10")))
 
     # What to do about new SOPHIE code (ui/update.py): notify, auto or off.
