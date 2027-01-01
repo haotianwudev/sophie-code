@@ -109,7 +109,7 @@ def test_the_viewer_shows_areas_studies_and_owners(home, wikis, tmp_path, monkey
         seen.append(slug)
         return [{"name": "s01", "status": "accepted", "note": "n", "href": "/options?id=puts/s01"}]
 
-    monkeypatch.setattr(viewer, "viewer_tabs", lambda: [monitor.tab(), _tab(studies=studies)])
+    monkeypatch.setattr(viewer, "viewer_tabs", lambda home=None: [monitor.tab(), _tab(studies=studies)])
     server = viewer.UnifiedViewerServer(home=home, cwd=tmp_path, store=wikis[""], self_wiki=wikis["sophie"], port=0).start()
     try:
         def get(path):

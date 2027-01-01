@@ -63,6 +63,7 @@ class BootMixin:
             self.resume(self.resume_on_start)  # its log is drawn a moment later, then _update_report
         self._remote_autostart()  # SOPHIE_REMOTE=auto in .env
         self._mail_start()  # `sophie send` from another agent reaches this window
+        self._jobs_start()  # the scheduled jobs run here, unless another window has them
         self._update_start()
         if self.came_back:  # a restart on new code: everything as it was, no new browser tab
             self._update_back()

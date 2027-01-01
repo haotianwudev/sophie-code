@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from sophie_code.extensions import monitor, viewer_ideas, viewer_projects, wiki_viewer
+from sophie_code.extensions import monitor, viewer_ideas, viewer_jobs, viewer_projects, wiki_viewer
 from sophie_code.extensions.wiki import WikiStore
 from sophie_code.tools import sql as sql_tools
 from sophie_code.core.text import clip
@@ -516,7 +516,7 @@ class ViewerTab:
 TAB_ERRORS: list[str] = []
 
 
-def viewer_tabs() -> list[ViewerTab]:
+def viewer_tabs(home: Path | None = None) -> list[ViewerTab]:
     from importlib.metadata import entry_points
 
     # The class plugins build: this module's own copy. Run as `python -m`, this file is also __main__, whose
@@ -524,6 +524,8 @@ def viewer_tabs() -> list[ViewerTab]:
     from sophie_code.extensions.viewer import ViewerTab as tab_class
 
     tabs, TAB_ERRORS[:] = [monitor.tab()] if monitor.source() else [], []
+    if viewer_jobs.wanted(home):
+        tabs.append(viewer_jobs.tab())
     for ep in entry_points(group=VIEWER_TAB_GROUP):
         try:
             tab = ep.load()()
@@ -586,8 +588,8 @@ def ordered_nav(html: str, tabs: list[ViewerTab]) -> str:
     import re
 
     areas = [t.path for t in tabs if t.kind]
-    others = [t.path for t in tabs if not t.kind and t.path != "/monitor"]
-    groups = [["/projects", "/ideas", *areas, "/monitor"], ["/", *others], ["/runs", "/sqlite"]]
+    others = [t.path for t in tabs if not t.kind and t.path not in ("/monitor", "/jobs")]
+    groups = [["/projects", "/ideas", *areas, "/monitor"], ["/", *others], ["/runs", "/sqlite", "/jobs"]]
     place = {path: (g, i) for g, paths in enumerate(groups) for i, path in enumerate(paths)}
 
     def sort(m):
@@ -633,8 +635,8 @@ def two_level_nav(html: str, tabs: list[ViewerTab], default_active: str = "", ha
     # Map each link to one of the 3 top-level groups
     areas = [t.path for t in tabs if t.kind]
     research_paths = ["/projects", "/ideas", *areas, "/monitor"]
-    lab_paths = ["/runs", "/sqlite"]
-    others = [t.path for t in tabs if not t.kind and t.path != "/monitor"]
+    lab_paths = ["/runs", "/sqlite", "/jobs"]
+    others = [t.path for t in tabs if not t.kind and t.path not in ("/monitor", "/jobs")]
     library_paths = ["/", *others]
     group_defs = [
         ("research", "Research", research_paths),
@@ -1269,7 +1271,7 @@ class UnifiedViewerServer:
         # SOPHIE's own wiki (read-only), at /?wiki=sophie; True = find it (selfwiki.find_root), when it is there
         self.self_wiki = _self_wiki() if self_wiki is True else (self_wiki or None)
         self.has_runs = home is not None and quant_available()
-        self.tabs = viewer_tabs()
+        self.tabs = viewer_tabs(home)
         self.extra_dbs: list[Path] = []
         self._dbs_lock = threading.Lock()
         self._dbs = discover_sqlite_dbs(home, self.cwd, self.extra_dbs)

@@ -130,7 +130,7 @@ def test_the_launcher_loads_no_installed_package():
 
 def test_one_shot_commands_do_not_go_through_the_launcher(monkeypatch):
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
-    for argv in (["send", "--list"], ["research", "status"], ["-n", "x"], ["--check"], ["--version"], ["-q", "--non-interactive=x"]):
+    for argv in (["send", "--list"], ["research", "status"], ["jobs", "start"], ["-n", "x"], ["--check"], ["--version"], ["-q", "--non-interactive=x"]):
         assert not launch.interactive(argv), argv
     assert launch.interactive([]) and launch.interactive(["-c", "--no-plugins"])
 

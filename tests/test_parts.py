@@ -76,7 +76,7 @@ def test_bad_plugin_is_reported_not_raised(tmp_path):
     from sophie_code.extensions.selfwiki import find_root
 
     own = {"selfwiki"} if find_root() is not None else set()  # SOPHIE's own wiki lives in its own repo
-    assert {p.name for p in plugins} == {"viewer", "quant"} | own and "no_such_module" in errors[0]  # built-ins still load
+    assert {p.name for p in plugins} == {"viewer", "quant", "jobs"} | own and "no_such_module" in errors[0]  # built-ins still load
 
 
 def test_help_lists_every_command_once():

@@ -447,7 +447,7 @@ def _viewer(app, arg):
             db_path = p if p.is_absolute() else (a.cwd / p)
     elif sub.isdigit() and 1 <= int(sub) <= 65535:
         port = int(sub)
-    elif sub and (tab := next((t for t in viewer.viewer_tabs()
+    elif sub and (tab := next((t for t in viewer.viewer_tabs(a.settings.home)
                                if sub in (t.name.lower(), t.path.strip("/").lower())), None)):
         route = tab.path + (f"?{rest}" if rest else "")  # a plugin tab: /viewer factors, /viewer options id=...
     elif sub:
@@ -458,7 +458,7 @@ def _viewer(app, arg):
             route = "/sqlite"
             db_path = cand
         else:
-            tabs = " | ".join(t.name.lower() for t in viewer.viewer_tabs())
+            tabs = " | ".join(t.name.lower() for t in viewer.viewer_tabs(a.settings.home))
             app.info("usage: /viewer [wiki | sql [path] | runs [id]" + (f" | {tabs}" if tabs else "") + " | port | off]")
             return
 

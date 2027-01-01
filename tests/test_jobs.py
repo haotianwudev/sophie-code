@@ -1,0 +1,382 @@
+"""The job desk (sophie_code/jobs): when jobs are due, in what order, retries, deadlines, restarts, and the record."""
+
+import json
+import sqlite3
+import sys
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from sophie_code.jobs import calendars, cli, control, desk as desk_mod, report, spec
+from sophie_code.jobs.desk import Desk
+from sophie_code.jobs.store import Store
+
+UTC = timezone.utc
+
+
+def at(text: str) -> datetime:
+    return datetime.fromisoformat(text).replace(tzinfo=UTC)
+
+
+def job(name="j", **kw):
+    return spec.Job(name=name, **{"run": ["x"], "cwd": "/", **kw})
+
+
+def first(j, after, n=3):
+    it = calendars.fires(j, at(after))
+    return [(f.strftime("%Y-%m-%d %H:%M"), d.isoformat()) for f, d in (next(it) for _ in range(n))]
+
+
+# ---- when ------------------------------------------------------------------------------------------------------
+
+def test_trading_days_skip_holidays_and_close_early_on_half_days():
+    pytest.importorskip("exchange_calendars")
+    # Thanksgiving 2026 is Nov 26; Nov 27 closes at 13:00 New York.
+    assert first(job(on="session", at="close+30"), "2026-11-25T12:00") == [
+        ("2026-11-25 21:30", "2026-11-25"), ("2026-11-27 18:30", "2026-11-27"), ("2026-11-30 21:30", "2026-11-30")]
+    # T+1: Friday's numbers on Monday, and the clock follows daylight saving.
+    assert first(job(on="session", at="06:00", offset=1), "2026-10-30T12:00", 2) == [
+        ("2026-11-02 11:00", "2026-10-30"), ("2026-11-03 11:00", "2026-11-02")]
+    assert first(job(on="month_end", at="17:20", calendar="XSHG"), "2026-09-01T00:00", 2) == [
+        ("2026-09-30 09:20", "2026-09-30"), ("2026-10-30 09:20", "2026-10-30")]
+    assert first(job(on="month_start", at="09:00"), "2026-12-31T23:00", 1) == [("2027-01-04 14:00", "2027-01-04")]
+    assert first(job(on="week_end", at="18:00"), "2026-12-21T00:00", 2) == [("2026-12-24 23:00", "2026-12-24"), ("2026-12-31 23:00", "2026-12-31")]
+    assert calendars.last_day(job(on="month_end", at="17:20"), at("2026-12-15T00:00")) == date(2026, 11, 30)
+
+
+def test_plain_days_and_cron():
+    assert first(job(on="weekdays", at="08:00", tz="UTC"), "2026-12-31T09:00", 2) == [("2027-01-01 08:00", "2027-01-01"), ("2027-01-04 08:00", "2027-01-04")]
+    assert first(job(on="sat", at="10:00", tz="America/New_York"), "2026-12-31T09:00", 1) == [("2027-01-02 15:00", "2027-01-02")]
+    assert first(job(cron="*/30 9 * * mon-fri", tz="UTC"), "2026-12-31T09:10", 3) == [
+        ("2026-12-31 09:30", "2026-12-31"), ("2027-01-01 09:00", "2027-01-01"), ("2027-01-01 09:30", "2027-01-01")]
+
+
+def test_deadlines_on_the_clock_or_after_it_was_due():
+    due, tz = at("2026-12-31T22:00"), calendars.ZoneInfo("America/New_York")   # 17:00 there
+    assert calendars.deadline(job(due_by="18:30"), due, tz) == at("2026-12-31T23:30")
+    assert calendars.deadline(job(due_by="02:00"), due, tz) == at("2027-01-01T07:00")
+    assert calendars.deadline(job(due_by="+90"), due, tz) == at("2026-12-31T23:30")
+
+
+@pytest.mark.parametrize("fields, says", [
+    ({"run": []}, "run is missing"), ({"cwd": "here"}, "full path"), ({"on": "sometimes", "at": "09:00"}, "on is one of"),
+    ({"on": "session"}, "at is missing"), ({"on": "daily", "at": "close+5"}, "trading-day rule"), ({"cron": "0 9 * * 1"}, "names"),
+    ({"cron": "0 9 * *"}, "five fields"), ({"cron": "0 9 * * *", "on": "daily", "at": "09:00"}, "either cron"), ({"tz": "Mars/Base"}, "no time zone"),
+    ({"on": "session", "at": "09:00", "calendar": "XXXX"}, "no exchange calendar"), ({"after": ["ghost"]}, "not a job"), ({"after": ["j"]}, "circle"),
+    ({"retries": "3"}, "whole number"), ({"offset": 1, "on": "daily", "at": "09:00"}, "trading days"), ({"sla": "x"}, "no such field"),
+])
+def test_a_job_that_cannot_work_is_refused_with_what_to_change(fields, says):
+    with pytest.raises(spec.JobError, match=says):
+        jobs = {"j": spec.make("j", {"run": ["x"], "cwd": str(Path.cwd()), **fields})}
+        spec.check(jobs)
+
+
+# ---- the desk, with a clock and workers of our own -----------------------------------------------------------------
+
+class Fake:
+    """A desk whose time and runs the test decides."""
+
+    def __init__(self, home, now="2026-12-30T12:00"):
+        self.home, self.now, self.said, self.started, self.living = home, at(now), [], [], set()
+        self.open()
+
+    def open(self):
+        self.desk = Desk(self.home, notify=self.said.append, clock=lambda: self.now, spawn=self._spawn, alive=lambda store, run: run in self.living)
+
+    def _spawn(self, store, run):
+        self.started.append((json.loads(store.file(run, "job").read_text())["command"], run))
+        self.living.add(run)
+
+    def to(self, text):
+        self.now = at(text)
+        self.desk._todo |= set(self.desk.jobs)   # what APScheduler's triggers do
+        self.desk.step()
+
+    def end(self, result="ok", detail="", run=None):
+        run = run or self.started[-1][1]
+        self.living.discard(run)
+        self.desk.store.file(run, "done").write_text(json.dumps({"result": result, "detail": detail, "ended": self.now.isoformat()}))
+        self.desk.step()
+
+    def status(self, name):
+        return [(d["asof"], d["status"]) for d in self.desk.store.read("SELECT * FROM due WHERE job = ? ORDER BY id", (name,))]
+
+
+@pytest.fixture
+def home(tmp_path):
+    return tmp_path / "home"
+
+
+def setup(home, **jobs):
+    spec.change(home, lambda have: have.update({n.replace("_", "-"): job(n.replace("_", "-"), run=["run", n, "{date}"], cwd=str(home.parent), tz="UTC", **kw)
+                                                for n, kw in jobs.items()}))
+    f = Fake(home)
+    f.desk.step()
+    return f
+
+
+def test_a_new_job_waits_for_its_time_and_runs_once_for_its_day(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"))
+    assert f.started == []
+    f.to("2026-12-30T18:00")
+    f.to("2026-12-30T18:01")
+    assert [c for c, _ in f.started] == [["run", "prices", "2026-12-30"]] and f.status("prices") == [("2026-12-30", "running")]
+    f.end()
+    assert f.status("prices") == [("2026-12-30", "ok")] and f.said == []
+
+
+def test_followers_wait_for_the_same_day_and_a_failure_holds_them_up(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"), signals=dict(after=["prices"]), report=dict(after=["signals"], due_by="20:00"))
+    f.to("2026-12-30T18:00")
+    assert len(f.started) == 1 and f.status("report") == [("2026-12-30", "waiting")]
+    f.end("failed", "exit 1")
+    assert f.said == ["FAILED prices for 2026-12-30 (exit 1). It holds up signals. /jobs log prices"]
+    assert len(f.started) == 1 and "waiting for prices (failed)" in report.board_text(home)
+    f.to("2026-12-30T20:01")
+    assert "LATE report for 2026-12-30" in f.said[1]
+    control.act(home, "prices", "run", "user", "2026-12-30")   # repaired: the rest goes on by itself
+    f.desk.step()
+    f.end()
+    assert f.started[-1][0][1] == "signals" and f.said[2:] == []
+    f.end()
+    f.end()
+    assert f.status("report") == [("2026-12-30", "ok")] and f.said[2:] == ["DONE report for 2026-12-30, after the earlier alert"]
+
+
+def test_retries_wait_and_then_give_up_with_one_alert(home):
+    f = setup(home, prices=dict(on="daily", at="18:00", retries=1, retry_wait=5))
+    f.to("2026-12-30T18:00")
+    f.end("failed", "exit 1")
+    f.to("2026-12-30T18:04")
+    assert len(f.started) == 1 and f.said == [] and "try 2 of 2 follows" in report.board_text(home)
+    f.to("2026-12-30T18:05")
+    assert len(f.started) == 2
+    f.end("failed", "exit 1")
+    assert f.status("prices") == [("2026-12-30", "failed")] and len(f.said) == 1 and "2 tries" in f.said[0]
+
+
+def test_jobs_that_share_a_lock_take_turns(home):
+    f = setup(home, a=dict(on="daily", at="18:00", locks=["cn"]), b=dict(on="daily", at="18:00", locks=["cn"]), c=dict(on="daily", at="18:00"))
+    f.to("2026-12-30T18:00")
+    assert {c[1] for c, _ in f.started} == {"a", "c"} and "waiting for the lock cn" in report.board_text(home)
+    f.end(run=next(r for c, r in f.started if c[1] == "a"))
+    assert f.started[-1][0][1] == "b"
+
+
+def test_a_restart_picks_up_a_running_job_and_never_starts_it_twice(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"))
+    f.to("2026-12-30T18:00")
+    f.open()   # SOPHIE restarted for new code
+    f.to("2026-12-30T18:02")
+    assert len(f.started) == 1 and f.status("prices") == [("2026-12-30", "running")]
+    f.end()
+    assert f.status("prices") == [("2026-12-30", "ok")]
+
+
+def test_a_run_whose_process_died_is_a_failure(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"))
+    f.to("2026-12-30T18:00")
+    f.living.clear()
+    f.to("2026-12-30T18:00:10")
+    assert f.status("prices") == [("2026-12-30", "running")]   # it may still be starting
+    f.to("2026-12-30T18:01")
+    assert f.status("prices") == [("2026-12-30", "failed")] and "ended without a result" in f.said[0]
+
+
+def test_days_missed_while_closed(home):
+    f = setup(home, latest=dict(on="daily", at="18:00"), every=dict(on="daily", at="18:00", catch_up="all"), never=dict(on="daily", at="18:00", catch_up="none"))
+    f.open()
+    f.desk.step()
+    f.to("2027-01-02T09:00")
+    assert f.status("latest") == [("2026-12-30", "missed"), ("2026-12-31", "missed"), ("2027-01-01", "running")]
+    assert f.status("every") == [("2026-12-30", "running"), ("2026-12-31", "waiting"), ("2027-01-01", "waiting")]
+    assert [s for _, s in f.status("never")] == ["missed"] * 3 and len(f.said) == 1 and "MISSED never for 2027-01-01" in f.said[0]
+
+
+def test_a_changed_schedule_starts_afresh_and_a_broken_file_changes_nothing(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"))
+    control.save(home, "prices", {"at": "11:00"}, "user")
+    f.to("2026-12-30T12:05")
+    assert f.status("prices") == []   # 11:00 had passed when it was changed
+    good = spec.path_of(home).read_text()
+    spec.path_of(home).write_text("{oops")
+    f.to("2026-12-31T11:00")
+    f.to("2026-12-31T11:01")
+    assert len(f.started) == 1 and len(f.said) == 1 and "the jobs run as before" in f.said[0]
+    spec.path_of(home).write_text(good)
+    f.to("2026-12-31T11:02")
+    assert len(f.started) == 1
+
+
+def test_hold_stop_and_remove(home):
+    f = setup(home, prices=dict(on="daily", at="18:00", retries=3), signals=dict(after=["prices"]))
+    assert "on hold" in control.act(home, "prices", "hold", "user")
+    f.to("2026-12-30T18:00")
+    assert f.started == [] and f.status("prices") == [("2026-12-30", "held")]
+    control.act(home, "prices", "run", "user", "2026-12-29")   # asked for by name: runs although on hold
+    f.desk.step()
+    assert f.started[-1][0] == ["run", "prices", "2026-12-29"]
+    with pytest.raises(spec.JobError, match="running for 2026-12-29 already"):
+        control.act(home, "prices", "run", "user", "2026-12-29")
+    control.act(home, "prices", "stop", "user")
+    assert f.desk.store.file(f.started[-1][1], "stop").exists()
+    f.end("stopped", "stopped on request")
+    assert f.status("prices")[-1] == ("2026-12-29", "stopped") and len(f.started) == 1   # no retry
+    with pytest.raises(spec.JobError, match="signals waits for prices"):
+        control.act(home, "prices", "remove", "user")
+    control.act(home, "signals", "remove", "user")
+    control.act(home, "prices", "remove", "user")
+    assert spec.load(home) == {} and report.history(home, "prices")
+
+
+def test_the_event_log_says_who_and_cannot_be_changed(home):
+    f = setup(home, prices=dict(on="daily", at="18:00"))
+    control.act(home, "prices", "hold", "Ada")
+    assert report.events(home, "prices")[0]["who"] == "Ada"
+    with f.desk.store.open() as db:
+        for sql in ("DELETE FROM events", "UPDATE events SET who = 'x'"):
+            with pytest.raises(sqlite3.DatabaseError, match="never changed"):
+                db.execute(sql)
+
+
+# ---- the real thing: APScheduler, a worker in its own process --------------------------------------------------------
+
+def wait(until, seconds=30):
+    end = time.monotonic() + seconds
+    while not until():
+        assert time.monotonic() < end, "it took too long"
+        time.sleep(0.1)
+
+
+@pytest.fixture
+def live(home, monkeypatch):
+    monkeypatch.setattr(desk_mod, "TICK", 0.3)
+    desks = []
+
+    def start():
+        d = Desk(home, notify=lambda text: said.append(text))
+        ok = d.start()
+        if ok:
+            desks.append(d)
+        return d if ok else None
+
+    said: list = []
+    yield SimpleNamespace(start=start, said=said, last=lambda name: (Store(home).read("SELECT * FROM due WHERE job = ? ORDER BY id DESC", (name,)) or [None])[0])
+    for d in desks:
+        d.stop()
+
+
+def script(home, name, code):
+    path = home.parent / f"{name}.py"
+    path.write_text(code, encoding="utf-8")
+    return {"run": [sys.executable, str(path), "{date}"], "cwd": str(home.parent)}
+
+
+def test_live_apscheduler_starts_a_job_when_it_is_due(home, live, monkeypatch):
+    def fires(j, after):   # every second
+        moment = after.astimezone(UTC).replace(microsecond=0)
+        while True:
+            moment += timedelta(seconds=1)
+            yield moment, moment.date()
+
+    control.save(home, "clock", {**script(home, "clock", "import sys; print('day', sys.argv[1])"), "on": "daily", "at": "18:00", "tz": "UTC"}, "test")
+    monkeypatch.setattr(calendars, "fires", fires)
+    assert live.start() is not None and live.start() is None   # one desk per home
+    wait(lambda: any(d["status"] == "ok" for d in Store(home).read("SELECT * FROM due WHERE job = 'clock'")))
+    assert "day 20" in report.log(home, "clock") and live.said == []
+
+
+def test_live_restart_stop_and_output_check(home, live):
+    control.save(home, "slow", {**script(home, "slow", "import time; time.sleep(2); open('out.txt', 'w').write('x')"), "outputs": ["out.txt"]}, "test")
+    control.save(home, "empty", {**script(home, "empty", "pass"), "outputs": ["none-{yyyymmdd}.csv"]}, "test")
+    control.save(home, "forever", script(home, "forever", "import time; time.sleep(600)"), "test")
+    first = live.start()
+    for name in ("slow", "empty", "forever"):
+        control.act(home, name, "run", "test", "2026-12-30")
+    wait(lambda: all((live.last(n) or {}).get("status") in ("running", "failed") for n in ("slow", "forever")))
+    first.stop()                       # SOPHIE closes; the jobs go on
+    wait(lambda: (home.parent / "out.txt").exists())
+    assert live.last("slow")["status"] == "running"
+    assert live.start() is not None    # she is back, and finds the result
+    wait(lambda: live.last("slow")["status"] == "ok" and live.last("empty")["status"] == "failed")
+    assert "did not write none-20261230.csv" in live.last("empty")["reason"]
+    control.act(home, "forever", "stop", "test")
+    wait(lambda: live.last("forever")["status"] == "stopped")
+
+
+# ---- SOPHIE's side -----------------------------------------------------------------------------------------------
+
+def test_tools_command_and_shell(home, tmp_path):
+    from sophie_code.core.command_bridge import access
+    from sophie_code.jobs import plugin
+
+    view, save, action = plugin.make_tools(home)
+    assert "No jobs yet" in view.invoke({})
+    said = save.invoke({"name": "prices", "run": ["python", "p.py", "{date}"], "cwd": str(tmp_path), "on": "weekdays", "at": "18:00", "tz": "UTC", "due_by": "19:00"})
+    assert "prices is scheduled: weekdays 18:00 UTC." in said and "Next: " in said and "no SOPHIE runs the desk" in said
+    assert "changed" in save.invoke({"name": "prices", "retries": 2, "clear": ["due_by"]})
+    saved = spec.load(home)["prices"]
+    assert (saved.retries, saved.due_by, saved.at) == (2, "", "18:00")
+    assert save.invoke({"name": "bad", "run": ["x"], "cwd": "rel"}).startswith("Error: job bad: cwd")
+    assert action.invoke({"name": "ghost", "action": "run"}).startswith("Error: no job 'ghost'; jobs: prices")
+    assert "starts for 2026-12-30" in action.invoke({"name": "prices", "action": "run", "date": "2026-12-30"})
+    assert "| 2026-12-30 |" in view.invoke({"name": "prices", "log_lines": 5})
+
+    out = []
+    app = SimpleNamespace(info=lambda t, c="": out.append(t), plain=out.append, markdown=out.append, code=out.append)
+    cmd = plugin.command(home)
+    cmd.run(app, "")
+    assert app.pick_command == "/jobs" and "1  prices" in out[-1]
+    cmd.run(app, "1")
+    assert out[-1].startswith("**prices**")
+    cmd.run(app, "hold 1")
+    assert "on hold" in out[-1] and report.events(home)[0]["who"] == "user"
+    cmd.run(app, "run nothing")
+    assert "no job 'nothing'" in out[-1]
+    assert access("/jobs")[0] == access("/jobs", "log prices")[0] == "read" and access("/jobs", "remove prices")[0] == "never"
+
+    assert cli.run(["release", "prices", "--from", "agy"], home)[0] == 0 and report.events(home)[0]["who"] == "agy"
+    assert cli.run(["save", "two", json.dumps({"run": ["x"], "cwd": str(tmp_path), "after": ["prices"]})], home) == (0, "two is scheduled: after prices.")
+    assert cli.run(["save", "two", "{"], home)[0] == 1 and cli.run(["show", "two"], home)[0] == 0
+
+
+def test_the_viewer_shows_a_jobs_tab_once_there_are_jobs(home, tmp_path):
+    from sophie_code.extensions import viewer, viewer_jobs
+
+    assert "/jobs" not in [t.path for t in viewer.viewer_tabs(home)]
+    control.save(home, "prices", {"run": ["x"], "cwd": str(tmp_path), "on": "daily", "at": "18:00", "tz": "UTC"}, "user")
+    assert "/jobs" in [t.path for t in viewer.viewer_tabs(home)]
+    code, data = viewer_jobs.api("/api/jobs", {}, home, None)
+    assert code == 200 and data["jobs"][0]["name"] == "prices" and data["events"][0]["who"] == "user"
+    assert viewer_jobs.api("/api/jobs/one", {"name": ["prices"]}, home, None)[1]["log"] == "prices has not run yet."
+
+
+def test_an_open_window_runs_the_desk_and_tells_her_what_failed(settings, workspace, monkeypatch):
+    import asyncio
+
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from sophie_code.core.agent import build_agent
+    from sophie_code.ui.app import SophieApp
+
+    from .conftest import scripted
+    from .test_midturn import _wait
+
+    monkeypatch.setattr(desk_mod, "TICK", 0.3)
+    control.save(settings.home, "bad", script(settings.home, "bad", "raise SystemExit(3)"), "test")
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=scripted())
+    app = SophieApp(agent, agent.graph.checkpointer)
+
+    async def go():
+        async with app.run_test() as pilot:
+            await _wait(pilot, lambda: app.desk is not None)
+            await asyncio.to_thread(control.act, settings.home, "bad", "run", "test", "2026-12-30")
+            await _wait(pilot, lambda: app.model_notes)
+            return desk_mod.running_somewhere(settings.home), list(app.model_notes)
+
+    on, notes = asyncio.run(go())
+    assert on and "FAILED bad for 2026-12-30 (exit 3)" in notes[0]
+    assert not desk_mod.running_somewhere(settings.home)   # the window closed

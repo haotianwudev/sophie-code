@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.41.0: scheduled jobs, run like a fund's batch desk
+
+- **Why:** the user's ask: organize the jobs with an open-source scheduler (APScheduler) inside SOPHIE, who will start with the computer, and
+  make it "more like hedge fund style". Read as: exchange calendars, as-of days, order between jobs, deadlines with alerts, retries, an audit log.
+- New package `sophie_code/jobs/` (its `__init__` says what each file does). `jobs.json` holds the jobs, `jobs.sqlite` what was due, every
+  attempt, and an event log the database refuses to change. One SOPHIE per home runs the desk (a lock); another window takes over within 10 s.
+- `worker.py` runs each attempt in its own process (standard library only), holds a lock while it lives and leaves a result file. So a restart
+  neither ends nor repeats a run, and a run whose process died counts as failed.
+- Three tools (`jobs_view`, `job_save`, `job_action`; the last two ask first), `/jobs`, `sophie jobs`, a Jobs tab in the viewer, `SOPHIE_JOBS`.
+- New dependencies: `apscheduler` 3.11 (4 is still an alpha) and, in the `jobs` extra, `exchange-calendars`.
+- **Verified:** `tests/test_jobs.py` (a clock of its own, and real workers with APScheduler, a restart mid-run and a stop); the whole suite;
+  `ruff --select F`; the viewer page in a browser. **Not run live:** a real model, Telegram, or the user's own jobs.
+- **Known limits:** a job scheduled here does not see the lock of the pipeline plugin or a Windows task of the same job: keep each job in one place.
+- **Next:** on the user's machine, schedule one harmless job and look at `/jobs` the next day.
+
 ## 2027-01-01 — v0.40.0: SOPHIE picks up new code and carries on
 
 - **Why:** the user will start SOPHIE with the computer and keep her running, so new code must reach her without closing windows and typing git and uv.

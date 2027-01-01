@@ -42,7 +42,7 @@ def main(argv: list[str]) -> int:
 
 
 def interactive(argv: list[str]) -> bool:
-    if argv[:1] in (["send"], ["research"]) or any(a.split("=")[0] in ONE_SHOT or a.startswith("-n") for a in argv):
+    if argv[:1] in (["send"], ["research"], ["jobs"]) or any(a.split("=")[0] in ONE_SHOT or a.startswith("-n") for a in argv):
         return False
     return sys.stdin is not None and sys.stdin.isatty()
 

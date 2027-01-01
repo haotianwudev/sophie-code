@@ -49,6 +49,7 @@ from sophie_code.ui.clipboard import CopyMixin
 from sophie_code.ui.command_menu import CommandMenu, MenuMixin
 from sophie_code.ui.guard import guarded
 from sophie_code.ui.prompt import PromptBox
+from sophie_code.ui.jobs import JobsMixin
 from sophie_code.ui.mail import MailMixin
 from sophie_code.ui.recovery import RecoveryMixin
 from sophie_code.ui.remote import RemoteMixin
@@ -77,7 +78,7 @@ from sophie_code.core.text import clip
 
 
 
-class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MailMixin, UpdateMixin, MenuMixin, App):
+class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MailMixin, UpdateMixin, JobsMixin, MenuMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
@@ -172,6 +173,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         self._ask_init()
         self._remote_init()
         self._mail_init()
+        self._jobs_init()
         self._update_init(back)
 
     @property
@@ -204,6 +206,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
 
     def on_unmount(self) -> None:
         self._mail_stop()
+        self._jobs_stop()
         command_bridge.detach(self)
 
     def on_mount(self) -> None:
