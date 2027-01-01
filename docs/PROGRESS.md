@@ -4,6 +4,22 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.8: the host-path tests read the same on Linux
+
+- **Why:** CI was red on `ubuntu-latest` at v0.48.6 and v0.48.7: `tests/test_paths.py` (v0.48.3) fed a POSIX `tmp_path`
+  into `to_virtual()` / `HostPathMiddleware._fixed()`, and a host path is only one written the Windows way (a drive,
+  a UNC share, or `~`) — on POSIX an absolute path starts with `/` and cannot be told from a virtual one, so
+  `host_path()` returned None. The failure was hidden until now: the `Lint (pyflakes rules)` step stopped CI before
+  the tests ran, and I had only just fixed the unused import that broke it (v0.48.6).
+- `tests/test_paths.py`: the two failing tests use drive-shaped literals (`C:/Users/runner/...`) with the same
+  assertions, so they read the same on both platforms; the two end-to-end tests that build `/C:/…` from a real
+  `tmp_path` are marked Windows-only, because on Linux they would pass without exercising the fix at all.
+  (Checked on Linux by replaying `to_virtual` with posix semantics, since no Linux machine is reachable here.)
+- **Verified:** `pytest tests/test_paths.py -q` 8 passed; `uvx ruff check --select F sophie_code tests` clean.
+  Not the product code: `core/paths.py` is right — a POSIX absolute path must stay a virtual path.
+- **Next:** nothing; watch CI go green on both platforms.
+
+
 ## 2027-01-01 — v0.48.7: a project's audio is two big buttons right under its headline
 
 - **Why:** the user's ask: the two narration files of `china-lottery-veto` (English and Chinese summaries read aloud)

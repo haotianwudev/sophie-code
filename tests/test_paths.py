@@ -1,6 +1,7 @@
 """A host path handed to a file tool is fixed, not reported as an error (core/paths.py)."""
 
 import os
+from pathlib import Path
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -12,16 +13,20 @@ from sophie_code.core.paths import HostPathMiddleware, host_path, to_virtual
 
 from .conftest import scripted
 
+# A host path is one written the Windows way (a drive, a UNC share, or ~): on POSIX an absolute path starts
+# with "/" and cannot be told from a virtual one, so these use drive-shaped literals and read the same on
+# every platform (CI runs them on ubuntu-latest too).
+WIN_HOME, WIN_WS = "C:/Users/runner/cache", "C:/Users/runner/ws"
 
-def test_a_host_path_under_a_root_becomes_its_virtual_path(tmp_path):
-    home, ws = tmp_path / "cache", tmp_path / "ws"
-    roots = [(ws, "/"), (home, "/~sophie/")]
-    f = home / "projects" / "china" / "Progress.md"
-    assert to_virtual(str(f), roots) == "/~sophie/projects/china/Progress.md"   # the names as written
-    assert to_virtual("/" + f.as_posix(), roots) == "/~sophie/projects/china/Progress.md"   # /C:/Users/...
-    assert to_virtual(str(ws / "src" / "app.py"), roots) == "/src/app.py"
-    assert to_virtual(str(home), roots) == "/~sophie/"     # the folder itself
-    assert to_virtual(str(home) + "-other" + os.sep + "x.md", roots) is None   # a sibling, not under it
+
+def test_a_host_path_under_a_root_becomes_its_virtual_path():
+    roots = [(Path(WIN_WS), "/"), (Path(WIN_HOME), "/~sophie/")]
+    f = WIN_HOME + "/projects/china/Progress.md"
+    assert to_virtual(f, roots) == "/~sophie/projects/china/Progress.md"   # the names as written
+    assert to_virtual("/" + f, roots) == "/~sophie/projects/china/Progress.md"   # /C:/Users/...
+    assert to_virtual(WIN_WS + "/src/app.py", roots) == "/src/app.py"
+    assert to_virtual(WIN_HOME, roots) == "/~sophie/"      # the folder itself
+    assert to_virtual(WIN_HOME + "-other" + os.sep + "x.md", roots) is None   # a sibling, not under it
     assert to_virtual("~/x.md", roots) is None            # under no root
     assert to_virtual("/src/app.py", roots) is None       # already virtual
     assert to_virtual("src/app.py", roots) is None        # relative
@@ -54,11 +59,11 @@ class _Call:
         return _Call(kw["tool_call"]["args"], kw["tool_call"]["name"])
 
 
-def test_the_middleware_rewrites_the_argument_and_refuses_a_stranger(tmp_path):
-    ws, home = tmp_path / "ws", tmp_path / "home"
+def test_the_middleware_rewrites_the_argument_and_refuses_a_stranger():
+    ws, home = Path(WIN_WS), Path(WIN_HOME)
     mw = HostPathMiddleware([(ws, "/"), (home, "/~sophie/")])
 
-    fixed, refusal = mw._fixed(_Call({"file_path": str(home / "a.md")}))
+    fixed, refusal = mw._fixed(_Call({"file_path": WIN_HOME + "/a.md"}))
     assert refusal is None and fixed.tool_call["args"]["file_path"] == "/~sophie/a.md"
 
     fixed, refusal = mw._fixed(_Call({"file_path": "/src/app.py", "limit": 5}))
@@ -67,13 +72,14 @@ def test_the_middleware_rewrites_the_argument_and_refuses_a_stranger(tmp_path):
     fixed, refusal = mw._fixed(_Call({"file_path": "D:/elsewhere/x.md"}))
     assert fixed is None and "D:/elsewhere/x.md" in refusal and "/~sophie" in refusal and str(home) in refusal
 
-    fixed, refusal = mw._fixed(_Call({"pattern": "C:\\x", "path": str(ws)}, name="grep"))
+    fixed, refusal = mw._fixed(_Call({"pattern": "C:\\x", "path": WIN_WS}, name="grep"))
     assert refusal is None and fixed.tool_call["args"]["pattern"] == "C:\\x"   # a pattern is never a path
 
-    fixed, refusal = mw._fixed(_Call({"command": str(home / "x.bat")}, name="execute"))
+    fixed, refusal = mw._fixed(_Call({"command": WIN_HOME + "/x.bat"}, name="execute"))
     assert refusal is None and fixed is not None                              # the shell keeps host paths
 
 
+@pytest.mark.skipif(os.name != "nt", reason="the reported host path is a Windows one (/C:/Users/...)")
 def test_a_host_path_to_read_file_reads_the_file_instead_of_an_error(settings, workspace, monkeypatch, capsys):
     """The reported failure: read_file with the host path of a project file under SOPHIE_HOME."""
     monkeypatch.setenv("SOPHIE_OPEN_ERRORS", "0")
@@ -92,6 +98,7 @@ def test_a_host_path_to_read_file_reads_the_file_instead_of_an_error(settings, w
     assert not (list(reports.glob("*.txt")) if reports.exists() else [])   # no error report at all
 
 
+@pytest.mark.skipif(os.name != "nt", reason="the reported host path is a Windows one (/C:/Users/...)")
 def test_a_host_path_of_sophie_homes_own_agents_file_is_read(settings, workspace, monkeypatch, capsys):
     """The second report: read_file on /C:/…/sophie-code-cache/AGENTS.md (a file right at the home root)."""
     monkeypatch.setenv("SOPHIE_OPEN_ERRORS", "0")
