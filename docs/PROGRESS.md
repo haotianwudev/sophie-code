@@ -3,6 +3,13 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.46.1: DeepSeek's default thinking effort is high again
+
+- **Why:** the user's call. `providers.THINKING` names each family's `default` level; DeepSeek's is `high`. `/think max`, `--think max` or
+  `SOPHIE_THINK_EFFORT=max` still pick the highest.
+- **Verified:** `tests/test_parts.py` (the request for both providers); the whole suite; `ruff --select F`. **Not run live.**
+- **Next:** none.
+
 ## 2027-01-01 — v0.46.0: the thinking text is hidden by default
 
 - **Why:** the user's ask: "make thinking hide by default on". Read as: the model thinks as before (on, highest effort); only its text is hidden.

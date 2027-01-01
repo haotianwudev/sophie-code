@@ -55,12 +55,13 @@ def sampling_for(model: str, think: bool) -> dict:
 
 
 # How hosted model families are told to think, on the providers that serve them (deepseek, opencode); goes in
-# extra_body. "efforts" are its levels, lowest first: the last is the default, Settings.effort picks another.
+# extra_body. "efforts" are its levels, lowest first, "default" the one used unless Settings.effort picks another.
 # DeepSeek thinks at "high" unless told otherwise, and also when thinking is off unless told to stop.
 # https://api-docs.deepseek.com/guides/thinking_mode
 THINKING: dict[str, dict] = {
     "deepseek": {
         "efforts": ("low", "high", "max"),
+        "default": "high",
         "think": {"thinking": {"type": "enabled"}},
         "no_think": {"thinking": {"type": "disabled"}},
     },
@@ -82,9 +83,9 @@ def efforts_of(s: Settings) -> tuple[str, ...]:
 
 
 def effort_of(s: Settings) -> str:
-    """The level in use: the one chosen (SOPHIE_THINK_EFFORT, /think <level>) when the model has it, else its highest."""
+    """The level in use: the one chosen (SOPHIE_THINK_EFFORT, /think <level>) when the model has it, else its default."""
     levels = efforts_of(s)
-    return (s.effort if s.effort in levels else levels[-1]) if levels else ""
+    return (s.effort if s.effort in levels else _thinking_family(s.model)["default"]) if levels else ""
 
 
 def thinking_label(s: Settings) -> str:
