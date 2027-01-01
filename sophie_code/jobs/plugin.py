@@ -122,11 +122,15 @@ def command(home: Path):
 def load(ctx):
     from sophie_code.extensions.plugins import Plugin
 
+    import json
+
     home = Path(ctx.settings.home)
-    try:
-        b = client.get("/api/jobs/text", timeout=3, what="board")
-        badge, attention = (f"{len(b['names'])} scheduled" if b["names"] else ""), b["desk_line"]
-    except (DeskDown, DeskRefused) as exc:
-        badge, attention = "", str(exc)
+    try:   # from the file, never the network: starting SOPHIE must not wait for the desk (the status bar asks it later)
+        n = len(json.loads((home / "jobs" / "jobs.json").read_text(encoding="utf-8")).get("jobs") or {})
+        badge, attention = (f"{n} scheduled" if n else ""), ""
+    except FileNotFoundError:
+        badge, attention = "", ""
+    except (OSError, ValueError, AttributeError) as exc:
+        badge, attention = "", f"jobs.json cannot be read: {exc}"
     return Plugin(name="jobs", tools=make_tools(home), prompt=PROMPT, commands=[command(home)], ask_before=["job_save", "job_action"],
                   badge=badge, attention=attention, banner="scheduled jobs: /jobs")

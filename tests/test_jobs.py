@@ -98,8 +98,8 @@ def test_without_the_service_every_tool_says_how_to_start_it(no_desk, tmp_path):
     view, save, action = plugin.make_tools(tmp_path)
     for out in (view.invoke({}), save.invoke({"name": "x", "run": ["y"]}), action.invoke({"name": "x", "action": "hold"})):
         assert out.startswith("Error: the job desk service is not running") and "SOPHIE job desk" in out
-    p = plugin.load(SimpleNamespace(settings=SimpleNamespace(home=tmp_path)))
-    assert p.badge == "" and "not running" in p.attention
+    p = plugin.load(SimpleNamespace(settings=SimpleNamespace(home=tmp_path)))   # loading never asks the desk
+    assert p.badge == "" and p.attention == "" and len(p.tools) == 3
 
 
 def test_the_jobs_command(desk, tmp_path):
@@ -119,6 +119,8 @@ def test_the_jobs_command(desk, tmp_path):
     cmd.run(app, "run ghost")
     assert "no job 'ghost'" in out[-1]
     assert access("/jobs")[0] == access("/jobs", "log prices")[0] == "read" and access("/jobs", "remove prices")[0] == "never"
+    (tmp_path / "jobs").mkdir()
+    (tmp_path / "jobs" / "jobs.json").write_text('{"jobs": {"prices": {}}}', encoding="utf-8")
     assert plugin.load(SimpleNamespace(settings=SimpleNamespace(home=tmp_path))).badge == "1 scheduled"
 
 
