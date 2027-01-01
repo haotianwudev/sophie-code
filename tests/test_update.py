@@ -308,3 +308,76 @@ def test_upgrade_goes_to_main_unless_a_branch_is_named(settings, workspace, laun
 
     asyncio.run(go())
     assert asked == ["main", "main", "claude/Thing"]
+
+
+# ---------------------------------------------------------------- her own checkout: where it is, what blocks an upgrade
+
+def test_the_env_names_her_code_and_keeps_the_users_choice(tmp_path, monkeypatch, workspace):
+    from sophie_code.config import init_home
+    from sophie_code.tools.code import code_prompt
+
+    repo = tmp_path / "her code"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "sophie_code").mkdir()
+    monkeypatch.delenv("SOPHIE_CODE_DIR", raising=False)
+    monkeypatch.setattr(update, "REPO", repo)
+    home = tmp_path / "h"
+    home.mkdir()
+    (home / ".env").write_text("SOPHIE_MODEL=mine\n", encoding="utf-8")      # an .env from before the setting
+    init_home(home)
+    assert update.code_dir() == repo.resolve() and f"'{repo}'" in (home / ".env").read_text(encoding="utf-8")
+    text = (home / ".env").read_text(encoding="utf-8")
+    init_home(home)
+    assert (home / ".env").read_text(encoding="utf-8") == text
+    assert "under `/her code/`" in code_prompt(tmp_path) and "`execute`" in code_prompt(workspace)
+    monkeypatch.setenv("SOPHIE_CODE_DIR", str(tmp_path / "gone"))
+    assert update.code_dir() == repo.resolve()                               # a folder that is not there: the one she runs from
+
+
+def test_status_says_what_is_in_the_way_and_the_choices(repos, monkeypatch):
+    mine, other = repos
+    monkeypatch.setattr(update, "_running", update.head(mine))
+    assert "nothing new" in update.status(mine)
+    _push(other, "sophie_code/a.py", "2", "better a")
+    assert "/upgrade works now" in update.status(mine)
+    (mine / "sophie_code/a.py").write_text("unfinished", encoding="utf-8")
+    (mine / "new.txt").write_text("x", encoding="utf-8")
+    text = update.status(mine)
+    assert "BLOCKED" in text and "sophie_code/a.py  (0 min ago)" in text and "new.txt" in text and "stash push -u -m sophie-upgrade" in text
+    (mine / "sophie_code/a.py").write_text("2", encoding="utf-8")
+    text = update.status(mine)
+    assert "already the same as the new code" in text and "What to do" not in text
+
+    (mine / "sophie_code/a.py").write_text("unfinished", encoding="utf-8")   # set aside, upgrade, and the reminder
+    _git(mine, "stash", "push", "-u", "-m", update.STASH, "--", "sophie_code/a.py")
+    monkeypatch.setattr(launch, "sync", lambda repo: (True, ""))
+    monkeypatch.setattr(launch, "check", lambda repo: (True, ""))
+    done = launch.prepare({"pull": True, "running": update.head(mine)}, mine)
+    assert done["commits"] == ["better a"] and "stash pop" in done["problems"][0] and not done["skip"]
+
+    _push(other, "sophie_code/a.py", "3", "a again")
+    _commit(mine, "sophie_code/b.py", "b", "my own b")
+    text = update.status(mine)
+    assert "commits not on GitHub: 1" in text and "my own b" in text and "different commits" in text
+
+
+def test_a_blocked_upgrade_is_handed_to_sophie_once(settings, workspace, launched, monkeypatch):
+    blocked = update.News(disk="aaa", upstream="bbb", branch="main", remote=("better a",), problem="a.py has uncommitted changes")
+    monkeypatch.setattr(update, "look", lambda running, want="": blocked)
+    again = AIMessage(content="", tool_calls=[{"name": "command_run", "id": "r1", "args": {"command": "/upgrade"}}])
+    app = _app(settings, workspace, again, AIMessage(content="a.py is in the way."), auto_approve=True)
+    looks = []
+
+    async def go():
+        async with app.run_test() as pilot:
+            show = app._update_show
+            app._update_show = lambda *a: (looks.append(1), show(*a))
+            app.slash("/upgrade")
+            await _wait(pilot, lambda: len(looks) == 2 and not app.running)
+            await pilot.pause(0.6)
+            return app.history(app.thread_id), bool(app._exit)
+
+    msgs, left = asyncio.run(go())
+    asked = [m.content for m in msgs if m.type == "human"]
+    assert len(asked) == 1 and "not the user" in asked[0] and "a.py has uncommitted changes" in asked[0]
+    assert not left and not app._update_due

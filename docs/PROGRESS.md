@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.43.0: SOPHIE knows her own code and sorts out a blocked upgrade
+
+- **Why:** the user's ask: say in `.env` where her code is, let her change it, and let her check git when an upgrade cannot go through.
+- `SOPHIE_CODE_DIR`: written into `.env` at the next start when it is missing. The prompt has a short section: where the code is, how to change it, `/restart`.
+- `sophie_code_status` (`tools/code.py`, `core/update.py:status`): branch, commits not on GitHub, uncommitted and untracked files with their age, stashes, an
+  unfinished merge, and, for a blocked upgrade, the files in the way and the choices. Read-only, no approval.
+- A blocked `/upgrade` gives her a turn to look, tell the user and ask (`ui/update.py:BLOCKED`), once per `/upgrade` the user types. A stash made for an
+  upgrade is named `sophie-upgrade`, and she reminds of it after the restart until it is put back.
+- **Verified:** `tests/test_update.py`; the whole suite; `ruff --select F`. **Not run live:** a real model deciding, Windows.
+- **Next:** on the user's machine, `/upgrade` with an uncommitted change in the way.
+
 ## 2027-01-01 — v0.42.0: /upgrade <branch>
 
 - The user's ask: `/upgrade <branch>` runs the newest code of that branch; `/upgrade` or `/upgrade main` goes (back) to `main`. In the window, from the

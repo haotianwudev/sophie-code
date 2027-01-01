@@ -39,7 +39,11 @@ When there is some, the status bar says `new code: /upgrade`.
   nothing typed. `notify` (the default) only says so; `off` looks only when you ask.
 - **`/restart`** starts her again on the code in her folder as it is, also changes that are not committed yet.
 - **If the new code does not start,** she goes back to the version she had and says why. Uncommitted changes in the folder are kept. She does not
-  pull when your own commits or uncommitted changes are in the way, and says which file it is.
+  pull when your own commits or uncommitted changes are in the way.
+- **If an upgrade is blocked,** SOPHIE looks at what is in the way (uncommitted files and when they changed, commits that are not on GitHub, stashes), tells you
+  and asks what to do: keep the changes on a branch, set them aside and put them back after, or wait. She changes nothing before you answer. Ask her
+  "what is the state of your code?" at any time.
+- **Where her code is:** `SOPHIE_CODE_DIR` in `.env`, filled in when she starts. Ask her to change something in her own code and she works there; `/restart` runs it.
 - **If packages changed** while another SOPHIE window or a job uses them, Windows may refuse to replace them. She says so; `/upgrade` tries again.
 - It works when she was started with the `sophie` launcher or the shortcut. The first time, close her and start her again once.
 

@@ -23,6 +23,9 @@ LOOK_AGAIN = 5 * 60   # after a look that failed (no network yet when the comput
 TICK = 5
 IDLE = 5 * 60         # how long nothing happens in the window before an automatic restart
 SHOWN = 8             # commits listed
+BLOCKED = ("[automatic, not the user] The user wants to upgrade you with /upgrade{branch}, and it is blocked: {problem}. Look with "
+           "`sophie_code_status` and read the diff or the commits it names. Tell the user in a few sentences what is in the way and whose work it "
+           "looks like, and ask with `ask_user` what to do. Change nothing before they answer. Then do it, and run `/upgrade{branch}` with `command_run`.")
 NO_LAUNCHER = ("I cannot restart myself here: start me with the `sophie` launcher or `python -m sophie_code`, and /upgrade works.")
 
 
@@ -31,6 +34,8 @@ class UpdateMixin:
         self.came_back: dict = back or {}          # what the SOPHIE before this restart left
         self.news = update.News()
         self._update_due: str = ""                 # "update" | "restart": as soon as nothing is running
+        self._by_model = False                     # the command running now is one SOPHIE asked for
+        self._update_helped = False                # she was already asked to clear the way for this upgrade
         self._update_leaving = False               # checking the code, about to exit
         self._update_skip = self.came_back.get("skip", "")  # a commit that did not work: not tried again by herself
         self._update_told = ""
@@ -83,9 +88,12 @@ class UpdateMixin:
     def update_now(self, branch: str = "", phone: bool = False) -> None:
         """/upgrade [branch]: look, show what is new, and restart on it. phone: it was sent from Telegram, so the answer goes there too."""
         self.info("looking for new code…")
-        self.background(lambda: update.look(update.running(), want=branch.strip() or update.MAIN), lambda news: self._update_show(news, phone))
+        if not self._by_model:
+            self._update_helped = False
+        self.background(lambda: update.look(update.running(), want=branch.strip() or update.MAIN),
+                        lambda news: self._update_show(news, phone, branch.strip()))
 
-    def _update_show(self, news: update.News, phone: bool = False) -> None:
+    def _update_show(self, news: update.News, phone: bool = False, branch: str = "") -> None:
         self._update_found_quietly(news)
         what = news.local + news.remote
         said = [(f"changing from {news.branch} to {news.switch}", "info")] if news.switch and news.ready else []
@@ -94,8 +102,13 @@ class UpdateMixin:
         if news.error:
             said.append((news.error, "error"))
         if news.problem:
-            said.append((f"cannot pull by myself: {news.problem}", "error"))
-        if news.ready or self.came_back.get("unsynced"):
+            said.append((f"cannot get it by myself: {news.problem}", "error"))
+        if news.problem and not self._update_helped:
+            self._update_helped = True  # once: an upgrade that stays blocked is left to the user
+            said.append(("I look at what is in the way and ask you what to do", "info"))
+            ask = BLOCKED.format(branch=f" {branch}" if branch else "", problem=news.problem)
+            self.set_timer(0.3, lambda: self.submit(ask, shown="(looking at what blocks the upgrade)"))
+        elif news.ready or self.came_back.get("unsynced"):
             said.append(self._update_ask("update"))
         elif not what and not news.error:
             said.append((f"no new code: v{__version__} is the newest on {news.branch}  (/restart starts me again anyway)", "info"))

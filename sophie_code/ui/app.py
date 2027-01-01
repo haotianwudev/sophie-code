@@ -399,7 +399,11 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         lines, self.after_turn = self.after_turn, []
         for line in lines:
             self.info(f"  running {line} (SOPHIE asked for it)")
-            self.slash(line, by="after")
+            self._by_model = True
+            try:
+                self.slash(line, by="after")
+            finally:
+                self._by_model = False
 
     def set_mode(self, mode: str) -> None:
         self.mode = mode

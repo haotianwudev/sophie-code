@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MAIN = "main"                    # where /upgrade goes when no branch is named
 CODE = ("sophie_code", "pyproject.toml", "uv.lock")  # what makes a restart worth it
+STASH = "sophie-upgrade"         # the name of a stash made to get an upgrade through
 _running: str | None = None
 
 
@@ -27,6 +29,15 @@ def run(cmd: list[str], cwd: Path, timeout: float = 60) -> tuple[bool, str]:
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"{type(exc).__name__}: {exc}"
     return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip()
+
+
+def code_dir() -> Path | None:
+    """Where SOPHIE's code is kept: SOPHIE_CODE_DIR (.env), else the checkout she runs from. None when there is no checkout."""
+    raw = os.environ.get("SOPHIE_CODE_DIR", "").strip()
+    for folder in ([Path(raw).expanduser()] if raw else []) + [REPO]:
+        if (folder / ".git").exists() and (folder / "sophie_code").is_dir():
+            return folder.resolve()
+    return None
 
 
 def git(repo: Path, *args: str, timeout: float = 60) -> tuple[bool, str]:
@@ -53,6 +64,80 @@ def commits(repo: Path, old: str, new: str) -> tuple[str, ...]:
     """Subjects of the commits from `old` to `new` that change what SOPHIE runs, newest first."""
     ok, out = git(repo, "log", "--no-merges", "--format=%s", f"{old}..{new}", "--", *CODE)
     return tuple(out.splitlines()) if ok else ()
+
+
+def uncommitted(repo: Path) -> tuple[list[str], list[str]]:
+    """(changed files git follows, files it does not follow yet)."""
+    return (git(repo, "-c", "core.quotepath=off", "diff", "--name-only", "HEAD")[1].splitlines(),
+            git(repo, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard")[1].splitlines())
+
+
+def blocking(repo: Path, disk: str, target: str) -> list[str]:
+    """Uncommitted files that the code of `target` also changes: git will not write over them."""
+    incoming = set(git(repo, "-c", "core.quotepath=off", "diff", "--name-only", disk, target)[1].splitlines())
+    changed, untracked = uncommitted(repo)
+    return sorted(incoming & {*changed, *untracked})
+
+
+def set_aside(repo: Path) -> list[str]:
+    """The stashes made to get an upgrade through (named STASH), still waiting to be put back."""
+    return [ln for ln in git(repo, "stash", "list")[1].splitlines() if STASH in ln]
+
+
+def status(repo: Path, branch: str = "") -> str:
+    """For SOPHIE: the state of her checkout, what blocks an upgrade to `branch`, and what can be done about it. Changes nothing."""
+    news = look(running(), repo, branch or MAIN)
+    if not news.disk:
+        return news.error
+    g = f'git -C "{repo}"'
+    changed, untracked = uncommitted(repo)
+    stashes = git(repo, "stash", "list")[1].splitlines()
+    here = git(repo, "log", "-1", "--format=%h %s")[1]
+    lines = [f"SOPHIE's code: {repo}", f"branch {news.branch} at {here}",
+             "running this commit" if news.disk == running() else f"running an older start: {running()[:9]} (/restart or /upgrade runs what is on disk)"]
+    if repo != REPO:
+        lines.append(f"note: this SOPHIE runs from {REPO}, and /upgrade works there; SOPHIE_CODE_DIR names another checkout")
+    if (repo / ".git").is_dir():
+        lines += [f"UNFINISHED {name}: finish or abort it first" for f, name in
+                  (("MERGE_HEAD", "merge"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("CHERRY_PICK_HEAD", "cherry-pick"))
+                  if (repo / ".git" / f).exists()]
+    if git(repo, "rev-parse", "--verify", "--quiet", "@{upstream}")[0]:
+        own = git(repo, "log", "--format=%h %s", "@{upstream}..HEAD")[1].splitlines()
+        lines.append(f"commits not on GitHub: {len(own)}" + "".join(f"\n  {c}" for c in own[:10]))
+    else:
+        lines.append(f"branch {news.branch} follows no branch on GitHub")
+
+    def listed(title: str, files: list[str]) -> str:
+        def age(f: str) -> str:
+            try:
+                return f"{max(0, time.time() - (repo / f).stat().st_mtime) / 60:.0f} min ago"
+            except OSError:
+                return "deleted"
+        return f"{title}: {len(files)}" + "".join(f"\n  {f}  ({age(f)})" for f in files[:20]) + (f"\n  and {len(files) - 20} more" if len(files) > 20 else "")
+
+    lines += [listed("uncommitted changes", changed), listed("files not in git yet", untracked),
+              f"stashes: {len(stashes)}" + "".join(f"\n  {s}" for s in stashes[:10])]
+    want = branch or MAIN
+    if news.error:
+        lines.append(f"upgrade to {want}: {news.error}")
+    elif not news.problem:
+        lines.append(f"upgrade to {want}: " + ("/upgrade works now" if news.ready else "nothing new"))
+    else:
+        lines.append(f"UPGRADE TO {want} IS BLOCKED: {news.problem}")
+        files = blocking(repo, news.disk, news.upstream)
+        same = [f for f in files if f in changed and git(repo, "diff", "--quiet", news.upstream, "--", f)[0]]
+        names = " ".join(f'"{f}"' for f in files)
+        if same:
+            lines.append(f"already the same as the new code, so nothing is lost by `{g} checkout -- <file>`: {', '.join(same)}")
+        if [f for f in files if f not in same]:
+            lines.append(f"""What to do: read the change first (`{g} diff -- {names}`). It can be another agent's unfinished work: a file changed minutes ago
+probably is, so then wait or ask. Then ask the user which one, and never throw a change away:
+- keep it on a branch: `{g} switch -c wip/<topic>`, `{g} add {names}`, `{g} commit -m "..."`; then /upgrade goes to main without it
+- set it aside: `{g} stash push -u -m {STASH} -- {names}`; /upgrade; after the restart `{g} stash pop`""")
+        elif not files:
+            lines.append(f"""What to do: the two sides have different commits. Read them (`{g} log --oneline --left-right HEAD...{news.upstream[:9]}`), then ask the user:
+merge (`{g} merge {news.upstream[:9]}`, and push if they want it), or leave the commits on a branch of their own and /upgrade to main.""")
+    return "\n".join(lines)
 
 
 def last_line(text: str) -> str:
@@ -133,9 +218,6 @@ def _problem(repo: Path, disk: str, upstream: str) -> str:
 
 
 def _in_the_way(repo: Path, disk: str, upstream: str) -> str:
-    incoming = set(git(repo, "diff", "--name-only", disk, upstream)[1].splitlines())
-    mine = set(git(repo, "diff", "--name-only", "HEAD")[1].splitlines())
-    mine |= set(git(repo, "ls-files", "--others", "--exclude-standard")[1].splitlines())
-    if both := sorted(incoming & mine):
+    if both := blocking(repo, disk, upstream):
         return f"{both[0]}{f' and {len(both) - 1} more' if len(both) > 1 else ''} has uncommitted changes that the new code also changes"
     return ""

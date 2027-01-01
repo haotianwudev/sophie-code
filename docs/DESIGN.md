@@ -112,6 +112,8 @@ real mistake or a decision the user made; the details are in the sections named.
 12h. **SOPHIE restarts on new code by exiting** (the user's ask, 2027-01-01: she runs all day): `launch.py` is the parent of every interactive SOPHIE. The child
     writes what to come back to, exits by itself, and the parent pulls, syncs, checks and starts the next one. The parent imports the standard
     library only, and `sophie_code/__init__.py` stays lazy, or Windows could not replace a package it holds. No process is ever killed.
+    **She knows her own code** (the user's ask, 2027-01-01): `SOPHIE_CODE_DIR`, `sophie_code_status` (read-only, with the choices), and a blocked `/upgrade` gives
+    her one turn to look and ask. Nothing of it discards a change; a new choice goes in `core/update.py:status`.
     A window state worth keeping over a restart goes in `ui/update.py:_update_state` and `_update_back`.
 12b. **Shared small helpers live once**: cut text with `core/text.py` `clip`, never `s[:n] + "…"` by hand;
     lay items out across the screen with `columns`; a JS helper every viewer tab needs goes in `viewer.py`

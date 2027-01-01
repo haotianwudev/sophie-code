@@ -27,13 +27,14 @@ DEFAULT_TOOLS = [web_search, web_fetch, exit_plan_mode]
 
 def make_workspace_tools(cwd, llm, settings=None, local_model: bool = True) -> list:
     """Tools bound to this session's workspace, model and settings."""
+    from sophie_code.tools.code import sophie_code_status
     from sophie_code.tools.commands import make_command_tools
     from sophie_code.tools.config import make_config_tools
     from sophie_code.tools.improve import make_improve_tools
     from sophie_code.tools.sql import make_sql_tools
     from sophie_code.tools.terminal import make_terminal_tools
 
-    tools = [*make_file_tools(cwd, llm), *make_sql_tools(cwd), *make_terminal_tools(cwd), *make_command_tools()]
+    tools = [*make_file_tools(cwd, llm), *make_sql_tools(cwd), *make_terminal_tools(cwd), *make_command_tools(), sophie_code_status]
     if settings is not None:
         tools += make_config_tools(settings, cwd, local_model) + make_improve_tools(settings, cwd)
     return tools
