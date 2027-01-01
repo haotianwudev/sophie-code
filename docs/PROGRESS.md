@@ -4,6 +4,29 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.7: a project's audio is two big buttons right under its headline
+
+- **Why:** the user's ask: the two narration files of `china-lottery-veto` (English and Chinese summaries read aloud)
+  were two plain rows in a table inside a closed fold, and the user asked for "two buttons to open them".
+- `extensions/viewer_projects.py`: a new part `audio` in `PARTS`, placed **second** (right after the headline card, before
+  the long research-steps sections) and drawn only when the project has files of kind `audio` under
+  `notebooklm/audio/` (`audioPart`). One big gradient button per file with a play glyph, the language from the file
+  name's suffix (`summary_en.mp3` → English, `summary_zh.mp3` → 中文; `AUDIO_LANG`), and the file name with its size. The
+  link is the same `/projects/file?slug=…&path=…` route the table used, opened in a new tab, so the browser plays it
+  (`audio/mpeg`). Its CSS is scoped `#detail …` because `.card a:not(.btn)` otherwise repaints the link label with the
+  accent colour and the white text on the gradient is lost.
+- **Verified:** `tests/test_projects.py::test_a_projects_audio_gets_a_button_per_file` (payload lists the files as
+  `audio`, the page carries the part and the button markup, the route answers 200 `audio/mpeg`, a project without audio
+  has none); `pytest tests/test_projects.py tests/test_project_delete.py -q` 24 passed. In a real browser (playwright on
+  the running dashboard at 127.0.0.1:8766): 2 buttons, labels "English / summary_en.mp3 · 6.4 MB" and "中文 /
+  summary_zh.mp3 · 5.5 MB", the card directly under the header card, `fetch` of the first button 200 `audio/mpeg`
+  6,750,293 bytes, no console errors; another project with no audio shows no `audio` part and no errors. Screenshot
+  checked: the buttons read correctly, nothing clipped.
+- **Docs:** MANUAL §"NotebookLM and your projects" (the Listen card and that SOPHIE can make the audio herself), DESIGN
+  §12b (part list, labels from the file name), wiki `how-it-works/viewer` and `how-to-develop/projects-internals`.
+- **Next:** the user listens and says whether the voices are right; the same card shows any NotebookLM audio overview
+  once one is copied in.
+
 ## 2027-01-01 — v0.48.6: a virtual path is resolved without Windows' `\\?\` prefix, so two processes in one folder no longer refuse a file
 
 - **Why:** the user's error report: `write_file` on

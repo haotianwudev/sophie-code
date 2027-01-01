@@ -1,7 +1,26 @@
 """The viewer's Projects page: what goes under the shared header (extensions/viewer.py serves it). The project list is made
 from COLUMNS and one project's page from PARTS: to add to either, add an entry. Data: projects/views.py."""
 
-BODY = r"""<div class="layout">
+BODY = r"""<style>
+  /* the project's audio (a research summary read aloud, one file per language): two big buttons, one click to play.
+     #detail in every selector so the card's own link colour (`.card a:not(.btn)`) cannot repaint the label. */
+  #detail .audio-row { display: flex; gap: 14px; flex-wrap: wrap; }
+  #detail a.audio-btn, #detail a.audio-btn:visited { display: inline-flex; align-items: center; gap: 13px; padding: 12px 22px 12px 14px;
+    min-width: 236px; border-radius: 13px; border: 1px solid transparent; text-decoration: none; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--violet));
+    box-shadow: 0 2px 6px rgba(0,0,0,.18), 0 10px 24px rgba(110,168,254,.28);
+    transition: transform 90ms, box-shadow 140ms; }
+  #detail a.audio-btn:hover { transform: translateY(-1px); color: #fff; text-decoration: none;
+    box-shadow: 0 4px 10px rgba(0,0,0,.2), 0 16px 34px rgba(110,168,254,.42); }
+  #detail a.audio-btn:active { transform: translateY(0); }
+  #detail a.audio-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft), 0 10px 24px rgba(110,168,254,.28); }
+  #detail .audio-btn .play { flex: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center;
+    justify-content: center; background: rgba(255,255,255,.24); font-size: 14px; line-height: 1; padding-left: 2px; }
+  #detail .audio-btn .t { display: flex; flex-direction: column; gap: 2px; text-align: left; }
+  #detail .audio-btn .t strong { font-size: 15.5px; font-weight: 700; letter-spacing: .01em; }
+  #detail .audio-btn .t span { font-size: 11.5px; opacity: .88; }
+</style>
+<div class="layout">
   <aside><div id="projList" class="muted">Loading…</div></aside>
   <main id="detail"><div class="card muted">Loading…</div></main>
 </div>
@@ -136,8 +155,25 @@ function notebooklmPart({p}) {
       `<tr><td><a class="link" href="${fileUrl(f)}" target="_blank">${esc(f.path.split("/").pop())}</a></td><td>${esc(f.kind)}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`).join("") + `</tbody></table></div>` : "");
   return fold(`NotebookLM: research bundle, ${nbs.length} notebook(s), ${files.length} file(s)`, bundle + nlm);
 }
+// The project's audio, if it has any (a research result read aloud: `projects/<slug>/notebooklm/audio/*.mp3`): one big
+// button per file, named by the language suffix of its file name, so a click plays it. Nothing for a project without audio.
+const AUDIO_LANG = {en: "English", zh: "中文", cn: "中文", ja: "日本語", ko: "한국어", yue: "粵語", es: "Español", fr: "Français", de: "Deutsch"};
+function audioName(f) {
+  const base = f.path.split("/").pop().replace(/\.[a-z0-9]+$/i, ""), m = base.match(/[_-]([a-z]{2,3})$/i), code = m ? m[1].toLowerCase() : "";
+  return {lang: AUDIO_LANG[code] || code.toUpperCase() || "Audio", name: f.path.split("/").pop()};
+}
+function audioPart({p}) {
+  const files = (p.notebooklm_files || []).filter(f => f.kind === "audio");
+  if (!files.length) return "";
+  const url = f => `/projects/file?slug=${encodeURIComponent(p.slug)}&path=${encodeURIComponent(f.path)}`;
+  return `<div class="card"><div class="label">Listen to the summary</div><div class="audio-row">` + files.map(f => { const a = audioName(f);
+    return `<a class="audio-btn" href="${url(f)}" target="_blank" rel="noopener" title="Play ${esc(a.name)} in a new tab">` +
+      `<span class="play">▶</span><span class="t"><strong>${esc(a.lang)}</strong><span>${esc(a.name)} · ${(f.bytes / 1048576).toFixed(1)} MB</span></span></a>`; }).join("") +
+    `</div></div>`;
+}
 const PARTS = [
   {id: "head", html: headPart, after: goTo},
+  {id: "audio", html: audioPart},  // right under the headline: a click to hear the result, before the long sections
   {id: "sections", html: ({p}) => p.sections.map(s => `<div data-section="${esc(s.id)}">${sectionHtml(s)}</div>`).join("")},
   {id: "forward", html: ({p}) => p.monitors.length ? `<div class="card"><div class="label">Followed forward</div><div id="forward" class="muted">Loading…</div></div>` : "", after: drawForward},
   {id: "conclusions", html: conclusionsPart, after: drawConclusions},

@@ -712,6 +712,12 @@ soon as they are finished. The viewer's Projects page shows the linked notebooks
 open in the browser), what the research bundle contains and where it was sent, the full bundle, and every
 conversation, with the commands you typed in it.
 
+**Hearing the result.** A project that has audio files under `notebooklm/audio/` gets a **Listen to the summary**
+card right under its headline, one big button per file (English, 中文, … named by the file's language suffix, e.g.
+`summary_en.mp3`), so one click plays the narration in a new tab. SOPHIE can write and record that herself, without
+NotebookLM: a plain-language script in English and in Chinese of the project's conclusions, spoken by a local
+text-to-speech model (free, on the GPU), checked by re-transcribing it. Ask "make an audio summary of this project".
+
 ### Keeping NotebookLM under the cap
 
 NotebookLM is kept under 80 notebooks (`SOPHIE_NLM_MAX_NOTEBOOKS` in `.env`): at the cap SOPHIE refuses to create

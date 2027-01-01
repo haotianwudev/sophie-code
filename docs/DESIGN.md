@@ -123,6 +123,11 @@ real mistake or a decision the user made; the details are in the sections named.
     data, a section (`views.SECTIONS`, `ViewerTab.sections`: kpis, table, steps, text, chart), with no page code; the `steps` kind is
     a step list whose text is Markdown, clamped at 7 lines with Show all (`wireClamps`). Math is `wiki_viewer.MATH_JS`, in both the Wiki tab
     and `COMMON_JS`: a page that shows Markdown renders `$…$` through it (`mdRender` does).
+    **A project's audio is one big button per file** (the user's ask, 2027-01-01, v0.48.7): anything under `notebooklm/audio/` gets a
+    `Listen to the summary` card right under the headline, a click to play it in a new tab, labelled by the file's language
+    suffix (`viewer_projects.py:audioPart`). A project without audio shows no such part. The audio itself is SOPHIE's own: a
+    plain-language script of the conclusions, local Qwen3-TTS (free), re-transcribed to check what it says (wiki
+    `how-it-works/audio-summary`).
 12e. **Startup shows plugins as a grid**: a plugin sets `badge` (a few words beside its name) and `attention`
     (what only the user can fix, in yellow); `banner` is the one line `/plugins` shows.
 12f. **What a folder brings is not trusted**: a program or permission named in a project's own files (`.mcp.json`) starts

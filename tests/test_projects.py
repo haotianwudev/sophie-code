@@ -440,6 +440,41 @@ def test_viewer_projects_tab(tmp_path):
         server.stop()
 
 
+def test_a_projects_audio_gets_a_button_per_file(tmp_path):
+    """A project result read aloud (projects/<slug>/notebooklm/audio/*.mp3) is one big button each on its page: one click
+    plays it. The page code is in viewer_projects.BODY; only the data and the link need the server."""
+    from sophie_code.extensions import viewer, viewer_projects
+
+    home = tmp_path / "home"
+    store = ProjectStore(home)
+    store.create("spoken", folder=tmp_path, description="a result read aloud")
+    store.create("quiet", folder=tmp_path)
+    for name in ("summary_en.mp3", "summary_zh.mp3"):
+        folder = store.notebooklm_dir("spoken") / "audio"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"ID3" + b"\0" * 1024)
+    server = viewer.UnifiedViewerServer(home=home, cwd=tmp_path, port=0).start()
+    try:
+        def get(path):
+            with urllib.request.urlopen(server.url + path, timeout=5) as r:
+                return r.status, r.read(), r.headers.get("Content-Type")
+
+        spoken = json.loads(get("/api/project?slug=spoken")[1])["notebooklm_files"]
+        assert [(f["path"], f["kind"]) for f in spoken] == [("audio/summary_en.mp3", "audio"), ("audio/summary_zh.mp3", "audio")]
+        assert json.loads(get("/api/project?slug=quiet")[1])["notebooklm_files"] == []  # no audio: no buttons
+        code, page, _ = get("/projects")
+        body = page.decode("utf-8")
+        assert code == 200 and 'id: "audio", html: audioPart' in body and 'class="audio-btn"' in body
+        assert "Listen to the summary" in body and "AUDIO_LANG" in body
+        code, audio, ctype = get("/projects/file?slug=spoken&path=audio/summary_en.mp3")
+        assert code == 200 and ctype == "audio/mpeg" and audio.startswith(b"ID3")
+        assert "function audioPart(" in viewer_projects.BODY and "function audioName(" in viewer_projects.BODY
+        # the language comes from the file name's suffix, and an unknown suffix still says something
+        assert "{en: \"English\"" in viewer_projects.BODY and "<strong>${esc(a.lang)}</strong>" in viewer_projects.BODY
+    finally:
+        server.stop()
+
+
 def test_one_shot_runs_are_project_conversations(settings, workspace, capsys):
     from sophie_code.cli import run_once
 
