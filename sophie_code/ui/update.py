@@ -1,6 +1,6 @@
 """New code for a running SOPHIE: notice it, restart on it, and carry on in the same conversation.
 
-/upgrade gets the newest code and restarts; /restart restarts on what is on disk. SOPHIE_UPDATE in .env: `notify` (default)
+/upgrade [branch] gets the newest code of main, or of that branch, and restarts; /restart restarts on what is on disk. SOPHIE_UPDATE in .env: `notify` (default)
 looks now and then and says so in the status bar, `auto` also restarts by herself once the window has been idle for a
 while, `off` only looks on /upgrade. The restart itself is launch.py's job. core/update.py asks git.
 
@@ -80,15 +80,15 @@ class UpdateMixin:
 
     # ------------------------------------------------------------------ /upgrade and /restart
 
-    def update_now(self, phone: bool = False) -> None:
-        """/upgrade: look, show what is new, and restart on it. phone: it was sent from Telegram, so the answer goes there too."""
+    def update_now(self, branch: str = "", phone: bool = False) -> None:
+        """/upgrade [branch]: look, show what is new, and restart on it. phone: it was sent from Telegram, so the answer goes there too."""
         self.info("looking for new code…")
-        self.background(lambda: update.look(update.running()), lambda news: self._update_show(news, phone))
+        self.background(lambda: update.look(update.running(), want=branch.strip() or update.MAIN), lambda news: self._update_show(news, phone))
 
     def _update_show(self, news: update.News, phone: bool = False) -> None:
         self._update_found_quietly(news)
         what = news.local + news.remote
-        said = []
+        said = [(f"changing from {news.branch} to {news.switch}", "info")] if news.switch and news.ready else []
         if what:
             said.append((f"new code ({self._commits(len(what))}):" + self._listed(what), "info"))
         if news.error:
@@ -178,7 +178,7 @@ class UpdateMixin:
 
         chosen = self._model_choice()
         return {
-            "update": kind == "update", "pull": self.news.pull, "target": self.news.target,
+            "update": kind == "update", "pull": self.news.pull, "switch": self.news.switch, "target": self.news.target,
             "running": update.running(), "version": __version__,
             "thread": self.thread_id if self.history(self.thread_id) else None,
             "cwd": str(self.agent.cwd), "project": self.agent.settings.project, "mode": self.mode,
@@ -214,6 +214,8 @@ class UpdateMixin:
         new, problems = b.get("commits") or [], b.get("problems") or []
         old = b.get("version")
         said = (f"restarted on new code: v{old} → v{__version__}" if old != __version__ else "restarted on new code") if new else "restarted"
+        if b.get("switch") and not problems:
+            said += f", now on branch {b['switch']}" + ("" if b["switch"] == update.MAIN else "  (/upgrade goes back to main)")
         said += self._listed(new)
         self.info(escape(said))
         for p in problems:

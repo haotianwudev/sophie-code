@@ -3,6 +3,16 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.42.0: /upgrade <branch>
+
+- The user's ask: `/upgrade <branch>` runs the newest code of that branch; `/upgrade` or `/upgrade main` goes (back) to `main`. In the window, from the
+  phone, and for SOPHIE herself through `command_run` (she asks first).
+- `core/update.py:look(want=)` finds the branch on GitHub or on this computer; `launch.py:change_branch` switches and fast-forwards; code that does not
+  start goes back to the branch from before. The status bar and `SOPHIE_UPDATE=auto` follow the branch she is on.
+- **Changed:** a bare `/upgrade` used to update the branch the folder was on; now it always means `main`.
+- **Verified:** `tests/test_update.py`; the whole suite; `ruff --select F`; the real app on a clone in a Linux terminal: to a branch and back. Not on Windows.
+- **Next:** none.
+
 ## 2027-01-01 — v0.41.1: /update is now /upgrade
 
 - The user's ask: the command is `/upgrade`, in the window and on the phone; `/update` is gone. The setting stays `SOPHIE_UPDATE`.

@@ -156,7 +156,7 @@ NEWS = update.News(disk="aaa", upstream="bbb", branch="main", remote=("better a"
 
 
 def test_update_leaves_and_comes_back_to_the_same_conversation(settings, workspace, launched, monkeypatch):
-    monkeypatch.setattr(update, "look", lambda running: NEWS)
+    monkeypatch.setattr(update, "look", lambda running, want="": NEWS)
     app = _app(settings, workspace, AIMessage(content="Hello."))
 
     async def leave():
@@ -246,7 +246,7 @@ def test_notify_says_it_once_and_without_the_launcher_it_says_how(settings, work
 
 
 def test_the_phone_gets_the_answer(settings, workspace, monkeypatch):
-    monkeypatch.setattr(update, "look", lambda running: update.News(disk="aaa", upstream="aaa", branch="main"))
+    monkeypatch.setattr(update, "look", lambda running, want="": update.News(disk="aaa", upstream="aaa", branch="main"))
     app = _app(settings, workspace)
     sent = []
 
@@ -258,3 +258,53 @@ def test_the_phone_gets_the_answer(settings, workspace, monkeypatch):
 
     asyncio.run(go())
     assert "no new code" in sent[0]
+
+
+def test_a_branch_is_picked_up_and_main_comes_back(repos, monkeypatch):
+    mine, other = repos
+    monkeypatch.setattr(launch, "sync", lambda repo: (True, ""))
+    monkeypatch.setattr(launch, "check", lambda repo: (True, ""))
+    on = lambda: _git(mine, "branch", "--show-current")  # noqa: E731
+    start = update.head(mine)
+    _git(other, "switch", "-c", "claude/new-thing")
+    tip = _commit(other, "sophie_code/a.py", "branch", "new thing")
+    _git(other, "push", "-u", "origin", "claude/new-thing")
+
+    def upgrade(want):
+        news = update.look(update.head(mine), mine, want)
+        assert news.ready and news.switch == want, news
+        return news, launch.prepare({"pull": news.pull, "switch": news.switch, "target": news.target, "running": update.head(mine)}, mine)
+
+    news, done = upgrade("claude/new-thing")
+    assert news.remote == ("new thing",) and news.target == tip == update.head(mine) and on() == "claude/new-thing"
+    assert done["problems"] == [] and done["commits"] == ["new thing"]
+    tip2 = _push(other, "sophie_code/a.py", "branch 2", "more")
+    assert update.look(tip, mine).target == tip2                     # she follows the branch she is on
+    news, done = upgrade("main")
+    assert on() == "main" and update.head(mine) == start and not done["problems"]
+
+    monkeypatch.setattr(launch, "check", lambda repo: (False, "SyntaxError: no"))
+    _, done = upgrade("claude/new-thing")                             # broken: back on main as it was
+    assert on() == "main" and update.head(mine) == start and "went back" in done["problems"][1] and done["skip"] == tip2
+
+    assert "no branch nope" in update.look(start, mine, "nope").error
+    assert not update.look(start, mine, "--force").ready
+    (mine / "sophie_code/a.py").write_text("unfinished", encoding="utf-8")
+    news = update.look(start, mine, "claude/new-thing")
+    assert not news.ready and "uncommitted changes" in news.problem
+
+
+def test_upgrade_goes_to_main_unless_a_branch_is_named(settings, workspace, launched, monkeypatch):
+    asked = []
+    monkeypatch.setattr(update, "look", lambda running, want="": asked.append(want) or update.News(error="offline"))
+    app = _app(settings, workspace)
+
+    async def go():
+        async with app.run_test() as pilot:
+            for line in ("/upgrade", "/upgrade main", "/upgrade claude/Thing"):
+                n = len(asked)
+                app.slash(line)
+                await _wait(pilot, lambda: len(asked) > n)
+
+    asyncio.run(go())
+    assert asked == ["main", "main", "claude/Thing"]

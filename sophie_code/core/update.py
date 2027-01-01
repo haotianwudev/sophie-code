@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+MAIN = "main"                    # where /upgrade goes when no branch is named
 CODE = ("sophie_code", "pyproject.toml", "uv.lock")  # what makes a restart worth it
 _running: str | None = None
 
@@ -63,6 +64,7 @@ class News:
     disk: str = ""                   # the commit on disk
     upstream: str = ""               # the branch's commit on GitHub
     branch: str = ""
+    switch: str = ""                 # the branch to change to, when another one was asked for
     local: tuple[str, ...] = ()      # on disk, not running yet
     remote: tuple[str, ...] = ()     # on GitHub, not on disk yet
     problem: str = ""                # why `remote` cannot be pulled by itself
@@ -82,8 +84,9 @@ class News:
         return self.upstream if self.pull else self.disk
 
 
-def look(running: str, repo: Path = REPO) -> News:
-    """Ask GitHub and the checkout. Slow (network): call it off the UI thread."""
+def look(running: str, repo: Path = REPO, want: str = "") -> News:
+    """Ask GitHub and the checkout. `want`: the branch to run; "" = the one the checkout is on. Slow (network): call it
+    off the UI thread."""
     disk = head(repo)
     if not disk or not running:
         return News(error="SOPHIE does not run from a git checkout, so there is nothing to compare")
@@ -93,16 +96,43 @@ def look(running: str, repo: Path = REPO) -> News:
         local = commits(repo, running, disk) or ("the checkout moved to another commit",)
     ok, out = git(repo, "fetch", "--quiet")
     error = "" if ok else f"could not ask GitHub: {last_line(out)}"
+    if want and want != branch:
+        return _switch(repo, disk, branch, want, local, error)
     ok, upstream = git(repo, "rev-parse", "--verify", "--quiet", "@{upstream}")
     if not ok:
-        return News(disk, "", branch, local, error=error or f"branch {branch} follows no branch on GitHub")
+        return News(disk, "", branch, local=local, error=error or f"branch {branch} follows no branch on GitHub")
     remote = commits(repo, disk, upstream)
-    return News(disk, upstream, branch, local, remote, _problem(repo, disk, upstream) if remote else "", error)
+    return News(disk, upstream, branch, "", local, remote, _problem(repo, disk, upstream) if remote else "", error)
+
+
+def commit_of(repo: Path, ref: str) -> str:
+    ok, out = git(repo, "rev-parse", "--verify", "--quiet", ref)
+    return out if ok else ""
+
+
+def _switch(repo: Path, disk: str, branch: str, want: str, local: tuple[str, ...], error: str) -> News:
+    """What changing to the branch `want` brings: the one on GitHub, or a local one that is not there."""
+    theirs, mine = commit_of(repo, f"refs/remotes/origin/{want}"), commit_of(repo, f"refs/heads/{want}")
+    if not theirs and not mine:
+        return News(disk, "", branch, error=error or f"no branch {want} on GitHub or on this computer")
+    target = theirs or mine
+    problem = ""
+    if theirs and mine and not git(repo, "merge-base", "--is-ancestor", mine, theirs)[0]:
+        target = mine   # commits that are not pushed yet: run them, unless GitHub has others
+        if not git(repo, "merge-base", "--is-ancestor", theirs, mine)[0]:
+            problem = f"{want} on this computer and on GitHub have different commits; merge them first"
+    new = commits(repo, disk, target) or (f"the code of {want}",)
+    problem = problem or _in_the_way(repo, disk, target)
+    return News(disk, target, branch, want, () if problem else local, new, problem, error)  # asked for a branch: that or nothing
 
 
 def _problem(repo: Path, disk: str, upstream: str) -> str:
     if git(repo, "rev-list", "--count", f"{upstream}..{disk}")[1] != "0":
         return "the checkout has commits of its own that are not on GitHub; merge them first (git pull)"
+    return _in_the_way(repo, disk, upstream)
+
+
+def _in_the_way(repo: Path, disk: str, upstream: str) -> str:
     incoming = set(git(repo, "diff", "--name-only", disk, upstream)[1].splitlines())
     mine = set(git(repo, "diff", "--name-only", "HEAD")[1].splitlines())
     mine |= set(git(repo, "ls-files", "--others", "--exclude-standard")[1].splitlines())

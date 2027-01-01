@@ -106,13 +106,25 @@ def check(repo: Path) -> tuple[bool, str]:
     return update.run([sys.executable, "-P", "-c", "import sophie_code.cli, sophie_code.ui.app"], repo, timeout=180)
 
 
+def change_branch(name: str, repo: Path) -> tuple[bool, str]:
+    """To the branch, at its newest commit on GitHub when it is there. Git refuses when uncommitted work is in the way."""
+    on_github = bool(update.commit_of(repo, f"refs/remotes/origin/{name}"))
+    new = on_github and not update.commit_of(repo, f"refs/heads/{name}")
+    ok, out = update.git(repo, "switch", "--quiet", *(("-c", name, "--track", f"origin/{name}") if new else (name,)))
+    if ok and on_github:
+        ok, out = update.git(repo, "merge", "--ff-only", "--quiet", f"refs/remotes/origin/{name}")
+    return ok, out
+
+
 def prepare(state: dict, repo: Path = update.REPO) -> dict:
     """Pull, sync, check; back to the old commit when the pulled code does not load. What happened, for the next child."""
     problems, skip, old = [], "", update.head(repo)
+    was_on = update.git(repo, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    switch = state.get("switch") or ""
     if state.get("pull"):
-        ok, out = update.git(repo, "pull", "--ff-only", "--quiet", timeout=300)
+        ok, out = change_branch(switch, repo) if switch else update.git(repo, "pull", "--ff-only", "--quiet", timeout=300)
         if not ok:
-            problems.append(f"could not pull: {update.last_line(out)}")
+            problems.append(f"could not get the new code: {update.last_line(out)}")
             skip = state.get("target", "")
     new = update.head(repo)
     synced, out = sync(repo)
@@ -124,7 +136,11 @@ def prepare(state: dict, repo: Path = update.REPO) -> dict:
         skip = new
         problems.append(f"the new code does not start: {update.last_line(out)}")
         # --keep: uncommitted work in the checkout stays, or git refuses
-        if new != old and update.head(repo) == new and update.git(repo, "reset", "--keep", old)[0]:
+        if switch:
+            back = ("switch", "--quiet", *((was_on,) if was_on != "HEAD" else ("--detach", old)))
+        else:
+            back = ("reset", "--keep", old)
+        if new != old and update.head(repo) == new and update.git(repo, *back)[0]:
             synced = sync(repo)[0]
             problems.append("went back to the code from before")
     return {"problems": problems, "skip": skip, "unsynced": not synced,

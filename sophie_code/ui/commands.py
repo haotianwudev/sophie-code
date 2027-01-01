@@ -178,9 +178,10 @@ def _reload(app, arg):
     app.reload()
 
 
-@command("/upgrade", "", "get SOPHIE's newest code and restart on it, back in this conversation", group="Session")
+@command("/upgrade", "[branch]", "get SOPHIE's newest code (main, or the branch you name) and restart on it, back in this conversation",
+         group="Session")
 def _update(app, arg):
-    app.update_now()
+    app.update_now(arg)
 
 
 @command("/restart", "", "restart SOPHIE on the code on disk, back in this conversation", group="Session")

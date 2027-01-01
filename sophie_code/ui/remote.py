@@ -302,7 +302,7 @@ class RemoteMixin:
                 self.new_thread()
                 self._remote_send_async(chat_id, f"thread → {self.thread_id}")
             elif name == "/upgrade":
-                self.update_now(phone=True)
+                self.update_now(arg, phone=True)
             elif name == "/wiki":
                 cmd = self.commands.get("/wiki")
                 if cmd is not None:

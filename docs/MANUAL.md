@@ -32,6 +32,9 @@ result. Telegram belongs to one window at a time: the first to run `/remote on`.
 When there is some, the status bar says `new code: /upgrade`.
 - **`/upgrade`** lists what is new, restarts her on it and comes back to the same conversation, project, mode and unsent text, and
   Telegram if it was on. A turn that is running finishes first. You can send `/upgrade` from the phone too.
+- **`/upgrade <branch>`** runs the code of another branch, for example to try a change before it is merged. She stays on that branch, and follows
+  it, until `/upgrade` or `/upgrade main` brings her back to `main`. It changes the branch of her folder; uncommitted work there is kept, and she
+  refuses when it is in the way.
 - **Let her do it:** set `SOPHIE_UPDATE=auto` in `.env`. She then restarts by herself once the window has been idle for five minutes with
   nothing typed. `notify` (the default) only says so; `off` looks only when you ask.
 - **`/restart`** starts her again on the code in her folder as it is, also changes that are not committed yet.
@@ -298,7 +301,7 @@ commands included):
 | `/quant`, `/quant datasets [name]\|runs [name]\|run <id>\|compare <id> <id>…\|tearsheet <id>\|tag <project> <id>…\|guide [engine]` | quant research: engines and datasets, stored runs, side-by-side comparison, a run's tearsheet (opens in the browser), an engine's spec guide (§11) |
 | `/remote [on\|off\|status]` | attach Telegram to this live session; the first window to ask gets it, the others are told which one has it. SOPHIE can run it too (she asks first) |
 | `/reload` | rebuild SOPHIE from her settings (`.env`, `mcp.json`, wiki) without restarting |
-| `/upgrade` | get SOPHIE's newest code and restart on it, back in this conversation (§1) |
+| `/upgrade [branch]` | get SOPHIE's newest code, from `main` or the branch you name, and restart on it, back in this conversation (§1) |
 | `/restart` | restart SOPHIE on the code in her folder, back in this conversation |
 | `/model`, `/model <n>\|all\|<name> [provider]>` | numbered list of the models you can use now (the local server, OpenCode Zen's free models and a few major paid ones, DeepSeek when its key is set) with window and price; switch by number or name for this session |
 | `/think [on/off]` | show or switch thinking. DeepSeek thinks at `max` effort when on; off gives faster, cheaper answers |
