@@ -44,7 +44,7 @@ def command_view(command: str) -> str:
 @tool
 def command_run(command: str) -> str:
     """Run a slash command that changes something, after the user approves: e.g. /viewer, /project bundle,
-    /terminal <cmd>, /remote on (Telegram on the user's phone joins this session; off ends it), /rename <title>, /model <n>, /think off, /project <name>, /resume <n>, /clear, /reload.
+    /terminal <cmd>, /remote on (Telegram on the user's phone joins this session; off ends it), /rename <title>, /model <n>, /think off, /project <name>, /resume <n>, /clear, /reload, /update (newest SOPHIE code, then restart into this conversation), /restart.
     Commands that switch the model, conversation or project run when this turn ends (say so in your
     answer and stop there); the rest run now and return their output. Never: /quit, /mode, /plan,
     /project delete."""

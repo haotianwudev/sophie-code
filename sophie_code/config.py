@@ -45,6 +45,11 @@ def _minutes(raw: str) -> float:
         return 10.0
 
 
+def _update_policy() -> str:
+    value = (_env("SOPHIE_UPDATE", "notify") or "").strip().lower()
+    return value if value in ("auto", "off") else "notify"
+
+
 DEFAULT_HOME = Path.home() / "sophie-code-cache"
 LEGACY_HOME = Path.home() / ".sophie"
 
@@ -86,6 +91,7 @@ ENV_TEMPLATE = [
         ("SOPHIE_PROJECT_VIEWER", "1", "1 = opening a project also opens its page in the local viewer, 0 = don't"),
         ("SOPHIE_PROJECT_AUTOSAVE", "1", "1 = save a project's progress after every turn (one model call), 0 = only when SOPHIE or you ask"),
         ("SOPHIE_ASK_TIMEOUT", "10", "minutes SOPHIE waits for an answer to her question before she takes the option she suggested; 0 = wait until you answer"),
+        ("SOPHIE_UPDATE", "notify", "new SOPHIE code: notify = say so in the status bar (/update restarts on it), auto = also restart on it by herself when idle, off = only look on /update"),
         ("SOPHIE_NLM_MAX_NOTEBOOKS", "80", "cap on NotebookLM notebooks; nlm_create refuses at it, nlm_purge lists what can go"),
     ]),
     ("Quant research", [
@@ -209,6 +215,9 @@ class Settings:
 
     # Minutes a question of SOPHIE's waits before its suggested option is taken (core/ask.py); 0 = no limit.
     ask_timeout: float = field(default_factory=lambda: _minutes(_env("SOPHIE_ASK_TIMEOUT", "10")))
+
+    # What to do about new SOPHIE code (ui/update.py): notify, auto or off.
+    update: str = field(default_factory=_update_policy)
 
     def with_(self, **changes) -> "Settings":
         """A copy with the given fields changed; None values are ignored (unset CLI flags)."""

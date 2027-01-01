@@ -301,6 +301,8 @@ class RemoteMixin:
             elif name == "/new":
                 self.new_thread()
                 self._remote_send_async(chat_id, f"thread → {self.thread_id}")
+            elif name == "/update":
+                self.update_now(phone=True)
             elif name == "/wiki":
                 cmd = self.commands.get("/wiki")
                 if cmd is not None:
@@ -316,7 +318,7 @@ class RemoteMixin:
                     else:
                         self._remote_send_async(chat_id, "No LLM Wiki active.")
             else:
-                self._remote_send_async(chat_id, "Use /status, /mode ask|auto|plan, /new, /wiki [lint], or send a message.")
+                self._remote_send_async(chat_id, "Use /status, /mode ask|auto|plan, /new, /update, /wiki [lint], or send a message.")
             return
         if self.pending is not None:
             self._remote_send_async(chat_id, "Tap Approve / Reject / Auto on the pending action first.")

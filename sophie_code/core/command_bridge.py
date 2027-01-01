@@ -24,7 +24,7 @@ NEVER = {
     "/btw": "a side question is for the user",
 }
 READ = {"/help", "/skills", "/agents", "/plugins", "/mcp", "/tokens", "/wiki"}
-AFTER = {"/clear", "/reload"}
+AFTER = {"/clear", "/reload", "/update", "/restart"}
 
 
 def attach(app) -> None:

@@ -53,6 +53,7 @@ from sophie_code.ui.mail import MailMixin
 from sophie_code.ui.recovery import RecoveryMixin
 from sophie_code.ui.remote import RemoteMixin
 from sophie_code.ui.talk import TalkMixin
+from sophie_code.ui.update import UpdateMixin
 from sophie_code.ui.widgets import (
     BRAND_COLOR, MENTION, MODE_LABEL, MODES, THINK_COLOR, TIPS, TODO_MARK, VERBS, Thinking, ToolCall,
     TODO_ROWS, activity_verbs, context_meter, logo_text, short_args, spinner_text, splash_text,
@@ -76,7 +77,7 @@ from sophie_code.core.text import clip
 
 
 
-class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MailMixin, MenuMixin, App):
+class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, RemoteMixin, MailMixin, UpdateMixin, MenuMixin, App):
     TITLE = "SOPHIE"
     CSS = f"""
     Screen {{ background: $surface; }}
@@ -123,7 +124,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
     ]
 
     def __init__(self, agent: Agent | None, checkpointer, auto_approve: bool = False,
-                 resume: str | None = None, builder=None, cwd: Path | None = None) -> None:
+                 resume: str | None = None, builder=None, cwd: Path | None = None, back: dict | None = None) -> None:
         """Pass a built `agent`, or `builder(step) -> Agent` to build it behind the startup splash;
         `step(label, state)` reports progress ("run", "ok", "warn")."""
         super().__init__()
@@ -171,6 +172,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         self._ask_init()
         self._remote_init()
         self._mail_init()
+        self._update_init(back)
 
     @property
     def current_tool(self) -> str | None:
@@ -263,6 +265,8 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         name = escape(self.conv_title) if self.conv_title else self.thread_id
         extras = []
         if seg := self.remote_status():
+            extras.append(seg)
+        if seg := self.update_status():
             extras.append(seg)
         for p in self.agent.plugins:
             if p.status is not None:
@@ -486,6 +490,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             u = last.usage_metadata
             self.context_used = u["input_tokens"] + u.get("output_tokens", 0)
         self.info(f"resumed {escape(self.conv_title) + ' · ' if self.conv_title else ''}{tid}")
+        self._update_report()  # after a restart on new code
         self._reopen_question(tid)
         self._status()
 
@@ -1169,5 +1174,5 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
 
 
 def run_tui(agent: Agent | None, checkpointer, auto_approve: bool = False, resume: str | None = None,
-            builder=None, cwd: Path | None = None) -> None:
-    SophieApp(agent, checkpointer, auto_approve=auto_approve, resume=resume, builder=builder, cwd=cwd).run()
+            builder=None, cwd: Path | None = None, back: dict | None = None) -> None:
+    SophieApp(agent, checkpointer, auto_approve=auto_approve, resume=resume, builder=builder, cwd=cwd, back=back).run()

@@ -109,6 +109,10 @@ real mistake or a decision the user made; the details are in the sections named.
     `core/files.py:file_lock(path)` (an OS lock in the temp folder, released if the process dies, re-entrant)
     around the read and the `atomic_write`; a thread lock alone covers one process. SQLite files get a busy
     timeout; `run_spec` locks the run's folder. `tests/test_parallel.py` races real processes.
+12h. **SOPHIE restarts on new code by exiting** (the user's ask, 2027-01-01: she runs all day): `launch.py` is the parent of every interactive SOPHIE. The child
+    writes what to come back to, exits by itself, and the parent pulls, syncs, checks and starts the next one. The parent imports the standard
+    library only, and `sophie_code/__init__.py` stays lazy, or Windows could not replace a package it holds. No process is ever killed.
+    A window state worth keeping over a restart goes in `ui/update.py:_update_state` and `_update_back`.
 12b. **Shared small helpers live once**: cut text with `core/text.py` `clip`, never `s[:n] + "…"` by hand;
     lay items out across the screen with `columns`; a JS helper every viewer tab needs goes in `viewer.py`
     `COMMON_JS` (`__COMMON_JS__`), not a copy per page.
@@ -230,6 +234,7 @@ sophie_code/
   core/               the agent: build_agent (model + tools + plugins + middleware + approvals), prompts,
                       threads and titles, mid-turn messages, other agents' messages, questions to the user, to-do progress,
                       errors and recovery, transcripts, command bridge
+  launch.py           `python -m sophie_code`: the small parent process that restarts SOPHIE on new code (/update)
   cli_send.py         `sophie send`: a message from another agent to a running SOPHIE
   models/             providers (registry), context windows, the helper model, the /model list, server autostart
   tools/              web, documents, images, read-only SQL, SOPHIE's own settings, commands, terminal windows

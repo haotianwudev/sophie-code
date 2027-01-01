@@ -60,10 +60,15 @@ class BootMixin:
         for err in self.agent.plugin_errors:
             self.info(escape(err), "error")
         if self.resume_on_start:
-            self.resume(self.resume_on_start)
+            self.resume(self.resume_on_start)  # its log is drawn a moment later, then _update_report
         self._remote_autostart()  # SOPHIE_REMOTE=auto in .env
         self._mail_start()  # `sophie send` from another agent reaches this window
-        if getattr(self.agent.settings, "project", None):  # sophie --project: show the project's page
+        self._update_start()
+        if self.came_back:  # a restart on new code: everything as it was, no new browser tab
+            self._update_back()
+            if not self.resume_on_start:
+                self._update_report()
+        elif getattr(self.agent.settings, "project", None):  # sophie --project: show the project's page
             self.show_project_viewer()
         else:
             self.show_viewer()
