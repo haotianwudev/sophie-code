@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import time
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -69,7 +70,7 @@ def test_deadlines_on_the_clock_or_after_it_was_due():
 ])
 def test_a_job_that_cannot_work_is_refused_with_what_to_change(fields, says):
     with pytest.raises(spec.JobError, match=says):
-        jobs = {"j": spec.make("j", {"run": ["x"], "cwd": "/", **fields})}
+        jobs = {"j": spec.make("j", {"run": ["x"], "cwd": str(Path.cwd()), **fields})}
         spec.check(jobs)
 
 
