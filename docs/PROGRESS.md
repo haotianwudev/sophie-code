@@ -4,6 +4,16 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.2: a window uses the running dashboard
+
+- **Why:** the user's call: with the dashboard up from logon (127.0.0.1:8766), a SOPHIE window must not start a second viewer.
+- `extensions/viewer.py`: `running_dashboard()` (0.3 s to connect, so no dashboard costs no wait; `/api/prefs` answers on a SOPHIE viewer)
+  and `SharedViewer`; `start_viewer` opens the page there when this process has no viewer and no port, file or push is asked for.
+  `viewer_sql` asks for its own (`shared=False`): the dashboard is another process and cannot take a push. The dashboard asks for its port,
+  so it never reuses itself. The job desk's logon task waits 2 minutes, so the network is up before missed days run.
+- **Verified:** `tests/test_jobs.py` (a fake dashboard is used; a push gets its own; no dashboard is found in under a second); the suite never
+  sees the real one (`SOPHIE_DASHBOARD=0` in conftest); `uv run pytest -q`.
+
 ## 2027-01-01 — v0.48.1: the dashboard's buttons, the day view and each run's log
 
 - **Why:** the user's ask: a proper dashboard with buttons, dates from the schedule, logs in the cache folder.

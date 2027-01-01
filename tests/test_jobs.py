@@ -167,3 +167,37 @@ def test_the_window_shows_trouble_and_tells_her_each_new_alert_once(desk):
 def test_sophie_jobs_needs_the_pipeline(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("SOPHIE_PIPELINE_DIR", str(tmp_path))
     assert client.command_line([]) == 1 and "no job desk at" in capsys.readouterr().out
+
+
+def test_a_window_uses_the_running_dashboard_instead_of_a_viewer_of_its_own(tmp_path, monkeypatch, no_browser):
+    from sophie_code.extensions import viewer
+
+    class Prefs(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            raw = b'{"theme": "dark"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    dash = ThreadingHTTPServer(("127.0.0.1", 0), Prefs)
+    threading.Thread(target=dash.serve_forever, daemon=True).start()
+    monkeypatch.setenv("SOPHIE_DASHBOARD", "1")
+    monkeypatch.setenv("SOPHIE_DASHBOARD_PORT", str(dash.server_address[1]))
+    try:
+        server, reused, url = viewer.start_viewer(home=tmp_path, cwd=tmp_path, route="/jobs")
+        assert reused and isinstance(server, viewer.SharedViewer) and url == f"http://127.0.0.1:{dash.server_address[1]}/jobs"
+        assert no_browser[-1] == url and viewer.active_port(tmp_path) is None   # nothing started here
+        local, reused, _ = viewer.start_viewer(home=tmp_path, cwd=tmp_path, open_browser=False, shared=False)   # a push needs its own
+        assert not reused and local.port != dash.server_address[1]
+        local.stop()
+    finally:
+        dash.shutdown()
+        dash.server_close()
+    monkeypatch.setenv("SOPHIE_DASHBOARD_PORT", "9")   # no dashboard: quickly on to a viewer of its own
+    t0 = __import__("time").monotonic()
+    assert viewer.running_dashboard() is None and __import__("time").monotonic() - t0 < 1.5

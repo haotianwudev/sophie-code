@@ -811,6 +811,7 @@ the job once for approval; after that it runs by itself.
 | `/jobs events [name]` | who did what and when; this list can only grow |
 | `/viewer jobs` | the same as a page: what needs you, every job day by day, what comes up in the next 7 days, each job's log and run times |
 | http://127.0.0.1:8766/jobs | the same page, always there: the **dashboard** (Windows task "SOPHIE dashboard" at logon, `scripts\dashboard.pyw`; it restarts on new code) |
+| a SOPHIE window | opens its pages (at start, `/viewer`, a project) **on the running dashboard** instead of starting a viewer of its own; only `viewer_sql` and `/viewer sql <file>` start their own (a push needs it). `SOPHIE_DASHBOARD=0` never uses the dashboard |
 | on the dashboard | **buttons** (each asks first): run a job for a day (the jobs after it follow), stop it, hold or release it; **one day, every job**: pick a date, see what happened or what the schedule has then; the grid shows the coming days too (○); click a day for that run's log |
 | `sophie jobs` (`-h`) | the same from a shell or another agent (it runs the desk's own `python -m jobdesk` in sophie-pipeline) |
 

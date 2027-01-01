@@ -28,6 +28,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import sqlite3
 import threading
 import webbrowser
@@ -1378,6 +1379,41 @@ class UnifiedViewerServer:
         return not self._closed and self._thread.is_alive()
 
 
+DASHBOARD_PORT = 8766   # the dashboard: this viewer on a fixed port, started at logon (scripts/dashboard.pyw)
+
+
+def running_dashboard() -> str | None:
+    """The dashboard's URL when it answers, else None. A quick look (a closed port on Windows takes ~2 s to refuse, so the
+    connection gets 0.3 s); SOPHIE_DASHBOARD=0 never uses it."""
+    import socket
+    import urllib.request
+
+    if os.environ.get("SOPHIE_DASHBOARD", "1").strip() == "0":
+        return None
+    port = int(os.environ.get("SOPHIE_DASHBOARD_PORT") or DASHBOARD_PORT)
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=0.3).close()
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/prefs", timeout=2) as r:
+            json.load(r)   # a SOPHIE viewer answers this
+    except (OSError, ValueError):
+        return None
+    return f"http://127.0.0.1:{port}"
+
+
+class SharedViewer:
+    """The dashboard, used in place of a viewer of this window's own: it serves the same pages from another process, so it can
+    show everything but cannot take a query or a file pushed by this one (viewer_sql and `/viewer sql <file>` start a local viewer)."""
+
+    def __init__(self, url: str, home: Path | None) -> None:
+        self.url, self.port, self.alive, self.shared = url, int(url.rsplit(":", 1)[1]), True, True
+        self.store = None
+        self.tabs = viewer_tabs(home)
+        self.has_runs = home is not None and quant_available()
+
+    def stop(self) -> None:   # not ours to stop
+        pass
+
+
 def start_viewer(
     *,
     home: Path | None,
@@ -1387,9 +1423,19 @@ def start_viewer(
     open_browser: bool = True,
     route: str = "",
     db_path: Path | None = None,
+    shared: bool = True,
 ) -> tuple[UnifiedViewerServer, bool, str]:
-    """Start (or reuse) the unified viewer for `cwd`. Returns `(server, reused, target_url)`."""
+    """Start (or reuse) the unified viewer for `cwd`. Returns `(server, reused, target_url)`. When this process has none and no
+    port, file or push is asked for (`shared`), the dashboard is used if it runs (`SharedViewer`), so a window never starts a
+    second viewer beside it."""
     key = str(cwd.resolve())
+    with _ACTIVE_LOCK:
+        existing = _ACTIVE.get(key)
+    if (existing is None or not existing.alive) and shared and not port and db_path is None and (dash := running_dashboard()):
+        target = dash + route
+        if open_browser:
+            webbrowser.open(target)
+        return SharedViewer(dash, home), True, target
     with _ACTIVE_LOCK:
         existing = _ACTIVE.get(key)
         if existing is not None and existing.alive:
@@ -2017,7 +2063,7 @@ def make_viewer_tools(home: Path, cwd: Path, wiki_dir: str | None = None) -> lis
             return f"error: no SQLite / Parquet / CSV file or dataset named {path}"
         wiki_root = resolve_wiki_root(wiki_dir, cwd)
         store = WikiStore(wiki_root) if wiki_root is not None else None
-        server, reused, _ = start_viewer(home=home, cwd=cwd, store=store, open_browser=False)
+        server, reused, _ = start_viewer(home=home, cwd=cwd, store=store, open_browser=False, shared=False)   # a push needs its own
         try:
             st = server.push_sql(p, sql=sql, table=table, note=note)
         except Exception as exc:  # noqa: BLE001
