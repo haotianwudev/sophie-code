@@ -181,7 +181,8 @@ def study_gate(settings) -> str:
 
 
 def section(p, pages: list[dict], home=None) -> dict | None:
-    """The steps as a section of the project's page (extensions/viewer.py: sections)."""
+    """The steps as a section of the project's page (extensions/viewer.py: sections). A row is [number, name,
+    {"state": done | now | later | missing}, its result as Markdown, or what the step leaves]."""
     if not p.step:
         return None
     done, pages = p.state != "active", of_study(pages, p.study)
@@ -193,7 +194,7 @@ def section(p, pages: list[dict], home=None) -> dict | None:
         if n == STUDY_STEP and home is not None and (note := early_note(home, p)):
             says += ". " + note
         rows.append([str(n), s.name, {"state": state}, says])
-    return {"id": "steps", "title": "Research steps" + (f" (study {p.study})" if p.study > 1 else ""), "kind": "table", "columns": ["", "step", "state", "result, or what it leaves"], "rows": rows}
+    return {"id": "steps", "title": "Research steps" + (f" (study {p.study})" if p.study > 1 else ""), "kind": "steps", "rows": rows}
 
 
 def earlier_sections(p, pages: list[dict], home=None) -> list[dict]:
@@ -214,5 +215,5 @@ def earlier_sections(p, pages: list[dict], home=None) -> list[dict]:
                 for n, s in enumerate(STEPS, 1) if f"Step {n}" in found]
         if rows:
             out.append({"id": f"steps-study-{st}", "title": f"Earlier research steps (study {st})",
-                        "kind": "table", "collapsed": True, "columns": ["", "step", "state", "result"], "rows": rows})
+                        "kind": "steps", "collapsed": True, "rows": rows})
     return out

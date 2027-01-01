@@ -19,11 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from deepagents import create_deep_agent
-from deepagents.backends import CompositeBackend, FilesystemBackend, LocalShellBackend
+from deepagents.backends import CompositeBackend
 from langgraph.types import Command
 
 from sophie_code.config import Settings, ensure_home_dirs
 from sophie_code.core.ask import ASK, pauses
+from sophie_code.core.backends import PlainFilesystemBackend, PlainShellBackend
 from sophie_code.core.errors import Reporter, fault_tolerance
 from sophie_code.core.midturn import Inbox, InboxMiddleware
 from sophie_code.core.paths import HostPathMiddleware
@@ -181,14 +182,14 @@ def build_agent(
     # Point-in-time sessions drop the shell too: a shell could read raw data past the as_of date.
     shell = not as_of and not any(p.disable_shell for p in plugins)
     workspace = (
-        LocalShellBackend(root_dir=cwd, virtual_mode=True, inherit_env=True, timeout=settings.execute_timeout)
+        PlainShellBackend(root_dir=cwd, virtual_mode=True, inherit_env=True, timeout=settings.execute_timeout)
         if shell
-        else FilesystemBackend(root_dir=cwd, virtual_mode=True)
+        else PlainFilesystemBackend(root_dir=cwd, virtual_mode=True)
     )
     backend = CompositeBackend(
         default=workspace,
-        routes={HOME_ROUTE: FilesystemBackend(root_dir=settings.home, virtual_mode=True),
-                **{virtual: FilesystemBackend(root_dir=folder, virtual_mode=True)
+        routes={HOME_ROUTE: PlainFilesystemBackend(root_dir=settings.home, virtual_mode=True),
+                **{virtual: PlainFilesystemBackend(root_dir=folder, virtual_mode=True)
                    for label, folder, virtual in skill_sources(settings, cwd)
                    if virtual.startswith(EXTRA_SKILLS_ROUTE) and folder.is_dir()}},
     )

@@ -331,8 +331,24 @@ def test_sections_come_from_the_core_and_from_plugins(home):
     got = views.project_payload(home, "puts", {}, [_tab(sections=broken)])["sections"]
     assert got[-1]["kind"] == "error" and "no margin" in got[-1]["text"]
     assert views.project_payload(home, "calls", {}, [_tab()])["sections"] == []  # a project without steps shows none
-    for kind in ("kpis", "table", "text", "chart", "error"):
+    for kind in ("kpis", "table", "steps", "text", "chart", "error"):
         assert f"  {kind}: s =>" in COMMON_JS
+
+
+def test_the_steps_are_a_list_whose_results_are_markdown(home, tmp_path):
+    """A step's result is Markdown written for a wiki page: the page renders it as such, not as a table cell of raw text."""
+    from sophie_code.extensions.viewer import COMMON_JS
+
+    ps, settings, say, save = _research(home, tmp_path)
+    say(area="options")
+    save("plan", PLAN)
+    save("step-results", RESULTS(1))
+    ps.update("idea", step=1)
+    sec = views.project_payload(home, "idea", research.wikis(settings, tmp_path))["sections"][0]
+    assert sec["kind"] == "steps" and sec["rows"][0][0] == "1" and sec["rows"][0][3] == "found 1"  # the same row data as before
+    assert "columns" not in sec  # a list of steps, not a table
+    assert "const stepsHtml = s =>" in COMMON_JS and "function wireClamps(" in COMMON_JS  # the page draws it, no page code
+    assert 'wireClamps(el);' in COMMON_JS  # a clamped result gets its Show all once the page is there
 
 
 def _research(home, tmp_path, slug="idea"):

@@ -4,6 +4,60 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.6: a virtual path is resolved without Windows' `\\?\` prefix, so two processes in one folder no longer refuse a file
+
+- **Why:** the user's error report: `write_file` on
+  `/~sophie/projects/china-lottery-veto/audio-summary/script_zh.txt` raised
+  `ValueError: Path:\\?\C:\Users\lswht\sophie-code-cache\projects\china-lottery-veto\audio-summary\script_zh.txt
+  outside root directory: C:\Users\lswht\sophie-code-cache`. The path is a perfectly ordinary file under
+  SOPHIE_HOME; only its form was wrong. `ntpath.realpath` strips the `\\?\` prefix only when its second Win32
+  call fails with the *same* error as the first, and while another process is making or removing the folder at
+  that moment the two fail differently (2 against 3). deepagents' `_resolve_path` then compares a prefixed path
+  with the plain root and refuses it.
+- `core/backends.py` (new): `strip_long` / `resolve_plain` (drop only the prefix, keeping the filesystem's own
+  casing) and `PlainResolve`, a mixin whose `_resolve_path` and `_to_virtual_path` do deepagents' own virtual-path
+  check on the plain path. `PlainFilesystemBackend` and `PlainShellBackend` are deepagents' two backends with it,
+  so everything else (`read`, `ls`, `glob`, `grep`, the shell, the permission checks) is deepagents' code untouched.
+  Traversal (`..`, `~`), a path that really leaves the root and a symlink loop are refused exactly as before.
+- `core/agent.py`: the workspace, SOPHIE_HOME and each skill route are built from those two classes.
+- **Verified:** `tests/test_backends.py` (the prefix is stripped both ways; with `Path.resolve` returning the
+  prefixed form — the race made deterministic — SOPHIE's backend writes the file while deepagents' own raises the
+  reported ValueError; every tool round-trips through a composite; the shell still runs; `../` and a symlink out
+  of the root are still refused). The race itself reproduced on this machine: with a folder being created and
+  removed by another thread, deepagents' own backend raised the exact reported `ValueError` and the new one
+  wrote the file. `uv run pytest -q`: 495 passed, 6 failed — all 6 also fail on a clean `HEAD` (they read this
+  machine's real plugins and its full model catalog), so nothing regressed.
+- **Next:** a window that reported it runs an older version: `/reload` or `/upgrade` picks this up.
+
+## 2027-01-01 — a project's research steps are a formatted list, not a table of raw Markdown
+
+- **Why:** the user's ask ("make the project research view better on formatting text for each step"). The Projects tab drew the
+  ten steps as a 4-column table with `.wraps td` and `esc`: a step's result came out as one wall of plain text in a column squeezed
+  between `step` and `state`, with its `**bold**`, `` `code` `` and `[[wikilinks]]` showing as raw characters, and up to 3,000
+  characters in a single cell (china-csi1000-core step 4).
+- `projects/steps.py`: `section()` and `earlier_sections()` keep the same row data and send `kind: "steps"` instead of `kind: "table"`
+  (no `columns`): the rows are the same `[number, name, {"state"}, text]`, so nothing else that reads them changed.
+- `extensions/viewer.py` (`COMMON_JS`): a new section kind `steps` → `stepsHtml`, a three-track list (number · name and state ·
+  the text) instead of a table: the text goes through `mdRender` (so bold, code, links, math and tables render as on a wiki page),
+  is clamped at 7 lines with a **Show all** / **Show less** button (`wireClamps`, which only shows the button when the text really
+  is cut), and keeps a readable measure (`78ch`). `now` is tinted, `later` muted, `missing` red like the states elsewhere. The
+  clamp is wired inside `drawParts`, so a section from Python or a plugin gets it with no page code; inside a folded `<details>`
+  it waits for the first open, when the height can be measured.
+- `extensions/plugins.py`: `PLUGIN_API` 5 (the new section kind and `wireClamps`).
+- **Verified:** `tests/test_research_projects.py` (the steps section is `kind: "steps"`, keeps its row data and has no `columns`;
+  the kinds list in `COMMON_JS` has `steps`; `stepsHtml` and `wireClamps` are in it). Screenshots of the real Projects page in
+  headless Edge for china-csi1000-core, china-lottery-veto (four studies, the earlier ones folded) and china-high-dividends,
+  plus a dry render of the four states: bold, `code`, links and math render, only the long steps get **Show all**, the folded
+  earlier-study cards clamp on open, the `now` row is tinted and `missing` is red. `uvx ruff check --select F` clean,
+  `uv run pytest -q`: 495 passed, 6 failed, 1 skipped — the same 6 fail on a clean `HEAD` worktree (they read this machine's
+  real plugins and model catalog), so nothing regressed.
+- **Also in this commit, from the v0.48.6 work above:** `tests/test_paths.py` lost the unused `HOME_ROUTE` import. That was
+  a CI blocker on `main` since v0.48.3: `Lint (pyflakes rules)` runs before the tests and stopped at `F401`, so CI had been
+  red on every commit since, on both platforms.
+- **Next:** the same treatment for `sections` a plugin sends as `table` where the text is long (the options and factors tabs'
+  own tables), if the user wants it there too.
+
+
 ## 2027-01-01 — v0.48.4: the rewritten path keeps its casing, and a sibling folder is not taken for the root
 
 - **Why:** the same error report again on `read_file`, with

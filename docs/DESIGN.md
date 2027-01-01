@@ -120,7 +120,8 @@ real mistake or a decision the user made; the details are in the sections named.
     `COMMON_JS` (`__COMMON_JS__`), not a copy per page.
     **A page is a list of parts** (`drawParts`), a table a list of columns (`tableHtml`), headline numbers a list (`kpis`): a new
     metric, column or section is one more entry, never an edit inside a long template. What Python knows goes on a project's page as
-    data, a section (`views.SECTIONS`, `ViewerTab.sections`: kpis, table, text, chart), with no page code. Math is `wiki_viewer.MATH_JS`, in both the Wiki tab
+    data, a section (`views.SECTIONS`, `ViewerTab.sections`: kpis, table, steps, text, chart), with no page code; the `steps` kind is
+    a step list whose text is Markdown, clamped at 7 lines with Show all (`wireClamps`). Math is `wiki_viewer.MATH_JS`, in both the Wiki tab
     and `COMMON_JS`: a page that shows Markdown renders `$…$` through it (`mdRender` does).
 12e. **Startup shows plugins as a grid**: a plugin sets `badge` (a few words beside its name) and `attention`
     (what only the user can fix, in yellow); `banner` is the one line `/plugins` shows.
@@ -235,7 +236,7 @@ sophie_code/
   cli.py  config.py   entry point (flags, one-shot -n, --check, resume) · Settings, SOPHIE_HOME, .env
   core/               the agent: build_agent (model + tools + plugins + middleware + approvals), prompts,
                       threads and titles, mid-turn messages, other agents' messages, questions to the user, to-do progress,
-                      errors and recovery, transcripts, command bridge
+                      errors and recovery, transcripts, command bridge, file paths and backends
   launch.py           `python -m sophie_code`: the small parent process that restarts SOPHIE on new code (/upgrade)
   cli_send.py         `sophie send`: a message from another agent to a running SOPHIE
   models/             providers (registry), context windows, the helper model, the /model list, server autostart
@@ -279,8 +280,8 @@ own package, found through entry points:
 ```
 SOPHIE core (sophie-code)                         one environment: sophie-code/.venv
  ├─ built-in plugins: mcp · wiki · selfwiki · viewer · notebooklm · quant · project
- ├─ the kit (PLUGIN_API 4): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
- │    COMMON_JS mdRender/stageStrip/kpis/tableHtml/drawParts, .sections · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
+ ├─ the kit (PLUGIN_API 5): Plugin/SlashCommand/list_command/needs/require_api · ViewerTab(shared_header)/
+ │    COMMON_JS mdRender/stageStrip/kpis/tableHtml/stepsHtml/wireClamps/drawParts, .sections · datasets · run_spec/RunStore/sweep/walk_forward · Engine/IsolatedEngine
  │    · filter_dates/check_filter · Study · atomic_write · WikiStore OWNED_PAGES · notebooklm create/add_file/ask
  ├─ sophie-paper-research   sophie_code.plugins + viewer_tabs (Papers, Books) (papers extra)
  ├─ sophie-factor-research  sophie_code.plugins + quant_engines         (factor extra)
@@ -304,7 +305,10 @@ wiki `how-to-develop/plugins` and wiki `how-to-develop/research-plugins`.
 ### 3.4 The main designs, in one paragraph each
 
 - **A thin shell on deepagents.** The loop, summarisation, HITL, skills and memory are deepagents'. SOPHIE
-  adds the UI, providers, tools, approvals policy and plugins.
+  adds the UI, providers, tools, approvals policy and plugins. The file backends are deepagents' too, with
+  one difference (`core/backends.py`): the virtual-path check runs on the path without Windows' `\\?\`
+  prefix, which `Path.resolve()` can return while another process is making the folder, so an ordinary file
+  is never refused as outside its root.
 - **Errors never end SOPHIE.** Tool errors become results the model reacts to. Transient failures are
   retried. A failed turn writes a report and gets at most two recovery turns. A refusal only the user can fix
   stops with a hint.

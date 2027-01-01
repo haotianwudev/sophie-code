@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from sophie_code.cli import run_once
-from sophie_code.core.agent import HOME_ROUTE, build_agent
+from sophie_code.core.agent import build_agent
 from sophie_code.core.paths import HostPathMiddleware, host_path, to_virtual
 
 from .conftest import scripted

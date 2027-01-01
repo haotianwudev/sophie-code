@@ -790,21 +790,47 @@ const kpis = items => `<div class="kpis">${items.filter(Boolean).map(([label, va
 const tableHtml = (columns, rows, style = "") => { const cols = columns.filter(Boolean);
   return `<div class="table-wrap"${style ? ` style="${style}"` : ""}><table><thead><tr>${cols.map(c => `<th${c.num ? ' class="num"' : ""}${c.w ? ` style="width:${c.w}"` : ""}>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>` +
     rows.map(r => `<tr>${cols.map(c => `<td${c.num ? ' class="num"' : c.id ? ' class="id"' : ""}${c.style ? ` style="${c.style}"` : ""}>${c.html(r)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`; };
+// A long text clamped in a card (`.txt.clamp` inside a `.tw` that holds its `.more` button): the button shows only when
+// the text really is cut off. Inside a closed <details> it waits for the first open, where it can be measured. A box
+// with no `.tw` or no button still clamps: only its button is missing, never the rest of the page.
+function wireClamps(root) {
+  root.querySelectorAll(".txt.clamp:not([data-wired])").forEach(el => {
+    const d = el.closest("details");
+    if (d && !d.open) { d.addEventListener("toggle", () => wireClamps(root), {once: true}); return; }
+    el.dataset.wired = "1";
+    const btn = el.closest(".tw")?.querySelector(".more");
+    const long = el.scrollHeight > el.clientHeight + 8;
+    if (!long) el.classList.remove("clamp");
+    if (btn) { btn.hidden = !long; if (long) btn.onclick = () => { btn.textContent = el.classList.toggle("clamp") ? "Show all" : "Show less"; }; }
+  });
+}
 // A page from its parts, in order: [{id, html: ctx => ..., after: ctx => ...}]. An empty part is left out; one that fails
 // says so in its place and the others still show. `after` runs once the page is there (clicks, late data).
 function drawParts(el, parts, ctx) {
   const failed = (p, e) => `<div class="card err">${esc(p.id)}: ${esc(e.message)}</div>`;
   const drawn = parts.map(p => { try { return [p, p.html(ctx) || ""]; } catch (e) { return [{id: p.id}, failed(p, e)]; } }).filter(x => x[1]);
   el.innerHTML = drawn.map(([p, html]) => `<section data-part="${esc(p.id)}">${html}</section>`).join("");
+  wireClamps(el);
   drawn.forEach(([p]) => { const box = el.querySelector(`[data-part="${p.id}"]`);
     if (p.after) Promise.resolve().then(() => p.after(ctx, box)).catch(e => box.insertAdjacentHTML("beforeend", failed(p, e))); });
 }
 // A section given as data (ViewerTab.sections, projects/views.py SECTIONS). A new kind is one more entry here.
 const cellHtml = c => c == null ? "–" : typeof c !== "object" ? esc(c) : c.state ? statusBadge(c.state)
   : /^(\/(?!\/)|https:\/\/)/.test(c.href || "") ? `<a class="link" href="${esc(c.href)}">${esc(c.text)}</a>` : esc(c.text);
+// The research steps (projects/steps.py): rows [number, name, {state}, text] where the text is Markdown, the step's
+// result or what it still leaves. Readable lines, not a table's column; a long result is clamped with Show all.
+const STEP_LOOK = {done: "ok", now: "", later: "waiting", missing: "breach"};
+const stepBadge = st => `<span class="st ${STEP_LOOK[st] ?? ""}"><i></i>${esc(st)}</span>`;
+const stepsHtml = s => `<div class="steps">` + s.rows.map(row => {
+  const [n, name, state, text] = row, st = (state && state.state) || "";
+  const body = mdRender(text, {wikilink: (path, t) => `<a class="link" href="${pageUrl({path: path.split("#")[0]})}">${t || path}</a>`});
+  return `<div class="step ${esc(st)}"><span class="n">${esc(n)}</span><div class="sb"><strong>${esc(name)}</strong>${stepBadge(st)}</div>` +
+    `<div class="tw"><div class="txt clamp">${body}</div><button class="btn ghost sm more" hidden>Show all</button></div></div>`;
+}).join("") + `</div>`;
 const SECTION_KINDS = {
   kpis: s => kpis(s.items),
   table: s => tableHtml(s.columns.map((name, i) => ({name, num: s.rows.length > 0 && s.rows.every(r => typeof r[i] === "number"), html: r => cellHtml(r[i])})), s.rows),
+  steps: s => stepsHtml(s),
   text: s => `<div class="text">${mdRender(s.text, {wikilink: (path, t) => `<a class="link" href="${pageUrl({path})}">${t || path}</a>`})}</div>`,
   chart: s => chartHtml(s.chart),
   error: s => `<div class="err">${esc(s.text)}</div>`,
@@ -1713,6 +1739,29 @@ _HEAD = r"""<!doctype html>
   .st.waiting i { background: none; box-shadow: inset 0 0 0 2px var(--muted); } .st.off i { background: var(--border-strong); }
   .late { color: var(--red); font-weight: 700; }
   .text { font-size: 13.5px; line-height: 1.6; }
+  /* the research steps: one line each, the step's name beside its state, its result in Markdown below */
+  .steps { display: flex; flex-direction: column; gap: 2px; }
+  .step { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 2.1fr); gap: 4px 10px; align-items: baseline;
+    padding: 9px 10px; border-radius: 9px; border: 1px solid transparent; }
+  .step + .step { border-top: 1px solid var(--border); border-radius: 0; }
+  .step:hover { background: var(--panel-2); }
+  .step.now { background: var(--accent-soft); border-color: rgba(110,168,254,0.35); border-radius: 9px; }
+  .step .n { font-size: 11.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .step.now .n { color: var(--accent); }
+  .step.missing .n { color: var(--red); }
+  .step .sb { display: flex; flex-direction: column; gap: 3px; }
+  .step .sb strong { font-size: 13.5px; }
+  .step.later .sb strong, .step.later .txt { color: var(--muted); font-weight: 500; }
+  .step .sb .st { font-size: 11.5px; }
+  .step .tw { min-width: 0; }
+  .step .txt { font-size: 13px; line-height: 1.6; max-width: 78ch; overflow-wrap: break-word; }
+  .step .txt.clamp { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; max-height: none; }  /* .clamp's fade is not wanted here */
+  .step .txt.clamp::after { content: none; }
+  .step .txt strong { color: var(--text); }
+  .step .txt div + div { margin-top: 4px; }
+  .step .more { margin-top: 6px; padding: 0; height: 22px; color: var(--accent); }
+  .step.missing .txt { color: var(--red); }
+  @media (max-width: 980px) { .step { grid-template-columns: 22px minmax(0, 1fr); } .step .tw { grid-column: 2; } }  /* narrow: the text goes under its step */
   .wraps td { white-space: normal; max-width: 460px; overflow: visible; text-overflow: clip; vertical-align: top; overflow-wrap: break-word; }
   .wraps table { font-family: inherit; }
   .wraps td.num, .wraps td.id { white-space: nowrap; max-width: none; } th.num { text-align: right; }

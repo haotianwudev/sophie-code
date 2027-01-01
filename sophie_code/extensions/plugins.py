@@ -34,7 +34,8 @@ ENTRY_POINT_GROUP = "sophie_code.plugins"
 # 2 = v0.29.0 (ViewerTab.kind and .studies, the area's project bar, chartHtml, statusBadge, researchList, wikiPageHtml,
 # study_rows, RunStore.open). 3 = v0.30.0 (page parts: ViewerTab.sections, kpis, tableHtml, drawParts, sectionHtml; projects/steps.py).
 # 4 = v0.31.0 (Plugin.kinds: which research areas a plugin's tools are for).
-PLUGIN_API = 4
+# 5 = the `steps` section kind and wireClamps in COMMON_JS (a step list with Markdown results).
+PLUGIN_API = 5
 
 
 class PluginError(RuntimeError):

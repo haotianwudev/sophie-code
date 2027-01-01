@@ -587,7 +587,7 @@ two wiki pages: **conclusions** (what came out) and **methods** (data, cleaning,
 research, validation, a second opinion (another model suggests ideas, papers and a direction, and checks the work; it may send the work back
 to an earlier step), AI as a helper, freeze and follow forward. Say "start a new study" and she begins at step 1; she cannot move on until
 a step's wiki page is written and its result is on the project's **step results** page (what came out, the decision, where the detail is). The project's page
-shows where it stands and each step's result. The stop-or-go rule is saved before the test runs and cannot change
+shows where it stands and each step's result, formatted as the page wrote it (bold, code, links), clamped to a few lines with **Show all** when it is long. The stop-or-go rule is saved before the test runs and cannot change
 afterwards. A weak idea can be closed at any step, with one line on why; its conclusions page then needs a section **Why it differs from the papers** (what they report, what we found, why they differ), or she cannot close it and `/project check` lists the gap. To start over for the next idea, ask for step 1 again:
 the new study writes its results on a page of its own (**step-results-2**, then -3), and the first study's page stays as it is.
 If its strategy is on the Monitor tab, the two link to each other. The Projects tab shows all of them by area.
