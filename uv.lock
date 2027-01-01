@@ -4210,8 +4210,8 @@ provides-extras = ["ollama", "anthropic", "deepseek", "google", "mcp", "docs", "
 
 [[package]]
 name = "sophie-factor-research"
-version = "0.15.0"
-source = { git = "https://github.com/haotianwudev/sophie-factor-research#a4e7f346f820c3ba80c83278e33bc4f1c8cc8c96" }
+version = "0.16.0"
+source = { git = "https://github.com/haotianwudev/sophie-factor-research#c7af610f4ff131c8a07bded2225247b7194a2c39" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "requests" },
