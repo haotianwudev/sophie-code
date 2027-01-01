@@ -149,7 +149,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         self.tokens = 0
         self.live_chars = 0
         self.show_sub = True
-        self.show_thinking = True  # thinking stays open; click a block or Ctrl+R to fold
+        self.show_thinking = False  # SOPHIE_SHOW_THINKING (_after_ready); Ctrl+R switches it, a click one block
         self.started = 0.0
         self.turn_steps = 0  # model steps in this turn (for progress on the phone)
         self.verb = VERBS[0]
@@ -620,6 +620,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self.report_error(exc, "reload")
             return
         s = self.agent.settings
+        self.show_thinking = s.show_thinking  # for the blocks to come
         names = ", ".join(p.name for p in self.agent.plugins) or "none"
         self.info(f"reloaded · {s.provider}/{s.model} · thinking {thinking_label(s)} · plugins: {names}")
         self.tell_model(f"/reload: settings re-read from .env; you now run as {s.provider}/{s.model} "
@@ -911,9 +912,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
     def action_toggle_thinking(self) -> None:
         self.show_thinking = not self.show_thinking
         for w in self.query(Thinking):
-            w.keep_open = self.show_thinking
-            if w is not self.thinking:
-                w.collapsed = not self.show_thinking
+            w.collapsed = not self.show_thinking
 
     @guarded("key")
     def action_toggle_sub(self) -> None:
@@ -1183,7 +1182,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self.retitle()
             self.autosave_project()
             if not self._remote_answer_last():
-                self.info("the model ended without an answer (its thinking is above) — ask again, or /think off", "error")
+                self.info("the model ended without an answer (Ctrl+R shows its thinking) — ask again, or /think off", "error")
                 self._remote_notice("SOPHIE ended without an answer; ask again.")
         self._status()
 

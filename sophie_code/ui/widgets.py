@@ -58,7 +58,7 @@ TIPS = (
     "Esc or Ctrl+C interrupts; Ctrl+D quits.",
     "/resume picks up an earlier conversation; sophie -c continues the last one.",
     "!cmd runs a shell command yourself, no model involved.",
-    "Ctrl+R folds the thinking; Ctrl+O opens the last tool output.",
+    "Ctrl+R shows or hides my thinking; Ctrl+O opens the last tool output.",
     "/skills lists skills; /<skill-name> runs one.",
     "/mcp shows connected MCP servers.",
     "Double-click a message or a code block to copy it.  /copy copies my last answer.",
@@ -236,17 +236,17 @@ THINK_LIVE = 30_000  # characters a streaming thinking block shows before its st
 
 
 class Thinking(Collapsible):
-    """The model's reasoning, streamed live in its own colour. It stays open after the model moves
-    on unless the user folds it (click its title, or Ctrl+R for all)."""
+    """The model's reasoning in its own colour: one folded line, or the text streamed live when `expanded`.
+    A click on the title folds or unfolds it, Ctrl+R all of them; it stays as the user left it."""
 
     def __init__(self, expanded: bool) -> None:
         self.started = time.time()
         self.flushed = 0.0
         self.buf = ""
         self.live_from = 0  # where the text shown while streaming starts
+        self.complete = False
         self.body = LiveText(classes="thinking")
-        super().__init__(self.body, title="✻ Thinking…", collapsed=False, classes="thinkbox")
-        self.keep_open = expanded
+        super().__init__(self.body, title="✻ Thinking…", collapsed=not expanded, classes="thinkbox")
 
     def add(self, piece: str) -> None:
         """Re-rendered at most every 80 ms while streaming, as answers are; done() renders it all.
@@ -257,12 +257,22 @@ class Thinking(Collapsible):
         now = time.time()
         if now - self.flushed >= 0.08:
             self.flushed = now
-            if len(self.buf) - self.live_from > THINK_LIVE:
-                cut = len(self.buf) - THINK_LIVE // 2
-                self.live_from = self.buf.find("\n", cut) + 1 or cut  # at a line's start, if there is one
-            self.body.update(self.buf[self.live_from:])
+            self._show()
 
     def done(self) -> None:
         self.title = f"∴ Thought for {max(1, round(time.time() - self.started))}s"
-        self.body.update(self.buf)
-        self.collapsed = not self.keep_open
+        self.complete = True
+        self._show()
+
+    def watch_collapsed(self, collapsed: bool) -> None:
+        self._show()  # what came in while it was folded
+
+    def _show(self) -> None:
+        if self.collapsed:  # nothing to draw
+            return
+        if self.complete:
+            self.live_from = 0
+        elif len(self.buf) - self.live_from > THINK_LIVE:
+            cut = len(self.buf) - THINK_LIVE // 2
+            self.live_from = self.buf.find("\n", cut) + 1 or cut  # at a line's start, if there is one
+        self.body.update(self.buf[self.live_from:])

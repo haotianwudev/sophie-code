@@ -19,7 +19,7 @@ It runs on DeepSeek (through OpenCode Zen) by default, or fully locally on Qwen4
 - **Asks before it acts:** every file write, edit and shell command needs your approval
   (`Shift+Tab` switches to auto).
 - **Asks when it is unsure:** one question at a time, with a suggested answer it falls back on (and says so) if you are away.
-- **Shows its work:** the model's thinking streams in its own colour. A "✻ Doodling…" line shows
+- **Shows its work:** the model's thinking is one folded line (Ctrl+R shows it, streaming in its own colour). A "✻ Doodling…" line shows
   elapsed time and tokens. Tool calls fold open and closed.
 - **Plans first when asked:** `/plan` researches read-only and asks you to approve a plan, as in Claude Code.
 - **Reads documents and sees pictures:** PDF, Word, Excel, PowerPoint, CSV, Parquet, notebooks; screenshots and charts through the model's vision.
