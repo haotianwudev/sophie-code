@@ -1,5 +1,6 @@
 import sys
 
-from sophie_code.cli import main
+from sophie_code.launch import main
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

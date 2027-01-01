@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.40.0: SOPHIE picks up new code and carries on
+
+- **Why:** the user will start SOPHIE with the computer and keep her running, so new code must reach her without closing windows and typing git and uv.
+- `/update` (window and phone): shows the new commits, then restarts on them, back in the same conversation, project, mode, model, unsent text, Telegram and
+  viewer port. `/restart`: the code on disk as it is. SOPHIE may run both (`after`: approved, once her turn ends).
+- `SOPHIE_UPDATE`: `notify` (default, a word in the status bar), `auto` (restarts when idle for 5 minutes with nothing typed), `off`.
+- `launch.py`: `python -m sophie_code` is now a small parent process that runs the interactive SOPHIE as its child, so the old `sophie` launcher needs no
+  change. It pulls (`--ff-only`), runs `uv sync`, checks that the new code loads, and goes back (`git reset --keep`) when it does not. One-shot runs,
+  `send` and `research` skip it. `sophie_code/__init__.py` loads its names on first use, so the parent holds no package file.
+- `core/update.py`: what is new, on GitHub and on disk; only commits that touch `sophie_code`, `pyproject.toml` or `uv.lock` count. `ui/update.py`: the window's side.
+- A failed package sync is a note, not an error: the new code still starts if it loads. A commit that failed is not tried again by herself.
+- **Verified:** `tests/test_update.py`; the whole suite; `ruff --select F`; the real app in a Linux terminal on a clone with its own venv: an update
+  (7 seconds), then a broken commit that was rolled back. **Not run live:** Windows with packages in use, and Telegram.
+- **Next:** on the user's machine, start SOPHIE once on this version, then `/update` at the next change. Plugins still arrive only when `uv.lock` here
+  is moved to their new commit.
+
 ## 2026-12-31 — v0.38.0: SOPHIE takes messages from other agents while she works
 
 - **Why:** the user's ask: Claude Code or Antigravity should be able to send her a message in the middle of a turn. Until now only the window
