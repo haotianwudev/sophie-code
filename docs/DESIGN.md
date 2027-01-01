@@ -234,6 +234,7 @@ sophie_code/
   models/             providers (registry), context windows, the helper model, the /model list, server autostart
   tools/              web, documents, images, read-only SQL, SOPHIE's own settings, commands, terminal windows
   extensions/         plugins API, skills, MCP, the user's wiki, SOPHIE's wiki, NotebookLM, the viewer
+  jobs/               scheduled jobs: exchange calendars, order, retries, deadlines, a record; APScheduler in one window, runs in their own processes
   projects/           named pieces of work: store, research steps, progress, auto-save, NotebookLM bundle, delete
   quant/              datasets, engines (optopsy, qlib, isolated), runner, store, sweeps, tearsheets, studies
   ui/                 the Textual app: the only package that imports Textual
@@ -390,6 +391,11 @@ with `sophie_wiki_read`.
   CSV/JSON out) keeps the worker free of `sophie_code` imports.
 - **A plugin kit in the core, not a template repo** (2026-12-24 review): a template copies the shared pieces
   into every plugin, so a fix needs one commit per repo; the core owns them once (`docs/plans/plugin-kit.md`).
+- **Scheduled jobs run on APScheduler inside SOPHIE** (2027-01-01, the user's call: she starts with the computer), not through Windows Task
+  Scheduler, and work like a fund's batch desk. APScheduler 3 only keeps the time; the state is in our own SQLite record, because its job store
+  knows neither as-of days nor order nor deadlines. Each run is a process of its own, so an update or a closed window never ends one, and a
+  day is never run twice. Jobs are the user's (`SOPHIE_HOME/jobs/jobs.json`); none lives in this repo. Exchange days come from
+  `exchange_calendars`, which has to be updated each year for China's holidays: the desk says so when a calendar ends.
 - **Evals are our own Python, not promptfoo** (2026-12-28): the checks need SOPHIE's real agent, files and project state in a
   sandbox, and no Node. They are run by hand (a model's answers vary and hosted ones cost money); CI tests only the runner and
   that no check passes when nothing was done.

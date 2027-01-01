@@ -41,6 +41,7 @@ SOPHIE keeps is there:
 | `AGENTS.md` | long-term memory, loaded every turn |
 | `skills/` | your personal skills |
 | `projects/` | one folder per project: `project.json`, `PROGRESS.md`, `skills/` (`/project`) |
+| `jobs/` | your scheduled jobs (`jobs.json`), their record and logs (`/jobs`) |
 
 Precedence: a CLI flag beats a real environment variable, which beats `.env`, which beats the
 built-in default. In `.env`, put values containing spaces or backslashes in **single quotes**.
@@ -756,6 +757,36 @@ Jobs that write to Postgres (what the website and app show) run only when you as
 their scheduled task runs; Cloud Run jobs are not run from here. The scheduled tasks stay yours. The viewer's
 **Pipeline** tab shows the same, read-only. SOPHIE finds the checkout through `SOPHIE_PIPELINE_DIR` in `.env`, or a
 `sophie-pipeline` folder next to sophie-code.
+
+### Scheduled jobs
+
+SOPHIE runs your recurring jobs while one of her windows is open, so let her start with the computer. Ask in plain words ("pull prices
+30 minutes after the New York close every trading day, then the signals; tell me if the signals are not done by 18:30"). She shows you
+the job once for approval; after that it runs by itself.
+
+| Ask / type | What happens |
+|---|---|
+| `/jobs`, `/jobs <n>` | every job: how its last run went and for which day, why it waits, when it runs next; one job's history |
+| `/jobs log <name>` | the output of its newest run |
+| `/jobs run <name> [YYYY-MM-DD]` | runs it now, for that day (default: the last day it was due for) |
+| `/jobs stop`, `hold`, `release`, `remove <name>` | ends a run · records its days but does not run them · lets it go on · takes it off the schedule |
+| `/jobs events [name]` | who did what and when; this list can only grow |
+| `/viewer jobs` | the same as a page |
+| `sophie jobs` (`-h`) | the same from a shell or another agent; `sophie jobs start` runs the jobs without a window |
+
+- **Days:** every trading day, the last one of the week, the first or last of the month, on a real exchange calendar (`XNYS`, `XSHG`, `XHKG`,
+  ...) with its holidays and half days; or plain days, or cron. Times are a clock time or minutes around the open or close. T+1 is `offset: 1`.
+- **The day the numbers are for:** `{date}` (or `{yyyymmdd}`) in the command becomes that day, also when the job runs later.
+- **Order:** a job can wait for others to be done for the same day. When one fails, the jobs after it wait; run it again and they go on.
+  Jobs that share a lock word never run at the same time.
+- **Trouble:** retries, a time limit, a deadline, and files the run must have written. You get an alert in the window, and on the phone when
+  Telegram is set up, when a job failed for good, is late or was missed. A success is silent.
+- **SOPHIE closed or updated:** a job under way goes on and she finds its result. For days missed while she was closed, a job runs the
+  latest one (default), all of them, or none (`catch_up`).
+
+The jobs are in `jobs/jobs.json` in your SOPHIE folder, which you may edit; a mistake there is reported and the jobs run as before. Logs are
+kept 90 days, the record for good. A job in Windows Task Scheduler stays there: never have the same job in both. `SOPHIE_JOBS=0` keeps a
+window from running jobs.
 
 ### Paper research
 

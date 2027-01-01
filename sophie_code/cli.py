@@ -9,6 +9,7 @@
     sophie --plugin my_pkg.sophie_plugin:load
     sophie research status <project>         the research steps from a shell or another agent (sophie research -h)
     sophie send --from antigravity "..."     a message to a running SOPHIE from another agent (sophie send -h)
+    sophie jobs                              scheduled jobs: the board, a job's log, run, hold (sophie jobs -h)
 
 Settings, conversations, plans and memory live in ~/sophie-code-cache (SOPHIE_HOME); edit its .env.
 """
@@ -191,6 +192,10 @@ def main(argv=None) -> int:
         from sophie_code.projects import research_cli
 
         return research_cli.main(argv[1:])
+    if argv[:1] == ["jobs"]:  # the scheduled jobs from a shell, and the desk without a window (jobs/cli.py)
+        from sophie_code.jobs import cli as jobs_cli
+
+        return jobs_cli.main(argv[1:])
     args = parse_args(argv)
     try:
         return _main(args)

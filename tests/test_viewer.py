@@ -166,7 +166,7 @@ def test_slash_viewer_replaces_wiki_viewer(tmp_path, monkeypatch):
         # a plugin tab by name: /viewer <tab> opens its page (any query after it is passed on)
         tab = viewer.ViewerTab(name="Gadgets", path="/gadgets", body=lambda: "<main>g</main>", api_prefix="/api/gadgets",
                                api=lambda *a: (200, {}), shared_header=True)
-        monkeypatch.setattr(viewer, "viewer_tabs", lambda: [tab])
+        monkeypatch.setattr(viewer, "viewer_tabs", lambda home=None: [tab])
         cmd.run(app, "gadgets id=x/y")
         assert opened[-1].endswith("/gadgets?id=x/y")
         cmd.run(app, "nonsense")

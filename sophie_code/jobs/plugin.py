@@ -1,0 +1,132 @@
+"""SOPHIE's tools for the scheduled jobs and the `/jobs` command (a built-in plugin, plugins.BUILTIN)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from sophie_code.jobs import control, report
+from sophie_code.jobs.spec import JobError
+
+PROMPT = """## Scheduled jobs
+The user's recurring jobs run from SOPHIE's own job desk: `jobs_view` shows them, `job_save` adds or changes one, `job_action` runs,
+stops, holds, releases or removes one. Use these, not Windows Task Scheduler or a loop in the shell. When a job failed, read its log
+(`jobs_view(name, log_lines=60)`) before you say why."""
+
+
+def make_tools(home: Path) -> list:
+    from langchain_core.tools import tool
+
+    @tool
+    def jobs_view(name: str = "", log_lines: int = 0) -> str:
+        """The scheduled jobs. No name: the board, one line per job (last result and its day, why it waits, next run). With a name: its
+        schedule and last runs; with log_lines also the end of its newest log."""
+        if not name:
+            return report.board_text(home) + "\nNext: jobs_view(name) for one job's history, log_lines=60 for its output."
+        text = report.card(home, name)
+        return text + (f"\n\n{report.log(home, name, log_lines)}" if log_lines > 0 else "")
+
+    @tool
+    def job_save(name: str, run: list[str] | None = None, cwd: str = "", about: str = "", on: str = "", at: str = "", calendar: str = "",
+                 offset: int | None = None, tz: str = "", cron: str = "", after: list[str] | None = None, due_by: str = "",
+                 retries: int | None = None, retry_wait: int | None = None, timeout: int | None = None, locks: list[str] | None = None,
+                 outputs: list[str] | None = None, catch_up: str = "", clear: list[str] | None = None) -> str:
+        """Schedule a job, or change one (give its name and only what changes). The user approves it once; then it runs unattended, so
+        try the command first, and ask when the days or the time are not clear. Check that nothing else (Windows Task Scheduler) runs it too.
+        run: program and arguments as a list, no shell; {date} (YYYY-MM-DD) and {yyyymmdd} become the day the numbers are for.
+        cwd: full path of its folder. about: one line.
+        on: session (every trading day), week_end, month_start, month_end (first or last trading day), daily, weekdays, or mon,thu.
+        at: "17:30", or "close+30" / "open-15" in minutes around the exchange's real close or open, also right on half days.
+        calendar: XNYS (default), XSHG, XHKG, ... offset: 1 = the trading day after (T+1), {date} stays the earlier day.
+        tz: e.g. America/New_York; empty = the exchange's, or this computer's for plain days. cron: five fields instead of on and at.
+        after: jobs that must be done for the same day first; with no on or cron it runs when they are done.
+        due_by: its deadline, "19:00" or "+90" (minutes after it was due): the user is alerted when it is not done.
+        retries, retry_wait (minutes), timeout (minutes, default 60). locks: words; jobs that share one never run together (same files).
+        outputs: files the run must have written, or it counts as failed. catch_up, for days missed while SOPHIE was closed: latest
+        (default), all (each day, for data with no gaps), none. clear: fields to set back to their default."""
+        from sophie_code.jobs import spec
+
+        given = {"run": run, "cwd": cwd or None, "about": about or None, "on": on or None, "at": at or None, "calendar": calendar or None,
+                 "offset": offset, "tz": tz or None, "cron": cron or None, "after": after, "due_by": due_by or None, "retries": retries,
+                 "retry_wait": retry_wait, "timeout": timeout, "locks": locks, "outputs": outputs, "catch_up": catch_up or None}
+        values = {k: v for k, v in given.items() if v is not None}
+        blank = spec.Job(name=name)
+        try:
+            for f in clear or []:
+                if f not in given:
+                    raise JobError(f"clear: no field {f!r}")
+                values[f] = getattr(blank, f)
+            job, new = control.save(home, name, values, "SOPHIE")
+        except (JobError, TypeError, OSError) as exc:
+            return f"Error: {exc}"
+        row = next(r for r in report.board(home)["jobs"] if r["name"] == name)
+        return (f"{name} is {'scheduled' if new else 'changed'}: {job.when()}." + (f" Next: {row['next']}, for {row['next_day']}." if row["next"] else "") +
+                f" Tell the user when it runs next. job_action('{name}', 'run') tries it now; /jobs shows the board." +
+                ("" if report.board(home)["desk"] else " " + report.desk_line({"error": "", "desk": False})))
+
+    @tool
+    def job_action(name: str, action: str, date: str = "") -> str:
+        """run a job now (date: the day it is for, YYYY-MM-DD; default the last one it was due for), stop its run, hold it (no runs until
+        released), release it, or remove it from the schedule (its record stays)."""
+        try:
+            return control.act(home, name, action, "SOPHIE", date) + (" See it with jobs_view." if action == "run" else "")
+        except (JobError, TypeError, OSError) as exc:
+            return f"Error: {exc}"
+
+    return [jobs_view, job_save, job_action]
+
+
+USAGE = "[n|name|log <name>|events|run|stop|hold|release|remove <name>]"
+
+
+def command(home: Path):
+    from sophie_code.extensions.plugins import SlashCommand
+
+    def run(app, arg: str) -> None:
+        from rich.markup import escape
+
+        from sophie_code.core.text import listed_item, numbered, show_list
+
+        word, _, rest = arg.strip().partition(" ")
+        rest = rest.strip()
+        name = listed_item(app, "jobs_listing", arg)
+        try:
+            if word in control.ACTIONS:
+                target, _, day = rest.partition(" ")
+                target = listed_item(app, "jobs_listing", target) or target
+                who = "SOPHIE" if getattr(app, "_model_pending", None) is not None else "user"
+                app.info(escape(control.act(home, target, word, who, day.strip())))
+            elif word == "log" and rest:
+                app.code(report.log(home, listed_item(app, "jobs_listing", rest) or rest))
+            elif word == "events":
+                found = report.events(home, rest)
+                show_list(app, "\n".join(f"{e['at']}  {e['job']}  {e['kind']}  {e['text']}  ({e['who']})" for e in found) or "nothing recorded yet")
+            elif name or word:
+                app.markdown(report.card(home, name or word))
+            else:
+                b = report.board(home)
+                if warn := report.desk_line(b):
+                    app.info(escape(warn), "error")
+                app.jobs_listing = [r["name"] for r in b["jobs"]]
+                app.pick_command = "/jobs" if b["jobs"] else None
+                if b["jobs"]:
+                    show_list(app, numbered([report.line(r) for r in b["jobs"]], "type a number for its history · /jobs log <n> · /jobs run <n>"))
+                elif not b["error"]:
+                    app.info("no jobs yet: ask me to schedule one, in plain words")
+        except (JobError, TypeError, OSError) as exc:
+            app.info(escape(str(exc)), "error")
+
+    return SlashCommand("/jobs", USAGE, "scheduled jobs: how each stands, its history and log; run, stop or hold one", run, group="Project & knowledge")
+
+
+def load(ctx):
+    from sophie_code.extensions.plugins import Plugin
+    from sophie_code.jobs import spec
+
+    home = Path(ctx.settings.home)
+    try:
+        n = len(spec.load(home))
+        badge, attention = (f"{n} scheduled" if n else ""), ""
+    except (JobError, TypeError, OSError) as exc:
+        badge, attention = "", f"jobs.json cannot be used: {exc}"
+    return Plugin(name="jobs", tools=make_tools(home), prompt=PROMPT, commands=[command(home)], ask_before=["job_save", "job_action"],
+                  badge=badge, attention=attention, banner="scheduled jobs: /jobs")

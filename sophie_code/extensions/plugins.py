@@ -66,6 +66,7 @@ BUILTIN = (
     "sophie_code.quant.plugin:load",
     "sophie_code.projects.plugin:load",
     "sophie_code.projects.ideas:load",
+    "sophie_code.jobs.plugin:load",
 )
 
 

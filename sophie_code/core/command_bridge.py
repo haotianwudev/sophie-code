@@ -57,6 +57,8 @@ def access(name: str, arg: str = "") -> tuple[str, str]:
         return ("never", "use papers_import (it asks first)") if first == "import" else ("read", "")
     if name in ("/pipeline", "/options"):  # lists and cards; `status` sends SOPHIE a request, so it asks
         return ("run", "") if first in ("status", "data") else ("read", "")
+    if name == "/jobs":
+        return ("never", "use job_action (it asks first)") if first in ("run", "stop", "hold", "release", "remove") else ("read", "")
     if name == "/remote":  # bare /remote switches it on or off
         return ("read", "") if first == "status" else ("run", "")
     if name == "/quant":  # everything it shows is stored already; `tag` files runs under a project
