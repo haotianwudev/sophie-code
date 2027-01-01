@@ -271,6 +271,8 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             extras.append(seg)
         if seg := self.update_status():
             extras.append(seg)
+        if seg := self.jobs_status():
+            extras.append(seg)
         for p in self.agent.plugins:
             if p.status is not None:
                 try:

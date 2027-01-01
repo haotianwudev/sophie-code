@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.44.0: a clearer picture of the scheduled jobs
+
+- **Why:** the user's ask, to enhance the scheduler's UI.
+- **Jobs tab:** what needs the user and the command that helps; a grid of every job by day, followers below the job they wait for; each job's record
+  (days done, usual time); what comes up in 7 days; on a job's page its chain, log first, and a chart of run times. It looks for news every 10 s and
+  stays where it was scrolled. Narrow windows show 7 days instead of 14.
+- **Window:** `/jobs` is in columns, chains in order, trouble first, with one line on top; the status bar names failed, late or running jobs.
+- All from `jobs/report.py` (`board`, `grid`, `upcoming`, `records`, `trouble`).
+- **Verified:** `tests/test_jobs.py`; the whole suite; `ruff --select F`; the page in a browser with made-up history, wide and narrow.
+- **Next:** none.
+
 ## 2027-01-01 — v0.43.0: SOPHIE knows her own code and sorts out a blocked upgrade
 
 - **Why:** the user's ask: say in `.env` where her code is, let her change it, and let her check git when an upgrade cannot go through.
