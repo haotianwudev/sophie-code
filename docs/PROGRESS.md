@@ -3,6 +3,20 @@
 Newest first. Each entry says what changed, how it was verified, and what is next. Keep it current:
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
+## 2027-01-01 — v0.44.1: no flashing while the thinking streams
+
+- **Why:** the user saw the terminal flash while the thinking is shown. Three causes, measured by counting what Textual writes:
+  - The live block showed the last 6,000 characters, so every update moved its start and wrapped every line anew. Now the start stays
+    (`widgets.THINK_LIVE`: cut at a line's start, and only once per 15,000 characters).
+  - `Static.update` redraws the whole block for one more word. `widgets.LiveText` redraws the last row, and all of it only for a new row.
+  - `scroll_end` after an update painted twice, first with the new line out of view. `app._follow` anchors the transcript instead: one paint.
+- Windows: Textual's Windows driver never asks the terminal for synchronized updates (mode 2026, Windows Terminal 1.24 on), so a big update
+  could be seen half drawn. `app._ask_for_sync` asks; a terminal that does not know it stays as it was.
+- Scrolling up while a block streams now stays there; before, every piece of text pulled the view back to the end.
+- **Verified:** `tests/test_flicker.py`; the whole suite; `ruff --select F`; the same 4-second stream of a long thought: full-screen redraws
+  from 55 to 26, updates painted away from the end from 6-12 to 0. **Not run live:** Windows Terminal.
+- **Next:** on the user's machine, a long thought. If answers still flash, `Markdown.append` instead of `update` is the next step.
+
 ## 2027-01-01 — v0.44.0: a clearer picture of the scheduled jobs
 
 - **Why:** the user's ask, to enhance the scheduler's UI.
