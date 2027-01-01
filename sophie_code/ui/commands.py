@@ -249,10 +249,10 @@ def _model(app, arg):
         choices = catalog.available(s, everything=arg.lower() == "all")
         h = a.helper
         current = (resolve(s.provider).name if resolve(s.provider) else s.provider, s.model)
-        return choices, current, a.context_window, h
+        return choices, current, a.context_window, h, catalog.credits_line(s)
 
     def show(result) -> None:
-        choices, current, window, h = result
+        choices, current, window, h, credits = result
         app.model_listing = [(c.provider, c.model) for c in choices]
         app.pick_command = "/model"
         rows = []
@@ -260,7 +260,7 @@ def _model(app, arg):
             price = "free*" if c.limited else {"local": "local, free", "": "?"}.get(c.price, c.price)
             mark = "  ◀ in use" if (c.provider, c.model) == current else ""
             rows.append(f"{c.model} · {c.provider} · {_tokens_short(c.window)} · {price}{mark}")
-        show_list(app, numbered(rows, f"helper: {h.label} · type a number to switch · "
+        show_list(app, numbered(rows, (f"{credits}\n" if credits else "") + f"helper: {h.label} · type a number to switch · "
                                 + ("* = refused outside the OpenCode app" if any(c.limited for c in choices)
                                    else "/model all for more")))
 

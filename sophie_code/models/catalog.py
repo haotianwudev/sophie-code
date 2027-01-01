@@ -1,7 +1,7 @@
 """The models SOPHIE can switch to right now, for `/model`'s numbered list.
 
 Each source is asked only when it can work: the local llama.cpp server if it answers, DeepSeek when
-its key is set, OpenCode Zen when a key is available (its catalog is public; only chat models with
+its key is set, Vercel AI Gateway when its key is set (the Token Pass models), OpenCode Zen when a key is available (its catalog is public; only chat models with
 tool calling are listed, since the agent needs tools). Free models come first. No UI imports.
 """
 
@@ -101,6 +101,51 @@ def _zen(settings: Settings, everything: bool) -> list[Choice]:
     return out
 
 
+def _vercel_price(m: dict) -> str:
+    try:
+        cin, cout = (round(float(m["pricing"][k]) * 1e6, 4) for k in ("input", "output"))   # listed per token
+    except (KeyError, TypeError, ValueError):
+        return ""
+    return f"${cin:g} / ${cout:g}"
+
+
+def _vercel(settings: Settings, everything: bool) -> list[Choice]:
+    """The Token Pass models, and those of SOPHIE_MODELS the gateway serves; everything: each chat model with tools."""
+    import dataclasses
+
+    from sophie_code.models.providers import TOKEN_PASS_MODELS, vercel_catalog, vercel_key
+
+    own = settings if resolve(settings.provider) is resolve("vercel") else dataclasses.replace(settings, api_key=None)
+    if not vercel_key(own):
+        return []
+    models = vercel_catalog()
+    ids = [*TOKEN_PASS_MODELS, *(m for m in featured(settings) if m in models and m not in TOKEN_PASS_MODELS)]
+    if everything:
+        ids += [mid for mid, m in models.items()
+                if m.get("type") == "language" and "tool-use" in (m.get("tags") or []) and mid not in ids]
+    out = []
+    for mid in ids:
+        m = models.get(mid, {})
+        if models and not m:   # no longer served
+            continue
+        price = _vercel_price(m)
+        if mid in TOKEN_PASS_MODELS:
+            price = f"Token Pass, list {price}" if price else "Token Pass"
+        out.append(Choice("vercel", mid, m.get("context_window") or known_window("vercel", mid), price, m.get("name") or ""))
+    return out
+
+
+def credits_line(settings: Settings) -> str:
+    """What is left on the Vercel key's Token Pass, for /model and --check; "" without a key."""
+    import dataclasses
+
+    from sophie_code.models.providers import vercel_credits, vercel_key
+
+    own = settings if resolve(settings.provider) is resolve("vercel") else dataclasses.replace(settings, api_key=None)
+    key = vercel_key(own)
+    return vercel_credits(key) if key else ""
+
+
 GEMINI_SKIP = ("embedding", "tts", "image", "audio", "live", "veo", "imagen", "aqa", "robotics", "computer-use")
 
 
@@ -131,15 +176,15 @@ def _gemini(settings: Settings, everything: bool) -> list[Choice]:
 
 def available(settings: Settings, everything: bool = False) -> list[Choice]:
     """A short list by default: the local model, the Gemini key's newest models, DeepSeek's own API
-    (when its key is set), then the featured Zen models in FEATURED's order. `everything` adds every
-    Gemini and OpenCode chat model with tools (Zen's free ones last: they look free, but Zen allows
+    (when its key is set), the Token Pass models of a Vercel key, then the featured Zen models in FEATURED's order.
+    `everything` adds every Gemini, Vercel and OpenCode chat model with tools (Zen's free ones last: they look free, but Zen allows
     them little use outside the OpenCode app)."""
     found = [*_local(settings), *_gemini(settings, everything), *_deepseek(settings),
-             *_zen(settings, everything)]
+             *_vercel(settings, everything), *_zen(settings, everything)]
     rank = {m: i for i, m in enumerate(featured(settings))}
-    group = {"gemini": 0, "deepseek": 1}
+    group = {"gemini": 0, "deepseek": 1, "vercel": 2}
     found.sort(key=lambda c: (0 if c.price == "local" else 2 if c.limited else 1,
-                              group.get(c.provider, 2), rank.get(c.model, len(rank))))  # stable: newest first kept
+                              group.get(c.provider, 3), rank.get(c.model, len(rank))))  # stable: newest first kept
     current = (resolve(settings.provider).name if resolve(settings.provider) else settings.provider, settings.model)
     if not any((c.provider, c.model) == current for c in found):  # the model in use is always listed
         found.insert(0, Choice(current[0], current[1], None, "", "in use"))
