@@ -28,14 +28,14 @@ _DRIVE = re.compile(r"^[A-Za-z]:")      # C:\... or C:/...
 _SLASH_DRIVE = re.compile(r"^/([A-Za-z]):")   # /C:/Users/...: a host path with a leading slash
 
 
-def _key(path: Path | str) -> str:
-    """Comparable form of a folder: absolute where it can be, normcased on Windows."""
+def _full(path: Path | str) -> str:
+    """The path made absolute (its own casing and separators: never lowercased, so a virtual path built
+    from it keeps the names the user sees)."""
     p = Path(path).expanduser()
     try:
-        full = p.resolve()
+        return str(p.resolve())
     except OSError:
-        full = Path(os.path.abspath(str(p)))
-    return os.path.normcase(str(full))
+        return os.path.abspath(str(p))
 
 
 def host_path(value: str) -> Path | None:
@@ -52,19 +52,32 @@ def host_path(value: str) -> Path | None:
     return None
 
 
+def _tail(path: str, root: str) -> list[str] | None:
+    """The parts of `path` below `root`, comparing part by part as Windows does (case-insensitively);
+    None when `path` is not inside `root`. Taking the parts from `path` keeps its own casing, and never
+    slices by a length the two paths need not share."""
+    mine, theirs = Path(path).parts, Path(root).parts
+    if len(mine) < len(theirs):
+        return None
+    if [os.path.normcase(p) for p in mine[:len(theirs)]] != [os.path.normcase(p) for p in theirs]:
+        return None
+    return list(mine[len(theirs):])
+
+
 def to_virtual(value: str, roots: Sequence[tuple[Path, str]]) -> str | None:
-    """The virtual path of a host path inside one of `roots` ((folder, virtual prefix) pairs), else None."""
+    """The virtual path of a host path inside one of `roots` ((folder, virtual prefix) pairs), else None.
+    Matching ignores case on Windows; the virtual path keeps the names the host path was written with."""
     p = host_path(value)
     if p is None:
         return None
-    full = _key(p)
+    full = _full(p)
     for folder, prefix in roots:
-        root = _key(folder).rstrip(os.sep)
-        if full == root:
+        rest = _tail(full, _full(folder))
+        if rest is None:
+            continue
+        if not rest:
             return prefix
-        if full.startswith(root + os.sep):
-            rest = full[len(root) + 1:]
-            return prefix.rstrip("/") + "/" + Path(rest).as_posix()
+        return prefix.rstrip("/") + "/" + Path(*rest).as_posix()
     return None
 
 

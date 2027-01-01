@@ -4,6 +4,24 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.4: the rewritten path keeps its casing, and a sibling folder is not taken for the root
+
+- **Why:** the same error report again on `read_file`, with
+  `/C:/Users/lswht/sophie-code-cache/AGENTS.md`: that window ran 0.48.2 (0.48.3 was already on `main` and
+  installed), so it had no `HostPathMiddleware`. Checking the fix on this very path found a second bug in it:
+  the virtual path came out **lowercased** (`/~sophie/agents.md`), because the comparison key was built with
+  `os.path.normcase`. Windows resolved it, but approvals and the transcript showed a wrong name, and the
+  prefix check compared lengths (`full.startswith(root + os.sep)`), which a junction or an 8.3 short name
+  could break.
+- `core/paths.py`: `to_virtual` now compares part by part (`_tail`: the parts of the path below the root,
+  case-insensitive as Windows is) and builds the virtual path from the parts **as they were written**, so
+  `/~sophie/AGENTS.md` stays `AGENTS.md`; `_key` is gone, `_full` gives the absolute path untouched.
+  A sibling of a root (`…/sophie-code-cache-other/x.md`) is no longer matched as inside it.
+- **Verified:** `tests/test_paths.py` adds the home-root case (`/C:/…/sophie-code-cache/AGENTS.md` read with
+  no error report) and the casing/sibling checks; the path helper on the real
+  `C:\Users\lswht\sophie-code-cache\AGENTS.md` gives `/~sophie/AGENTS.md`. 8 passed in `tests/test_paths.py`.
+- **Next:** the windows that reported it run 0.48.2: `/reload` or `/upgrade` (or a restart) picks up 0.48.4.
+
 ## 2027-01-01 — v0.48.3: a host path handed to a file tool is turned back into its virtual path
 
 - **Why:** the user's error report: `read_file` on

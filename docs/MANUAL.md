@@ -986,8 +986,8 @@ when you file a bug.
 writes the host path (`C:\Users\…\sophie-code-cache\projects\x\PROGRESS.md`, or the same with a leading `/`)
 to `read_file`, `write_file`, `edit_file`, `delete`, `ls`, `glob` or `grep`, SOPHIE turns it back into the
 virtual path before the tool runs (`core/paths.py:HostPathMiddleware`, also on subagents): the file is read, no
-error report. A host path under none of those folders comes back as a tool error naming the folders the
-session can see.
+error report. The virtual path keeps the names as they were written (matching is case-insensitive on Windows).
+A host path under none of those folders comes back as a tool error naming the folders the session can see.
 
 **Improvement proposals.** When SOPHIE's own tools, engines, data or instructions hold her back (she needs a
 workaround, tests a proxy for something a tool cannot do, misses a feature or a dataset), she finishes the task

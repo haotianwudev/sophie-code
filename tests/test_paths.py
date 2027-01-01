@@ -1,7 +1,8 @@
 """A host path handed to a file tool is fixed, not reported as an error (core/paths.py)."""
 
-from pathlib import Path
+import os
 
+import pytest
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -12,20 +13,25 @@ from sophie_code.core.paths import HostPathMiddleware, host_path, to_virtual
 from .conftest import scripted
 
 
-def _roots(settings, workspace):
-    return [(workspace, "/"), (settings.home, HOME_ROUTE)]
-
-
 def test_a_host_path_under_a_root_becomes_its_virtual_path(tmp_path):
     home, ws = tmp_path / "cache", tmp_path / "ws"
     roots = [(ws, "/"), (home, "/~sophie/")]
     f = home / "projects" / "china" / "Progress.md"
-    assert to_virtual(str(f), roots) == "/~sophie/projects/china/progress.md"   # the path as a backend sees it
-    assert to_virtual("/" + f.as_posix(), roots) == "/~sophie/projects/china/progress.md"   # /C:/Users/...
+    assert to_virtual(str(f), roots) == "/~sophie/projects/china/Progress.md"   # the names as written
+    assert to_virtual("/" + f.as_posix(), roots) == "/~sophie/projects/china/Progress.md"   # /C:/Users/...
     assert to_virtual(str(ws / "src" / "app.py"), roots) == "/src/app.py"
+    assert to_virtual(str(home), roots) == "/~sophie/"     # the folder itself
+    assert to_virtual(str(home) + "-other" + os.sep + "x.md", roots) is None   # a sibling, not under it
     assert to_virtual("~/x.md", roots) is None            # under no root
     assert to_virtual("/src/app.py", roots) is None       # already virtual
     assert to_virtual("src/app.py", roots) is None        # relative
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows paths compare case-insensitively")
+def test_windows_casing_is_matched_but_not_lowered(tmp_path):
+    home = tmp_path / "cache"
+    roots = [(tmp_path / "ws", "/"), (home, "/~sophie/")]
+    assert to_virtual(str(home).upper() + "\\AGENTS.md", roots) == "/~sophie/AGENTS.md"
 
 
 def test_host_path_recognises_only_paths_written_as_absolute_ones():
@@ -84,6 +90,23 @@ def test_a_host_path_to_read_file_reads_the_file_instead_of_an_error(settings, w
     assert "Read it." in capsys.readouterr().out
     reports = settings.home / "errors"
     assert not (list(reports.glob("*.txt")) if reports.exists() else [])   # no error report at all
+
+
+def test_a_host_path_of_sophie_homes_own_agents_file_is_read(settings, workspace, monkeypatch, capsys):
+    """The second report: read_file on /C:/…/sophie-code-cache/AGENTS.md (a file right at the home root)."""
+    monkeypatch.setenv("SOPHIE_OPEN_ERRORS", "0")
+    settings.home.mkdir(parents=True, exist_ok=True)
+    (settings.home / "AGENTS.md").write_text("# memory\nSOPHIE remembers this.\n", encoding="utf-8")
+    host = "/" + (settings.home / "AGENTS.md").as_posix()
+    llm = scripted(
+        AIMessage(content="", tool_calls=[{"name": "read_file", "id": "r1", "args": {"file_path": host}}]),
+        AIMessage(content="Read my memory."),
+    )
+    agent = build_agent(settings, cwd=workspace, checkpointer=InMemorySaver(), llm=llm)
+    assert run_once(agent, "read your memory", auto_approve=False, quiet=True) == 0
+    assert "Read my memory." in capsys.readouterr().out
+    reports = settings.home / "errors"
+    assert not (list(reports.glob("*.txt")) if reports.exists() else [])
 
 
 def test_a_subagent_spec_carries_the_fix_and_a_compiled_one_is_left_alone(tmp_path):
