@@ -56,6 +56,7 @@ SOPHIE keeps is there:
 |---|---|
 | `.env` | **all settings**, each with its default and a comment, plus API keys and the model-server command. Edit this file to configure SOPHIE. |
 | `threads.sqlite` | your conversations (`/resume`, `sophie -c`) |
+| `prompt_history.json` | the last 200 prompts you sent, recalled with ↑ ↓ in the prompt (shared by every window) |
 | `plans/` | every plan you approved in plan mode, as Markdown |
 | `AGENTS.md` | long-term memory, loaded every turn |
 | `skills/` | your personal skills |
@@ -263,6 +264,7 @@ Approved plans are saved in `~/sophie-code-cache/plans/`.
 |---|---|
 | Enter | send |
 | **Shift+Enter**, **Ctrl+J**, or `\` then Enter | a new line in the prompt (Ctrl+J and `\` work in every terminal); pasted text keeps its lines |
+| **↑** / **↓** | the prompts you sent before, as in Claude Code: ↑ on the first line gives the last one, ↑ again the one before; ↓ goes forward again and, past the newest, brings back what you were typing. On any other line ↑ ↓ move in your text, and the `/` menu keeps ↑ ↓ while it is open. Kept in `prompt_history.json` (last 200), shared by every window |
 | Enter while SOPHIE works | queue a message; it reaches SOPHIE before its next step |
 | Esc, **Ctrl+C** | interrupt the current turn; Esc on a pending approval says no; when idle, Ctrl+C clears the prompt. Ctrl+C never exits. |
 | **Ctrl+D** | quit |
@@ -689,7 +691,8 @@ activates its built-in wiki plugin automatically — or set `SOPHIE_WIKI_DIR` in
 - **At startup** the viewer opens in your browser by itself (`SOPHIE_VIEWER_ON_START=0` in `.env` turns that off).
   Its tabs are in two rows: Research, Library and Lab, then the pages of the one you are in.
 - **Web viewer:** `/viewer` (Wiki tab) opens a local read-only browser UI (`127.0.0.1`) with
-  full-text search, category filters, clickable wikilinks, KaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`;
+  full-text search, category filters, page sorting (default: file change time, newest first; also oldest,
+  title, field & title, and longest, remembered in `viewer.json`), clickable wikilinks, KaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`;
   `\$` is a dollar sign, also inside math; the Papers, Factors, Options and Projects tabs render math the same
   way), outline TOC,
   outbound/backlink/suggested link rails, `CATALOG.md` / `catalogs/*.md` browsing, `raw/` file

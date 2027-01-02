@@ -1,6 +1,9 @@
 """The prompt: a multi-line box that sends on Enter, as in Claude Code.
 
     Enter            send (or, with the "/" menu open, run the highlighted command)
+    ↑ ↓              the prompts sent before and after this one (core/prompt_history.py): ↑ on the first
+                     line gives the one before, ↓ the one after, and past the newest what was being typed;
+                     any other key stops browsing, so ↑ ↓ move in the text again
     ↑ ↓ Tab          with the "/" menu open: move, complete (ui/command_menu.py)
     Shift+Enter      new line (terminals that report it: Windows Terminal, kitty, WezTerm, …)
     Ctrl+J           new line (every terminal)
@@ -22,6 +25,7 @@ from textual.message import Message
 from textual.widgets import TextArea
 
 NEWLINE_KEYS = ("shift+enter", "ctrl+j")
+HISTORY_LIMIT = 200  # prompts this window recalls; the file keeps as many (core/prompt_history.py)
 
 
 class PromptBox(TextArea):
@@ -46,6 +50,22 @@ class PromptBox(TextArea):
         # The slash-command menu (ui/command_menu.py: MenuMixin), set by the app: while it is open,
         # ↑ ↓ Tab Enter go to it.
         self.completer = None
+        # The prompts sent before, oldest first (core/prompt_history.py), and where ↑ ↓ is in them:
+        # None = not browsing, len(past) = what was being typed, 0 .. len-1 = that prompt.
+        # (not `history`: that is Textual's own undo history of the box)
+        self._past: list[str] = []
+        self._at: int | None = None
+        self._draft = ""
+
+    @property
+    def past(self) -> list[str]:
+        """The prompts ↑ recalls, oldest first."""
+        return self._past
+
+    @past.setter
+    def past(self, items: list[str]) -> None:
+        self._past = [t for t in items if isinstance(t, str)][-HISTORY_LIMIT:]
+        self._at = None
 
     @property
     def value(self) -> str:
@@ -53,10 +73,43 @@ class PromptBox(TextArea):
 
     @value.setter
     def value(self, text: str) -> None:
+        """Put text in the box (a command completes, Esc puts a queued message back): browsing stops."""
+        self._at = None
         self.load_text(text)
         self.move_cursor(self.document.end)
 
+    def remember(self, text: str) -> None:
+        """Add a prompt just sent to what ↑ recalls (also while a /command or !shell is sent)."""
+        text = text.strip()
+        if text:
+            self._past = [*self._past, text][-HISTORY_LIMIT:]
+        self._at = None
+
+    def _recall(self, up: bool) -> bool:
+        """↑ ↓ outside the / menu: step to the prompt before or after, on the first or last line of the box,
+        and from the prompt back down to what was being typed. True when it moved (the key is then used)."""
+        items, at = self._past, self._at
+        if not items:
+            return False
+        row, _ = self.cursor_location
+        if at is None:
+            if not up or row > 0:
+                return False  # inside your own text: ↑ ↓ move in it
+            self._draft, at = self.text, len(items)
+        elif up and row > 0:
+            return False
+        elif not up and row < self.document.line_count - 1:
+            return False
+        step = at - 1 if up else at + 1
+        if step < 0 or step > len(items):
+            return up  # nothing before the first (the key still does not move in the text)
+        self._at = step
+        self.load_text(self._draft if step == len(items) else items[step])
+        self.move_cursor(self.document.end)
+        return True
+
     def paste(self, text: str) -> None:
+        self._at = None  # pasted text is what is being typed, not a prompt recalled with ↑
         start, end = sorted(self.selection)
         done = self.replace(text.replace("\r\n", "\n").replace("\r", "\n"), start, end)
         self.move_cursor(done.end_location)
@@ -90,6 +143,11 @@ class PromptBox(TextArea):
                 return
             if event.key == "tab":
                 return
+        if event.key in ("up", "down") and self._recall(event.key == "up"):
+            event.stop()
+            event.prevent_default()
+            return
+        self._at = None  # any other key: what comes next is being typed, not browsed
         if event.key == "enter":
             event.stop()
             event.prevent_default()

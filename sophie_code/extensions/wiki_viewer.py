@@ -19,6 +19,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable
 from urllib.parse import parse_qs, urlparse
 
 from sophie_code.extensions.wiki import (
@@ -88,11 +89,35 @@ def _meta_payload(store: WikiStore) -> dict:
     }
 
 
-def _pages_payload(store: WikiStore, category: str = "", page_type: str = "", query: str = "") -> list[dict]:
+def _page_mtime(page) -> float:
+    try:
+        return page.file.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+# Sort orders for /api/pages (first entry is the default, also used by viewer.PREFS).
+PAGE_SORTS: dict[str, tuple[str, Callable]] = {
+    "mtime": ("Changed (newest)", lambda p, mt: (-mt, p.title.lower(), p.path)),
+    "mtime_asc": ("Changed (oldest)", lambda p, mt: (mt, p.title.lower(), p.path)),
+    "title": ("Title (A–Z)", lambda p, mt: (p.title.lower(), p.category, p.path)),
+    "category": ("Field & title", lambda p, mt: (p.category, p.title.lower(), p.path)),
+    "words": ("Longest", lambda p, mt: (-p.words, p.title.lower(), p.path)),
+}
+DEFAULT_PAGE_SORT = "mtime"
+
+
+def _pages_payload(
+    store: WikiStore,
+    category: str = "",
+    page_type: str = "",
+    query: str = "",
+    sort: str = "",
+) -> list[dict]:
     if query.strip():
         hits = store.search(query.strip(), limit=80)
         by_path = store.load_pages()
-        out = []
+        matched = []
         for h in hits:
             p = by_path.get(h["path"])
             if not p:
@@ -101,7 +126,12 @@ def _pages_payload(store: WikiStore, category: str = "", page_type: str = "", qu
                 continue
             if page_type and (p.page_type or "untyped") != page_type:
                 continue
-            out.append({
+            matched.append((p, _page_mtime(p), h["score"]))
+        if sort in PAGE_SORTS:
+            key_fn = PAGE_SORTS[sort][1]
+            matched.sort(key=lambda item: key_fn(item[0], item[1]))
+        return [
+            {
                 "path": p.path,
                 "title": p.title,
                 "category": p.category,
@@ -109,17 +139,23 @@ def _pages_payload(store: WikiStore, category: str = "", page_type: str = "", qu
                 "date": p.date,
                 "summary": p.summary,
                 "words": p.words,
-                "score": h["score"],
-            })
-        return out
+                "mtime": round(mt, 3),
+                "score": score,
+            }
+            for p, mt, score in matched
+        ]
 
-    out = []
-    for p in sorted(store.load_pages().values(), key=lambda x: (x.category, x.title.lower())):
+    key_fn = PAGE_SORTS.get(sort, PAGE_SORTS[DEFAULT_PAGE_SORT])[1]
+    rows = []
+    for p in store.load_pages().values():
         if category and p.category != category:
             continue
         if page_type and (p.page_type or "untyped") != page_type:
             continue
-        out.append({
+        rows.append((p, _page_mtime(p)))
+    rows.sort(key=lambda item: key_fn(item[0], item[1]))
+    return [
+        {
             "path": p.path,
             "title": p.title,
             "category": p.category,
@@ -127,8 +163,10 @@ def _pages_payload(store: WikiStore, category: str = "", page_type: str = "", qu
             "date": p.date,
             "summary": p.summary,
             "words": p.words,
-        })
-    return out
+            "mtime": round(mt, 3),
+        }
+        for p, mt in rows
+    ]
 
 
 def _page_payload(store: WikiStore, raw_path: str) -> dict | None:
@@ -226,6 +264,7 @@ def _make_handler(store: WikiStore):
                         category=qs.get("category", [""])[0],
                         page_type=qs.get("type", [""])[0],
                         query=qs.get("q", [""])[0],
+                        sort=qs.get("sort", [""])[0],
                     ),
                 )
                 return
@@ -652,6 +691,12 @@ _HTML = r"""<!doctype html>
     color: var(--muted); margin: 12px 0 7px; font-weight: 700; display: flex; align-items: center; justify-content: space-between;
   }
   .section-label:first-child { margin-top: 2px; }
+  .sort-select {
+    font-family: inherit; font-size: 11px; font-weight: 500; text-transform: none; letter-spacing: 0;
+    color: var(--text-soft); background: var(--bg); border: 1px solid var(--border);
+    border-radius: 7px; padding: 2px 6px; cursor: pointer; outline: none; max-width: 155px;
+  }
+  .sort-select:hover, .sort-select:focus { border-color: var(--accent); color: var(--text); }
   .pills { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
   .pill {
     font-family: inherit; font-size: 11px; font-weight: 500; padding: 3.5px 9px;
@@ -871,11 +916,14 @@ _HTML = r"""<!doctype html>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"
         integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <script>
+const PAGE_SORTS = __PAGE_SORTS__;
 const state = {
   tab: "home",
   meta: null,
   category: "",
   type: "",
+  sort: document.documentElement.getAttribute("data-wiki-sort") || "mtime",
+  searchSort: "",
   rawExt: "",
   query: "",
   activePath: null,
@@ -884,6 +932,16 @@ const state = {
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtBytes = b => b >= 1073741824 ? (b/1073741824).toFixed(2)+" GB" : b >= 1048576 ? (b/1048576).toFixed(2)+" MB" : b >= 1024 ? (b/1024).toFixed(1)+" KB" : b+" B";
+const fmtMtime = ts => {
+  if (!ts) return "";
+  const d = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (d < 60) return "just now";
+  if (d < 3600) return `${Math.floor(d / 60)}m ago`;
+  if (d < 86400) return `${Math.floor(d / 3600)}h ago`;
+  if (d < 86400 * 7) return `${Math.floor(d / 86400)}d ago`;
+  const dt = new Date(ts * 1000);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+};
 const slugId = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const typeDot = t => `<span class="dot-type dot-${esc(t || "untyped")}"></span>`;
 
@@ -1015,21 +1073,45 @@ function syncTabs() {
 
 async function renderSidebarPages() {
   const sidebar = document.getElementById("sidebar");
-  const pages = await api(`/api/pages?category=${encodeURIComponent(state.category)}&type=${encodeURIComponent(state.type)}&q=${encodeURIComponent(state.query)}`);
+  const searching = Boolean(state.query.trim());
+  const activeSort = searching ? state.searchSort : state.sort;
+  const pages = await api(`/api/pages?category=${encodeURIComponent(state.category)}&type=${encodeURIComponent(state.type)}&q=${encodeURIComponent(state.query)}&sort=${encodeURIComponent(activeSort)}`);
   const catPills = [`<button class="pill ${!state.category ? "active" : ""}" data-cat="">all</button>`]
     .concat(Object.entries(state.meta.categories).map(([c, n]) => `<button class="pill ${state.category === c ? "active" : ""}" data-cat="${esc(c)}">${esc(c)} · ${n}</button>`)).join("");
   const typePills = [`<button class="pill ${!state.type ? "active" : ""}" data-type="">all</button>`]
     .concat(Object.entries(state.meta.types || {}).map(([t, n]) => `<button class="pill ${state.type === t ? "active" : ""}" data-type="${esc(t)}">${typeDot(t)} ${esc(t)} · ${n}</button>`)).join("");
+  const sortOpts = (searching ? [`<option value=""${activeSort === "" ? " selected" : ""}>Relevance</option>`] : [])
+    .concat(PAGE_SORTS.map(([k, lbl]) => `<option value="${esc(k)}"${activeSort === k ? " selected" : ""}>${esc(lbl)}</option>`)).join("");
   sidebar.innerHTML = `
     <div class="section-label">Fields</div>
     <div class="pills">${catPills}</div>
     <div class="section-label">Type</div>
     <div class="pills">${typePills}</div>
-    <div class="section-label">Pages <span>${pages.length}</span></div>
-    ${pages.map(p => `<button class="list-item ${state.activePath === p.path ? "active" : ""}" data-path="${esc(p.path)}"><span class="t">${esc(p.title)}</span><span class="m">${typeDot(p.type)}<span>${esc(p.category)}</span>${p.type ? `<span>· ${esc(p.type)}</span>` : ""}</span></button>`).join("") || '<div style="font-size:12.5px;color:var(--muted);padding:6px">No matching pages</div>'}
+    <div class="section-label">
+      <span>Pages <span style="opacity:.75">${pages.length}</span></span>
+      <select id="pageSort" class="sort-select" title="Sort pages">${sortOpts}</select>
+    </div>
+    ${pages.map(p => {
+      const mt = fmtMtime(p.mtime);
+      const mtTitle = p.mtime ? ` title="${esc(new Date(p.mtime * 1000).toLocaleString())}"` : "";
+      return `<button class="list-item ${state.activePath === p.path ? "active" : ""}" data-path="${esc(p.path)}"><span class="t">${esc(p.title)}</span><span class="m">${typeDot(p.type)}<span>${esc(p.category)}</span>${p.type ? `<span>· ${esc(p.type)}</span>` : ""}${mt ? `<span${mtTitle}>· ${esc(mt)}</span>` : ""}</span></button>`;
+    }).join("") || '<div style="font-size:12.5px;color:var(--muted);padding:6px">No matching pages</div>'}
   `;
   sidebar.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { state.category = b.dataset.cat; renderSidebarPages(); });
   sidebar.querySelectorAll("[data-type]").forEach(b => b.onclick = () => { state.type = b.dataset.type; renderSidebarPages(); });
+  const sortEl = document.getElementById("pageSort");
+  if (sortEl) {
+    sortEl.onchange = () => {
+      if (searching) {
+        state.searchSort = sortEl.value;
+      } else {
+        state.sort = sortEl.value;
+        fetch("/api/prefs", {method: "POST", headers: {"Content-Type": "application/json"},
+                             body: JSON.stringify({wiki_sort: state.sort})}).catch(() => {});
+      }
+      renderSidebarPages();
+    };
+  }
   sidebar.querySelectorAll("[data-path]").forEach(b => b.onclick = () => openPage(b.dataset.path));
   return pages;
 }
@@ -1269,6 +1351,7 @@ mainEl.addEventListener("scroll", () => {
 let searchTimer = null;
 document.getElementById("searchInput").addEventListener("input", e => {
   state.query = e.target.value;
+  state.searchSort = "";
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     if (state.tab === "home") { state.tab = "pages"; syncTabs(); }
@@ -1311,7 +1394,10 @@ if (document.documentElement.getAttribute("data-prefs") === "new") {  // adopt a
 </body>
 </html>
 """
-_HTML = _HTML.replace("__MATH_JS__", MATH_JS)
+_HTML = _HTML.replace("__MATH_JS__", MATH_JS).replace(
+    "__PAGE_SORTS__",
+    json.dumps([[k, label] for k, (label, _) in PAGE_SORTS.items()], ensure_ascii=False),
+)
 
 if __name__ == "__main__":
     main()

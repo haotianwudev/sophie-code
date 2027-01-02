@@ -47,7 +47,7 @@ TYPING = (
 )
 
 KEYS = (
-    ("Send", "Enter sends · Shift+Enter, Ctrl+J or `\\` then Enter for a new line"),
+    ("Send", "Enter sends · Shift+Enter, Ctrl+J or `\\` then Enter for a new line · ↑ ↓ the prompts you sent before"),
     ("Stop", "Esc or Ctrl+C interrupts · Esc on an approval says no · Ctrl+D quits"),
     ("Approve", "y yes · n no · a yes, and auto-approve from now on"),
     ("Modes", "Shift+Tab cycles ask → auto → plan"),

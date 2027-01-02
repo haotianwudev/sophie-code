@@ -238,3 +238,64 @@ def test_the_users_wiki_tools_keep_their_names():
 
     tools, ask = make_wiki_tools(type("S", (), {})())
     assert "wiki_search" in {t.name for t in tools} and ask == ["wiki_write_page", "wiki_rebuild_index", "wiki_append_log"]
+
+
+def test_wiki_pages_default_sort_is_mtime_and_other_sorts_work(tmp_path):
+    import os
+
+    store = _seed(tmp_path / "w")
+    (tmp_path / "w" / "wiki" / "alpha").mkdir(parents=True)
+    alpha = tmp_path / "w" / "wiki" / "alpha" / "zeta.md"
+    alpha.write_text(
+        "---\npath: alpha/zeta\ntitle: \"Zeta Note\"\nfield: alpha\ntype: concept\ndate: 2026-12-20\n---\n"
+        + ("word " * 80) + "\n",
+        encoding="utf-8",
+    )
+    kelly = tmp_path / "w" / "wiki" / "core" / "kelly.md"
+    sharpe = tmp_path / "w" / "wiki" / "core" / "sharpe.md"
+    # Set deterministic file mtimes: sharpe (newest) > alpha/zeta (middle) > kelly (oldest)
+    os.utime(kelly, (1_700_000_000, 1_700_000_000))
+    os.utime(alpha, (1_700_000_100, 1_700_000_100))
+    os.utime(sharpe, (1_700_000_200, 1_700_000_200))
+
+    server = wiki_viewer.WikiViewerServer(store, port=0).start()
+    try:
+        # Default sort (omitted or unknown) is file change time, newest first
+        code, raw = _get(f"{server.url}/api/pages")
+        pages = json.loads(raw)
+        assert code == 200
+        assert [p["path"] for p in pages] == ["core/sharpe", "alpha/zeta", "core/kelly"]
+        assert all(isinstance(p["mtime"], (int, float)) and p["mtime"] > 0 for p in pages)
+
+        pages_bogus = json.loads(_get(f"{server.url}/api/pages?sort=nope")[1])
+        assert [p["path"] for p in pages_bogus] == ["core/sharpe", "alpha/zeta", "core/kelly"]
+
+        # Oldest first
+        pages_asc = json.loads(_get(f"{server.url}/api/pages?sort=mtime_asc")[1])
+        assert [p["path"] for p in pages_asc] == ["core/kelly", "alpha/zeta", "core/sharpe"]
+
+        # Title A-Z
+        pages_title = json.loads(_get(f"{server.url}/api/pages?sort=title")[1])
+        assert [p["path"] for p in pages_title] == ["core/kelly", "core/sharpe", "alpha/zeta"]
+
+        # Category then title
+        pages_cat = json.loads(_get(f"{server.url}/api/pages?sort=category")[1])
+        assert [p["path"] for p in pages_cat] == ["alpha/zeta", "core/kelly", "core/sharpe"]
+
+        # Word count descending
+        pages_words = json.loads(_get(f"{server.url}/api/pages?sort=words")[1])
+        assert pages_words[0]["path"] == "alpha/zeta"
+
+        # Search keeps relevance by default, and accepts explicit sort
+        q_default = json.loads(_get(f"{server.url}/api/pages?q=risk")[1])
+        assert {p["path"] for p in q_default} == {"core/kelly", "core/sharpe"}
+        q_asc = json.loads(_get(f"{server.url}/api/pages?q=risk&sort=mtime_asc")[1])
+        assert [p["path"] for p in q_asc] == ["core/kelly", "core/sharpe"]
+        q_desc = json.loads(_get(f"{server.url}/api/pages?q=risk&sort=mtime")[1])
+        assert [p["path"] for p in q_desc] == ["core/sharpe", "core/kelly"]
+
+        # HTML carries the sort control
+        _, html = _get(f"{server.url}/")
+        assert 'id="pageSort"' in html and "Changed (newest)" in html
+    finally:
+        server.stop()

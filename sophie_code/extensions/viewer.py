@@ -428,7 +428,10 @@ def _wiki_html_with_sqlite_link(has_runs: bool = False, choices: list[tuple[str,
 # Viewer settings kept across viewers and ports: a browser keeps localStorage per origin, and the
 # viewer gets a new port each time, so it would forget them. Stored in SOPHIE_HOME/viewer.json and
 # applied as the page is served (no flash of the other theme). Each key lists its allowed values.
-PREFS: dict[str, tuple[str, ...]] = {"theme": ("dark", "light")}
+PREFS: dict[str, tuple[str, ...]] = {
+    "theme": ("dark", "light"),
+    "wiki_sort": tuple(wiki_viewer.PAGE_SORTS),
+}
 PREFS_FILE = "viewer.json"
 _PREFS_LOCK = threading.Lock()
 
@@ -468,10 +471,14 @@ def prefs_saved(home: Path | None) -> bool:
 
 
 def with_prefs(html: str, prefs: dict[str, str], saved: bool = True) -> str:
-    """The page with the saved theme already on <html>. Before anything is saved, the page is marked
+    """The page with the saved theme and wiki sort already on <html>. Before anything is saved, the page is marked
     `data-prefs="new"` so it adopts (and saves) a theme an older viewer kept in localStorage."""
     mark = "" if saved else ' data-prefs="new"'
-    return html.replace("<html lang=\"en\">", f"<html lang=\"en\" data-theme=\"{prefs['theme']}\"{mark}>", 1)
+    return html.replace(
+        "<html lang=\"en\">",
+        f'<html lang="en" data-theme="{prefs["theme"]}" data-wiki-sort="{prefs["wiki_sort"]}"{mark}>',
+        1,
+    )
 
 
 # Older viewers kept the theme in localStorage (per port); adopted once, then the server's copy rules.
@@ -1206,6 +1213,7 @@ def _make_handler(server_obj: "UnifiedViewerServer"):
                         category=qs.get("category", [""])[0],
                         page_type=qs.get("type", [""])[0],
                         query=qs.get("q", [""])[0],
+                        sort=qs.get("sort", [""])[0],
                     ),
                 )
                 return

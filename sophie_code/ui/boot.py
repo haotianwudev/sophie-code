@@ -56,6 +56,7 @@ class BootMixin:
 
     def _after_ready(self) -> None:
         self.show_thinking = self.agent.settings.show_thinking  # before /resume draws the old blocks
+        self._load_prompt_history()  # ↑ ↓ in the prompt recall what was sent before
         self.set_mode(self.mode)
         self._status()
         for err in self.agent.plugin_errors:

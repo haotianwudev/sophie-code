@@ -10,7 +10,9 @@ Keys:    Enter send · Esc / Ctrl+C interrupt · Shift+Tab mode · Ctrl+O last t
          While an approval is pending: y approve · n reject · a approve and switch to auto
          While SOPHIE asks something (ui/asking.py): Enter answers · Esc takes her suggestion
 Input:   the prompt is multi-line (ui/prompt.py): Enter sends, Shift+Enter / Ctrl+J / "\" + Enter
-         add a line · /command (see commands.py) · !shell command · @path attaches that file
+         add a line · ↑ ↓ recall the prompts sent before (core/prompt_history.py, this file's
+         _remember_prompt / _load_prompt_history) · /command (see commands.py) · !shell command ·
+         @path attaches that file
          Typing while SOPHIE works queues the message; it reaches the model before its next step
          (midturn.py). /btw asks a side question without interrupting.
 
@@ -70,7 +72,7 @@ from sophie_code.core.messages import REMINDER, reasoning_of, text_of
 from sophie_code.models.providers import thinking_label
 from sophie_code.core.text import columns
 from sophie_code.tools import documents
-from sophie_code.core import command_bridge, titles, transcript
+from sophie_code.core import command_bridge, prompt_history, titles, transcript
 from sophie_code.core.errors import MAX_RECOVERY, needs_user
 from sophie_code.core.ask import ASK
 from sophie_code.core.prompts import PLAN_REMINDER, command_notes
@@ -777,6 +779,8 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self.notify("still starting — one moment", timeout=2)
             event.input.value = text
             return
+        if self.pending is None:  # an approval's y / n / a is an answer, not something to recall with ↑
+            self._remember_prompt(event.prompt, text)
         pick, self.pick_command = self.pick_command, None  # only right after the list
         if self.pending is not None:
             choice = {"y": "approve", "yes": "approve", "n": "reject", "no": "reject", "a": "auto", "auto": "auto"}.get(text.lower())
@@ -799,6 +803,25 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self._shell(text[1:].strip())
         else:
             self.submit(text)
+
+    def _remember_prompt(self, prompt: PromptBox, text: str) -> None:
+        """A prompt sent from the box: ↑ ↓ recalls it from now on, and it is kept in SOPHIE_HOME
+        (core/prompt_history.py) for the next window. A history that cannot be written is not worth
+        stopping the prompt for: the box still recalls it for as long as this window runs."""
+        prompt.remember(text)
+        if self.agent is None:
+            return
+        try:
+            prompt.past = prompt_history.add(self.agent.settings.home, text)
+        except OSError as exc:
+            self.info(f"could not save the prompt history: {escape(str(exc))}", "error")
+
+    def _load_prompt_history(self) -> None:
+        """The prompts sent in this SOPHIE_HOME, for ↑ ↓ in the box."""
+        if self.agent is None:
+            return
+        prompt = self.query_one("#prompt", PromptBox)
+        prompt.past = prompt_history.load(self.agent.settings.home)
 
     def slash(self, text: str, by: str = "user") -> None:
         """A typed `/name arg` line (or one SOPHIE asked for after her turn): a command, else a skill."""

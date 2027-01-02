@@ -4,6 +4,67 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — Wiki viewer: sortable page list, defaulting to file change time
+
+- **Why:** the user's ask: "for wiki viewer, we should be able to sort and default sort is file change time".
+- `extensions/wiki_viewer.py`: added `PAGE_SORTS` registry (`mtime` — Changed newest, default;
+  `mtime_asc` — Changed oldest; `title` — Title A–Z; `category` — Field & title; `words` — Longest),
+  included each page's file `mtime` in `/api/pages`, and wired `sort=` query handling (browsing defaults
+  to `mtime`; search keeps relevance order unless a sort is explicitly chosen). Added a `#pageSort`
+  selector in the sidebar `Pages` header and compact change-time display (`fmtMtime`, with full local
+  timestamp on hover) on each sidebar item.
+- `extensions/viewer.py`: forwarded `sort=` on `/api/pages` and added `wiki_sort` to `PREFS` (persisted
+  in `SOPHIE_HOME/viewer.json` via `/api/prefs` and injected via `data-wiki-sort` in `with_prefs`).
+- **Verified:** `tests/test_wiki_viewer.py::test_wiki_pages_default_sort_is_mtime_and_other_sorts_work`
+  and `tests/test_viewer.py::test_light_mode_is_saved_across_viewers_and_ports` (`uv run pytest
+  tests/test_wiki_viewer.py tests/test_viewer.py tests/test_structure.py -q`: 26 passed);
+  `uvx ruff check --select F` clean on all touched files.
+- **Docs:** `docs/MANUAL.md` §14, wiki `how-it-works/viewer`.
+- **Next:** nothing.
+
+
+## 2027-01-01 — v0.48.9: ↑ ↓ in the prompt recall the prompts you sent before, as in Claude Code
+
+- **Why:** the user's ask: "implement last message using up and down button like claude code".
+- `core/prompt_history.py` (new): the prompts of this SOPHIE_HOME in `prompt_history.json`, oldest first,
+  `LIMIT` 200, one prompt capped at `MAX_CHARS`; `appended` (a repeat of the last one is kept once, blank
+  dropped, the oldest fall off) is pure so a test can check it; `load` / `add` — `add` holds `file_lock`
+  around its read and write (several windows write the same file) and writes with `atomic_write`. A
+  missing or broken file is an empty history.
+- `ui/prompt.py`: `PromptBox.past` (the prompts ↑ recalls; not `history`, which is Textual's own undo
+  history of the box — the first try shadowed it and `TextArea._watch_has_focus` raised `'list' object has
+  no attribute 'checkpoint'`), `remember(text)` and `_recall(up)`. ↑ outside the "/" menu recalls only on
+  the **first** line of the box, ↓ only on the **last**, so a multi-line prompt keeps ↑ ↓ for moving in
+  its text; from the prompt ↓ past the newest gives back what was being typed (`_draft`), and any other
+  key (or setting `.value`, or a paste) stops browsing. Nothing before the first prompt: the key is still
+  used, so the cursor does not move either. While the "/" menu is open ↑ ↓ still move in it.
+- `ui/app.py`: `_remember_prompt` in `on_prompt_box_submitted` (every prompt sent from the box, including
+  `/command` and `!shell`, but not an approval's y / n / a and not a question's answer) adds it to the box
+  and to the file (an `OSError` there is shown as a row, never stops the prompt: the box still recalls it);
+  `_load_prompt_history`, called once from `ui/boot.py:_after_ready` (the box is not rebuilt by `/reload`,
+  `/project`, `/resume` or `/clear`, so its list stays what it is).
+- **Verified:** `tests/test_prompt.py`: `test_prompt_history_keeps_texts_once_and_caps_them` (dedupe, trim,
+  cap at 200, a blank adds nothing, a broken file reads as `[]`);
+  `test_up_and_down_recall_the_prompts_sent` (two prompts sent through the real app, ↑ ↑ ↑ ↓ ↓, a draft
+  restored, ↑ inside a two-line prompt moves the cursor at (0,3), the "/" menu keeps ↑, the file holds
+  both) and `test_the_prompts_of_the_last_window_can_be_recalled_at_start`. `pytest tests/test_prompt.py
+  -q` 9 passed (the two newest guard the crash: `test_prompt_box_does_not_shadow_a_textual_attribute`
+  compares PromptBox's own names with `vars(TextArea())` — the instance's, which
+  `test_app_does_not_shadow_textual_names` cannot see, since it reads class attributes and
+  `TextArea.history` is set in `__init__`; `test_the_prompt_keeps_textuals_own_undo_history` checks
+  that after a focus `prompt.history` is still an `EditHistory` and `past` its own list. The guard
+  bites: a copy of `prompt.py` with the recall list named `history` again fails it, `clashes ==
+  ['history']`); `pytest tests/test_prompt.py tests/test_tui.py tests/test_command_menu.py
+  tests/test_copy_paste.py -q` 30 passed; whole suite `pytest -q`: **501 passed, 6 failed, 1 skipped** —
+  the 6 are the environmental ones that also fail on a clean HEAD (config_get sources, model catalog,
+  kit plugin tabs, mcp, parts, wiki gates).
+- **Docs:** MANUAL §2 (`prompt_history.json` in the SOPHIE folder), §7 (the ↑ ↓ row); `ui/prompt.py`,
+  `ui/app.py` and `ui/commands.py` (the `/help` keys line); wiki `how-to-develop/architecture` (ui row) and
+  `how-it-works/turn-lifecycle` (the prompt's keys); wiki `how-to-develop/lessons-learned` (a row for the
+  shadowed `history`: the instance-level name clash, and the two tests) and `how-to-develop/testing`
+  (`test_prompt.py`'s new checks).
+- **Next:** nothing; `/upgrade` picks it up.
+
 ## 2027-01-01 — v0.48.8: the host-path tests read the same on Linux
 
 - **Why:** CI was red on `ubuntu-latest` at v0.48.6 and v0.48.7: `tests/test_paths.py` (v0.48.3) fed a POSIX `tmp_path`
