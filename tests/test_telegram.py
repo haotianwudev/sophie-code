@@ -526,12 +526,15 @@ def test_a_second_poller_is_not_started_while_the_first_one_is_still_polling():
     poller.stop()  # twice is fine
 
 
-def test_a_409_is_reported_once_and_retried_slowly():
+def test_a_409_is_reported_once_and_retried_slowly(monkeypatch):
     """Another program polling the bot must not make our loop hammer getUpdates every 3 s (which keeps the conflict
-    going): one message to the user, then a long wait before trying again."""
+    going): one message to the user, then a long wait before trying again. A 409 inside the grace is quieter than
+    that, see the test below."""
     import time
 
-    from sophie_code.telegram import RemotePoller, TelegramError
+    from sophie_code import telegram
+
+    monkeypatch.setattr(telegram, "GRACE_S", 0.0)  # no restart grace: the first 409 is already a real conflict
 
     class ConflictAPI:
         def __init__(self):
@@ -539,13 +542,46 @@ def test_a_409_is_reported_once_and_retried_slowly():
 
         def get_updates(self, offset, timeout=15):
             self.calls.append(time.monotonic())
-            raise TelegramError("HTTPStatusError: 409 Conflict", status=409)
+            raise telegram.TelegramError("HTTPStatusError: 409 Conflict", status=409)
 
     api = ConflictAPI()
     errors = []
-    poller = RemotePoller(api, on_update=lambda u: None, on_error=errors.append)
+    poller = telegram.RemotePoller(api, on_update=lambda u: None, on_error=errors.append)
     poller.start()
-    time.sleep(0.3)  # it has failed once and is now waiting 30 s
+    time.sleep(0.4)  # it has failed once and is now waiting 30 s
     poller.stop()
     assert len(api.calls) == 1 and len(errors) == 1
     assert getattr(errors[0], "status", None) == 409
+
+
+def test_a_409_right_after_a_restart_is_silent_and_polling_carries_on(monkeypatch):
+    """A restart (/upgrade, /restart) starts the new process while the old one's last getUpdates may still be open at
+    Telegram, which answers 409 for a few seconds. That overlap must not show 'remote poll error: 409' in the window
+    (it went into the conversation once, 2027-01-01): it is retried quietly, and the messages arrive as soon as the
+    old poll ends."""
+    import time
+
+    from sophie_code import telegram
+
+    monkeypatch.setattr(telegram, "GRACE_S", 1.0)
+
+    class RestartAPI:
+        def __init__(self):
+            self.calls = 0
+
+        def get_updates(self, offset, timeout=15):
+            self.calls += 1
+            if time.monotonic() < self.until:
+                raise telegram.TelegramError("HTTPStatusError: 409 Conflict", status=409)
+            return [{"update_id": 7, "message": {"text": "hi"}}] if self.calls == self.last else []
+
+    api = RestartAPI()
+    api.until = time.monotonic() + 0.8   # the old poll lingers a moment
+    api.last = 2
+    got, errors = [], []
+    poller = telegram.RemotePoller(api, on_update=got.append, on_error=errors.append)
+    poller.start()
+    time.sleep(2.5)  # 409s retried quietly (2 s apart), then the update came back
+    poller.stop()
+    assert errors == []                     # the overlap was never reported
+    assert api.calls >= 2 and [u["update_id"] for u in got] == [7]  # the message still arrived

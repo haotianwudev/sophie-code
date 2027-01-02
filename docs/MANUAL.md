@@ -972,6 +972,9 @@ No open ports or VPN needed — SOPHIE includes a lightweight Telegram bridge us
   asks something, she answers in a few sentences before going on, and that reply comes to the phone. `/status` says the
   same at any time. If the task is interrupted, fails or ends without an answer, the phone is told.
 - **Threads sync** with desktop via `threads.sqlite` (`/resume`, `/new`, `/mode`, `/status`, `/upgrade`, `/wiki`).
+- **After `/upgrade`** the restarting window's last poll may still be open at Telegram for a few seconds, so the new
+  poller gets a `409 Conflict` once or twice. That overlap is retried quietly for up to 30 s and is not shown; a conflict
+  that lasts longer (another program is polling the same bot) is reported once in the window and retried every 30 s.
 - Anyone other than `SOPHIE_TELEGRAM_USER_ID` is silently ignored.
 
 ## 16. When something goes wrong

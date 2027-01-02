@@ -4,6 +4,29 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.10: a Telegram 409 in the first seconds after a restart is retried quietly, never shown
+
+- **Why:** the user pasted the window's error after `/upgrade` to v0.48.8 and asked to fix it:
+  `remote poll error: TelegramError: HTTPStatusError: Client error '409 Conflict' for url
+  'https://api.telegram.org/bot<token>/getUpdates'`. Cause found in the data: a restart starts the new process while the
+  old process's last long poll (15 s) may still be open at Telegram, and Telegram answers 409 to the first getUpdates
+  that arrives beside it (`threads.sqlite`: the note lands at the start of the conversation after each `/upgrade`, 16:01
+  and 19:11 on 2027-01-01, and stayed in the conversation across the restart). No second SOPHIE was polling: the OS lock
+  was held by the window that owns the bot, and `getUpdates(timeout=0)` answered 200. The same note also came in the
+  morning after the 07:35 `/upgrade` (the other thread).
+- `telegram.py`: `RemotePoller._loop` counts a 409 within `GRACE_S` (30 s from the loop's start) as that overlap —
+  retried after 2 s, never reported, no message lost (Telegram keeps undelivered updates). A 409 after the grace is
+  another poller holding the bot and is reported **once**, then retried after 30 s, as before (`_said_conflict`).
+- **What was tried and reverted:** stopping the poller on the window's unmount (`on_unmount` -> `stop_remote`). It cut
+  the overlap but broke `test_sophie_attaches_telegram_herself_and_the_answer_reaches_the_phone`, which asserts the
+  poller is still alive after the TUI closes (a closed app in a test is not a dead process), and a window that closes
+  for good should not hand the bot to whatever else is running. The grace alone fixes what the user saw.
+- **Verified:** `tests/test_telegram.py` 23 passed; `test_a_409_is_reported_once_and_retried_slowly` (grace 0: one call,
+  one message) and new `test_a_409_right_after_a_restart_is_silent_and_polling_carries_on` (grace 1 s: silent retries
+  while the old poll lingers, then the update arrives). `uvx ruff check --select F` clean on the changed files.
+- **Docs:** MANUAL section 15, the "After /upgrade" bullet; wiki `how-it-works/telegram`.
+- **Next:** the 409 the user saw needs no action; the next `/upgrade` should show no `remote poll error` line.
+
 ## 2027-01-01 — Wiki viewer: sortable page list, defaulting to file change time
 
 - **Why:** the user's ask: "for wiki viewer, we should be able to sort and default sort is file change time".

@@ -55,6 +55,8 @@ from sophie_code.telegram_format import fenced, plain, render
 
 MAX_MSG_LEN = 3900  # safely under Telegram's 4096-char limit
 LOCK_FILE = "telegram.lock"
+GRACE_S = 30.0  # a 409 in the first seconds of polling is a restart's overlap (the old process's last long poll), not
+                # another poller: retried quietly and never shown to the user
 
 
 _held: dict[str, Any] = {}   # home -> the open OS lock, while this process owns Telegram
@@ -113,6 +115,7 @@ class RemotePoller:
         self.on_error = on_error
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._started = 0.0   # when the loop began: 409s in its first GRACE_S seconds are a restart's overlap, quiet
         self._said_conflict = False
 
     def start(self) -> None:
@@ -147,6 +150,7 @@ class RemotePoller:
 
     def _loop(self) -> None:
         offset: int | None = None
+        self._started = time.monotonic()
         while not self._stop.is_set():
             try:
                 for upd in self.api.get_updates(offset, timeout=15):
@@ -159,8 +163,14 @@ class RemotePoller:
                 if self._stop.is_set():
                     return
                 if getattr(exc, "status", None) == 409:
-                    # Another program is polling this bot (a second window, or the standalone bridge). Retrying at
-                    # once makes the two cancel each other in a loop; say it once and try again in a while.
+                    # Telegram answers 409 while another getUpdates is still open on this bot. In the first seconds
+                    # after a restart (/upgrade, /restart) that is the previous process's last long poll, which ends
+                    # by itself: retry quietly, say nothing, and no message is lost (Telegram keeps the updates).
+                    # A conflict that outlasts the grace is another poller holding the bot: say it once, then wait,
+                    # so the two do not cancel each other in a loop.
+                    if time.monotonic() - self._started < GRACE_S:
+                        self._stop.wait(2.0)
+                        continue
                     if not self._said_conflict and self.on_error is not None:
                         self._said_conflict = True
                         self.on_error(exc)
