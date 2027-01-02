@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import dataclasses
 import random
-import re
 import shutil
 import subprocess
 import sys
@@ -167,6 +166,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         self.pick_command: str | None = None  # a numbered list was just shown: a bare number picks from it
         self.model_notes: list[str] = []  # what slash commands did, for the model's next turn (tell_model)
         self.after_turn: list[str] = []   # commands SOPHIE asked to run when her turn ends (command_run)
+        self.pending_handoff: tuple[str, str, Path] | None = None  # (plan, title, path) for a fresh session after this turn
         self._model_pending: list | None = None   # background work of a command SOPHIE is running now
         self._cmd_out: list[str] | None = None  # what the running command prints (core/transcript.py)
         self._cmd_row: tuple | None = None       # (row id, command) of that command, for its later output
@@ -407,6 +407,38 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
     def run_after_turn(self, line: str) -> None:
         """For command_run: a command that switches the model, conversation or project waits for the turn."""
         self.after_turn.append(line)
+
+    def queue_handoff(self, plan: str, title: str = "") -> Path:
+        """For handoff_to_new_session: save the plan now and start a fresh session when this turn ends."""
+        from sophie_code.tools.plan import save_plan_file
+
+        path = save_plan_file(
+            self.agent.settings.plans_dir,
+            plan,
+            thread_id=self.thread_id,
+            cwd=self.agent.cwd,
+            title=title,
+        )
+        self.pending_handoff = (plan, title, path)
+        return path
+
+    def _start_handoff(self, plan: str, title: str, path: Path) -> None:
+        """Start a fresh session and immediately submit the saved plan to it."""
+        from sophie_code.tools.plan import handoff_prompt
+
+        clean_title = title.strip()[:80]
+        label = clean_title or next((ln.strip("# ").strip() for ln in plan.splitlines() if ln.strip()), "plan")
+        prompt = handoff_prompt(plan, path)
+        self.model_notes = []  # old-session notes do not belong in the fresh session
+
+        def go() -> None:
+            if clean_title:
+                titles.set_title(self.checkpointer, self.thread_id, clean_title, 0, manual=True)
+                self._show_title(clean_title)
+            self.info(f"  new session from plan → {path}")
+            self.submit(prompt, shown=f"[plan handoff] {label}")
+
+        self.new_thread(go)
 
     def _run_after_turn(self) -> None:
         lines, self.after_turn = self.after_turn, []
@@ -893,13 +925,11 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self.info("interrupting…", "error")
 
     def _save_plan(self, req: dict) -> None:
+        from sophie_code.tools.plan import save_plan_file
+
         plan = next((r.get("args", {}).get("plan", "") for r in req.get("action_requests", [])
                      if r["name"] == "exit_plan_mode"), "")
-        first = next((ln.strip("# ").strip() for ln in plan.splitlines() if ln.strip()), "plan")
-        slug = re.sub(r"[^a-z0-9]+", "-", first.lower()).strip("-")[:50] or "plan"
-        path = self.agent.settings.plans_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"<!-- thread {self.thread_id} · cwd {self.agent.cwd} -->\n\n{plan}\n", encoding="utf-8")
+        path = save_plan_file(self.agent.settings.plans_dir, plan, thread_id=self.thread_id, cwd=self.agent.cwd)
         self.info(f"  plan saved → {path}")
 
     @guarded("key")
@@ -950,14 +980,15 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
         if self.pending is None or self.question is not None:
             return
         n = len(self.pending.get("action_requests", []))
-        approving_plan = any(r["name"] == "exit_plan_mode" for r in self.pending.get("action_requests", []))
+        names = {r["name"] for r in self.pending.get("action_requests", [])}
+        approving_plan = bool(names & {"exit_plan_mode", "handoff_to_new_session"})
         if kind == "auto" and self.mode == "plan" and not approving_plan:
             kind = "approve"  # in plan mode only an approved plan may leave plan mode
         elif kind == "auto":
             self.mode, kind = "auto", "approve"
         elif kind == "approve" and approving_plan:
             self.mode = "ask"  # the plan is approved: leave plan mode, keep asking before edits
-        if kind == "approve" and approving_plan:
+        if kind == "approve" and "exit_plan_mode" in names:
             self._save_plan(self.pending)
         self._status()
         if self.approval_widget is not None:
@@ -1194,6 +1225,7 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             return
         if self.cancel:
             self.after_turn = []
+            self.pending_handoff = None
             self.info("interrupted")
             self._remote_notice("SOPHIE was interrupted; nothing more comes from that task.")
             self._mail_end("interrupted")
@@ -1204,6 +1236,15 @@ class SophieApp(AskMixin, BootMixin, CopyMixin, TalkMixin, RecoveryMixin, Remote
             self.recover_tries = 0  # a turn that finished cleanly ends any recovery streak
             self._put_away_todos()
             self._mail_end("done")
+            if self.pending_handoff is not None:
+                self._remote_answer_last()
+                self.retitle()
+                self.autosave_project()
+                plan, title, path = self.pending_handoff
+                self.pending_handoff = None
+                self._start_handoff(plan, title, path)
+                self._status()
+                return
             if self.after_turn:  # commands SOPHIE asked for (switch model, conversation, project)
                 self._remote_answer_last()
                 self.retitle()

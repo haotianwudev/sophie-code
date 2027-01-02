@@ -4,7 +4,7 @@ deepagents already gives: ls, read_file, write_file, edit_file, glob, grep, exec
 and task (subagents). `write_todos` comes from core/progress.py. SOPHIE adds:
 
     web.py        web_search (backend registry), web_fetch
-    plan.py       exit_plan_mode
+    plan.py       exit_plan_mode, handoff_to_new_session
     ask.py        ask_user: a question to the user; the run pauses for the answer (added when there is a checkpointer)
     files.py      read_document, view_image  (per session: need the workspace and model)
     sql.py        sql_query, read-only SQL on SQLite files  (per session)
@@ -19,10 +19,10 @@ more through Plugin.tools.
 
 from sophie_code.tools.ask import ask_user
 from sophie_code.tools.files import IMAGE_TYPES, make_file_tools, resolve_path
-from sophie_code.tools.plan import exit_plan_mode
+from sophie_code.tools.plan import exit_plan_mode, handoff_to_new_session
 from sophie_code.tools.web import web_fetch, web_search
 
-DEFAULT_TOOLS = [web_search, web_fetch, exit_plan_mode]
+DEFAULT_TOOLS = [web_search, web_fetch, exit_plan_mode, handoff_to_new_session]
 
 
 def make_workspace_tools(cwd, llm, settings=None, local_model: bool = True) -> list:

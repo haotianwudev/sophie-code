@@ -22,6 +22,7 @@ NEVER = {
     "/mode": "permission modes are the user's choice", "/plan": "permission modes are the user's choice",
     "/init": "write AGENTS.md directly with the file tools", "/remember": "write memory directly",
     "/btw": "a side question is for the user",
+    "/handoff": "use handoff_to_new_session", "/fresh": "use handoff_to_new_session",
 }
 READ = {"/help", "/skills", "/agents", "/plugins", "/mcp", "/tokens", "/wiki"}
 AFTER = {"/clear", "/reload", "/upgrade", "/restart"}

@@ -236,6 +236,9 @@ def format_approval(req: dict) -> str:
             parts.append(f"run `{args.get('command', '')}`")
         elif name == "exit_plan_mode":
             parts += ["**Plan:**", _cut_note(str(args.get("plan", "")), 12000)]
+        elif name == "handoff_to_new_session":
+            heading = f"**Plan → New Session ({args['title']}):**" if args.get("title") else "**Plan → New Session:**"
+            parts += [heading, _cut_note(str(args.get("plan", "")), 12000)]
         else:
             parts += [f"`{name}`", fenced(_cut_note(json.dumps(args, indent=1, ensure_ascii=False)), "json")]
     return "\n\n".join(parts)
@@ -273,7 +276,7 @@ def asked(data: str, q: Question) -> str | None:
 
 
 def approval_keyboard(req: dict) -> dict:
-    is_plan = any(r.get("name") == "exit_plan_mode" for r in req.get("action_requests", []))
+    is_plan = any(r.get("name") in ("exit_plan_mode", "handoff_to_new_session") for r in req.get("action_requests", []))
     if is_plan:
         row = [
             {"text": "Approve (ask)", "callback_data": "approve"},
@@ -454,7 +457,7 @@ class TelegramBridge:
             return
         req = self.pending
         n = len(req.get("action_requests", []))
-        approving_plan = any(r.get("name") == "exit_plan_mode" for r in req.get("action_requests", []))
+        approving_plan = any(r.get("name") in ("exit_plan_mode", "handoff_to_new_session") for r in req.get("action_requests", []))
         if kind == "auto" and self.mode == "plan" and not approving_plan:
             kind = "approve"
         elif kind == "auto":

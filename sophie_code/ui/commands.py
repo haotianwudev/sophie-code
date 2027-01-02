@@ -297,6 +297,19 @@ def _plan(app, arg):
     app.submit(arg)
 
 
+@command("/handoff", "[task]",
+         "plan a new task (or wrap up the current one) and start a fresh session to keep context light",
+         aliases=("/fresh",), group="Modes & planning")
+def _handoff(app, arg):
+    from sophie_code.tools.plan import HANDOFF_CURRENT_TASK, HANDOFF_NEW_TASK
+
+    task = arg.strip()
+    if task:
+        app.submit(HANDOFF_NEW_TASK.format(task=task), shown=f"/handoff {task}")
+    else:
+        app.submit(HANDOFF_CURRENT_TASK, shown="/handoff")
+
+
 @command("/init", "", "write an AGENTS.md for this project", group="Project & knowledge")
 def _init(app, arg):
     app.submit(INIT_PROMPT, shown="/init")

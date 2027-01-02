@@ -258,6 +258,13 @@ Shift+Tab cycles the modes. The current one shows at the left of the status bar.
 
 Approved plans are saved in `~/sophie-code-cache/plans/`.
 
+**Planning a new task in a fresh session (`/handoff`).**
+When a new task comes in during a busy conversation, `/handoff <task>` (alias `/fresh`; or bare `/handoff` to
+wrap up the current task) asks SOPHIE to research read-only, write a concrete Markdown plan, save it under
+`~/sophie-code-cache/plans/`, and call `handoff_to_new_session`. Once approved (or automatically in `auto` mode),
+SOPHIE finishes the current turn, starts a brand-new session with a clean context, and begins carrying out the
+plan there. SOPHIE can also call `handoff_to_new_session` on her own when a new task arrives mid-conversation.
+
 ## 7. Keys and commands
 
 | Key | Action |
@@ -296,6 +303,7 @@ commands included):
 | `/rename [title]` | name this conversation; with no title, SOPHIE summarises it now |
 | `/copy`, `/copy code\|me\|all` | copy SOPHIE's last answer as Markdown; or only its code blocks, your own last message, or the whole conversation |
 | `/plan [task]` | plan mode (§6) |
+| `/handoff [task]` (`/fresh`) | plan a new task (or wrap up the current one) and start a fresh session to keep context light (§6) |
 | `/mode` | cycle modes (same as Shift+Tab) |
 | `/skills`, `/skills <n or name>` | the skill folders (with how many skills each holds), then every skill numbered, folder by folder; or show one |
 | `/<skill-name> [args]` | run a skill now, e.g. `/review HEAD~1` |

@@ -60,11 +60,18 @@ def approval_widget(req: dict) -> Static:
         elif name == "exit_plan_mode":
             parts.append(Text("Plan", style="bold cyan"))
             parts.append(RichMarkdown(str(args.get("plan", ""))))
+        elif name == "handoff_to_new_session":
+            heading = f"Plan → New Session: {args['title']}" if args.get("title") else "Plan → New Session"
+            parts.append(Text(heading, style="bold cyan"))
+            parts.append(RichMarkdown(str(args.get("plan", ""))))
         else:
             parts.append(Text(f"{name} {json.dumps(args)[:400]}"))
     w = Static(Group(*parts), classes="approval")
     w.copy_text = "\n\n".join(copy_text(r["name"], r.get("args", {})) for r in req.get("action_requests", []))
-    if any(r["name"] == "exit_plan_mode" for r in req.get("action_requests", [])):
+    names = {r["name"] for r in req.get("action_requests", [])}
+    if "handoff_to_new_session" in names:
+        w.border_title = r"Approve this plan & start a new session?  \[y] yes, ask before edits  \[a] yes, auto-approve  \[n] keep planning"
+    elif "exit_plan_mode" in names:
         w.border_title = r"Approve this plan?  \[y] yes, ask before edits  \[a] yes, auto-approve  \[n] keep planning"
     else:
         w.border_title = r"Approve?  \[y] yes  \[n] no  \[a] yes + auto-approve from now on"

@@ -4,6 +4,18 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.12: `/handoff` and `handoff_to_new_session`: plan a new task and start a fresh session to keep context light
+
+- **Why:** the user's ask: when a new task arrives, SOPHIE should know how to make a plan and start a fresh session to work on it so context stays light, via both a `/` command and her own tool.
+- `tools/plan.py`: added `save_plan_file`, `handoff_prompt`, `HANDOFF_NEW_TASK` / `HANDOFF_CURRENT_TASK`, and the `handoff_to_new_session(plan, title="")` tool (registered in `tools/__init__.py:DEFAULT_TOOLS` and `core/agent.py:APPROVAL_TOOLS`, not `PLAN_BLOCKED`).
+- `ui/commands.py` & `core/command_bridge.py`: added `/handoff [task]` (alias `/fresh`) under `Modes & planning`; marked `never` in `command_bridge.py` (`use handoff_to_new_session`).
+- `ui/app.py`, `ui/approvals.py`, `telegram.py`: added `queue_handoff` / `_start_handoff` (runs at `_finish` after the current turn ends, clears old context via `new_thread`, names the new thread when a title is given, and automatically submits the saved plan), plan approval rendering for TUI and Telegram, and shared `save_plan_file` in `_save_plan`.
+- `core/prompts.py`: added guidance in `CODING` (and `PLAN_REMINDER`) so SOPHIE proactively plans and calls `handoff_to_new_session` when a new distinct task arrives in a conversation with earlier work.
+- **Verified:** `tests/test_handoff.py` (5 tests covering registration/bridge/prompt, helpers & no-window fallback, LLM-initiated handoff in `ask` mode, `/handoff` in `auto` mode, `/fresh` in `plan` mode, and TUI/Telegram approval formatting); `uv run pytest tests/test_handoff.py tests/test_tui.py tests/test_command_tools.py tests/test_telegram.py tests/test_structure.py tests/test_wiki_viewer.py -q`; `uvx ruff check --select F` clean on all touched files.
+- **Docs:** `docs/MANUAL.md` §6 & §7, wiki `how-it-works/commands-and-notes`.
+- **Next:** nothing.
+
+
 ## 2027-01-01 — v0.48.11: a project's studies run side by side, and its page opens with a Studies card
 
 - **Why:** the user's asks. First: "I cannot see study 1" (starting a second study folded the first away and wiped its step times).
