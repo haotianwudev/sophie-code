@@ -428,14 +428,55 @@ def test_a_second_study_needs_its_own_step_results(home, tmp_path):
     assert not say(step=2).startswith("Error")
     assert "its step-results-2 page lacks: Step 2" in say(step=3)
     ps.update("idea", step=3)
-    # Viewer sections include the active study plus collapsed tables for earlier studies (newest first).
+    # The page: a studies card, the study in focus, then the other one; study 1 is open (at step 3), so it is not folded away.
     secs = views.project_payload(home, "idea", research.wikis(settings, tmp_path))["sections"]
-    assert [s["id"] for s in secs] == ["steps", "steps-study-1"]
-    assert secs[1]["collapsed"] is True and secs[1]["title"] == "Earlier research steps (study 1)"
-    assert [r[0] for r in secs[1]["rows"]] == [str(n) for n in range(1, 10)]
+    assert [s["id"] for s in secs] == ["studies", "steps", "steps-study-1"]
+    one, two = secs[0]["rows"]
+    assert secs[0]["kind"] == "table" and one[:3] == ["Study 1", "open", "step 3 of 10"] and two[:3] == ["Study 2", "in focus", "step 3 of 10"]
+    assert one[3] != "–" and one[5]["href"].endswith("idea-step-results")
+    assert not secs[2].get("collapsed") and "study 1, open" in secs[2]["title"] and secs[2]["rows"][0][3] == "found 1"
     from sophie_code.extensions.viewer import COMMON_JS
     assert "s.collapsed" in COMMON_JS
     assert any("step-results-2 page lacks: Step 2" in a for a, _ in check.project_gaps(ps.get("idea"), pages()))
+
+
+def test_studies_run_side_by_side(home, tmp_path):
+    from sophie_code.projects import plugin, research_cli, steps
+
+    ps, settings, say, save = _research(home, tmp_path)
+    pages = lambda: research.pages_by_project(research.wikis(settings, tmp_path))["idea"]  # noqa: E731
+    say(area="options")
+    save("plan", PLAN)
+    save("step-results", RESULTS(1, 2))
+    assert not say(step=3).startswith("Error")
+    first = dict(ps.get("idea").reached)
+    say(step=1)  # a second study starts; the first waits at step 3, its times kept
+    p = ps.get("idea")
+    assert (p.study, p.step) == (2, 1) and p.other_studies["1"]["step"] == 3 and p.other_studies["1"]["reached"] == first
+    assert "Other studies wait, side by side: study 1 at step 3" in plugin.step_text(p, pages())
+    save("step-results-2", RESULTS(1))
+    assert not say(step=2).startswith("Error")
+
+    assert say(study=9).startswith("Error: there is no study 9")
+    assert say(study=1, step=1).startswith("Error")  # an existing study, or a new one: not both
+    assert not say(study=1).startswith("Error")  # study 1 into focus, where it was; study 2 waits at step 2
+    p = ps.get("idea")
+    assert (p.study, p.step, p.reached) == (1, 3, first) and p.other_studies["2"]["step"] == 2
+    refused = say(step=4)  # the gates are study 1's own: its page lacks Step 3
+    assert refused.startswith("Error") and "Step 3" in refused and ps.get("idea").step == 3
+    save("step-results", RESULTS(1, 2, 3))
+    assert not say(step=4).startswith("Error") and ps.get("idea").other_studies["2"]["step"] == 2  # the other is untouched
+
+    # a waiting study's gaps are in the check, named by its number
+    ps.update("idea", other_studies={"2": {**ps.get("idea").other_studies["2"], "step": 3}})
+    assert any(a.startswith("study 2:") and "Step 2" in a for a, _ in check.project_gaps(ps.get("idea"), pages()))
+    assert steps.next_study(ps.get("idea"), pages()) == 3  # a new one never takes a number that is there
+
+    # from the shell: --study brings a study into focus, and the reply names the shell command
+    code, out = research_cli.run(["update", "idea", "--study", "2"], settings, tmp_path)
+    assert code == 0 and ps.get("idea").study == 2
+    code, out = research_cli.run(["status", "idea"], settings, tmp_path)
+    assert "study 1 at step 4" in out and "`sophie research update idea --study n`" in out
 
 
 def test_a_study_is_counted_once_and_never_gets_a_page_that_is_there(home, tmp_path):

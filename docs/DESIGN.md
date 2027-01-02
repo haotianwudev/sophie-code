@@ -58,7 +58,10 @@ real mistake or a decision the user made; the details are in the sections named.
    (`study_gate`) and at step 5 until the stop-or-go rule is saved. That rule is recorded (`Project.bars`) and cannot change once the result is in;
    runs made before it are counted and shown, not blocked. **Every step from 1 to 8 writes down its result** (the user's call, 2026-12-29): a section with result,
    decision and where the detail is on the project's one `step-results` page, or the next step is refused; the project's page shows them.
-   A new study (step 1 again) has its own page, `step-results-2` (`Project.study`), and an earlier study's page does not count for it. A research project
+   A new study (step 1 again) has its own page, `step-results-2` (`Project.study`), and an earlier study's page does not count for it.
+   **Studies run side by side** (the user's call, 2027-01-01): one is in focus (`study`, `step`, `reached`), the others wait as they were in
+   `Project.other_studies`, times included; `project_update(study=n)` (`sophie research update --study n`) brings one into focus, the gates are its own, and the
+   check lists a waiting study's gaps by its number. The project's page opens with a Studies card (in focus, open or done, result, page: `steps.studies_section`). A research project
    created since that day at step 0 is a gap in the check (`HELD_FROM`). The prompt, `/project check` and the project's page read the same table. Older projects have step 0 and are not held to it.
    **A closed project says why its result differs from the papers** (the user's call, 2026-12-30): its conclusions page has a section
    `Why it differs from the papers` (`research.PAPERS_SECTION`), or `project_update(state="closed")` refuses and the check names the gap.

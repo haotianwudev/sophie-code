@@ -5,9 +5,9 @@ SOPHIE: a step is refused until the earlier ones have left their wiki pages, the
 saved and cannot change once the result is in, and a study tool's `study_gate` sees the same step. No model is needed.
 
     sophie research status <project>              the brief SOPHIE gets: step, what it leaves, what is still missing
-    sophie research step <project> <n>            move to step n (refused, exit 1, while an earlier step lacks its pages)
+    sophie research step <project> <n> [--study N] move to step n (refused, exit 1, while an earlier step lacks its pages)
     sophie research save <project> <topic> --title T --summary S --body FILE|-   a research page in the user's wiki
-    sophie research update <project> [--area A] [--state S] [--outcome O] [--monitor ID ...]
+    sophie research update <project> [--area A] [--state S] [--outcome O] [--monitor ID ...] [--study N]
     sophie research progress <project> --summary S [--done X ...] [--next X ...] [--notes N]
     sophie research check                         every research project's gaps (`/project check`)
 
@@ -32,6 +32,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("step", help="move the project to step n (gated as project_update(step=n))")
     s.add_argument("project")
     s.add_argument("n", type=int)
+    s.add_argument("--study", type=int, default=0, help="the study to move (studies run side by side; default: the one in focus)")
     s = sub.add_parser("save", help="save a research page in the user's wiki (as project_research_save)")
     s.add_argument("project")
     s.add_argument("topic", help="plan, simple-test, methods, step-results, conclusions, second-opinion, or a name")
@@ -47,6 +48,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--state", default="")
     s.add_argument("--outcome", default="")
     s.add_argument("--monitor", action="append", default=None, help="a strategy id on the Monitor tab (repeatable; the whole list)")
+    s.add_argument("--study", type=int, default=0, help="bring study n into focus: step, save and the gates act on it")
     s = sub.add_parser("progress", help="append to the project's PROGRESS.md (as project_progress)")
     s.add_argument("project")
     s.add_argument("--summary", required=True)
@@ -77,9 +79,10 @@ def run(argv, settings, cwd: Path) -> tuple[int, str]:
         return 0, header(settings, p.slug) + for_shell(plugin.build_prompt(store, p.slug, settings, cwd), p.slug)
     tools = {t.name: t for t in plugin.make_tools(store, p.slug, settings, cwd)}
     if args.cmd == "step":
-        out = tools["project_update"].invoke({"step": args.n})
+        out = tools["project_update"].invoke({"step": args.n, "study": args.study})
     elif args.cmd == "update":
-        out = tools["project_update"].invoke({"area": args.area, "state": args.state, "outcome": args.outcome, "monitors": args.monitor})
+        out = tools["project_update"].invoke({"area": args.area, "state": args.state, "outcome": args.outcome, "monitors": args.monitor,
+                                              "study": args.study})
     elif args.cmd == "progress":
         out = tools["project_progress"].invoke({"summary": args.summary, "done": args.done, "next_steps": args.next_steps, "notes": args.notes})
     else:  # save
@@ -92,6 +95,7 @@ def run(argv, settings, cwd: Path) -> tuple[int, str]:
 def for_shell(text: str, slug: str) -> str:
     """The tools' replies name SOPHIE's tools; another agent runs these commands instead."""
     text = re.sub(r"project_update\(step=(\d+)\)", rf"`sophie research step {slug} \1`", text)
+    text = re.sub(r"project_update\(study=(\w+)\)", rf"`sophie research update {slug} --study \1`", text)
     text = re.sub(r"project_research_save\(topic='([\w-]+)'\)", rf"`sophie research save {slug} \1`", text)
     return re.sub(r"project_update\(state='(\w+)', outcome=\.\.\.\)", rf"`sophie research update {slug} --state \1 --outcome ...`", text)
 

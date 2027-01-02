@@ -4,6 +4,28 @@ Newest first. Each entry says what changed, how it was verified, and what is nex
 every change that ships adds an entry here in the same commit (see AGENTS.md).
 
 
+## 2027-01-01 — v0.48.11: a project's studies run side by side, and its page opens with a Studies card
+
+- **Why:** the user's asks. First: "I cannot see study 1" (starting a second study folded the first away and wiped its step times).
+  Then: "we can have multiple study for this project, update viewer and research steps to handle that". They chose side by side over one at a time.
+- `projects/store.py`: `Project.other_studies` keeps every study but the one in focus as it was left (`{n: {step, reached, outcome, left}}`).
+  `update(study=n)` parks the focus and picks n up; a new number starts fresh times. `reached` no longer starts over on a switch.
+- `projects/plugin.py`: `project_update(study=n)`:
+  - it refuses a study that is not there, and `study=` together with `step=1`;
+  - it gates `step=` on that study's own step and step-results page;
+  - `step_text` names the studies that wait ("Other studies wait, side by side: study 1 at step 3; project_update(study=n) ...").
+- `projects/steps.py`:
+  - `studies_section`: a `table` section at the top of the project's page, one line per study: in focus, open or done; reached; when; result; step-results link. A finished study's result is its kept result line, else its Step 8 or 7 result; an open one's is its newest step.
+  - `earlier_sections`: an open study's step list shows unfolded; a finished one's folds.
+  - `section`: a study's own page's results win over another's.
+  - `next_study` never reuses a number that is parked.
+- `projects/check.py`: a waiting study's unmet steps are gaps named `study n: ...`. `research_cli.py`: `--study` on `step` and `update`; replies name `sophie research update <slug> --study n`.
+- **Verified:** `tests/test_research_projects.py::test_studies_run_side_by_side` (new: park, focus back, per-study gates, the other untouched, check by number, numbering, the shell flag). `test_a_second_study_needs_its_own_step_results` was extended with the card, the open-study section and each study's own results. Whole suite below.
+  Live: china-indicator-alpha's Study 1 record was rebuilt from its saved times through `ProjectStore.update(other_studies=...)`. Its payload now has `studies` (Study 1 done, step 10, result line; Study 2 in focus), `steps` and the folded `steps-study-1`.
+- **Docs:** DESIGN §0 5c, MANUAL (research steps), wiki `how-it-works/projects-and-progress`, `how-to-develop/projects-internals`, `research/rules`.
+- **Next:** a viewer already open keeps the old page until its SOPHIE restarts (`/upgrade`).
+
+
 ## 2027-01-01 — v0.48.10: a Telegram 409 in the first seconds after a restart is retried quietly, never shown
 
 - **Why:** the user pasted the window's error after `/upgrade` to v0.48.8 and asked to fix it:

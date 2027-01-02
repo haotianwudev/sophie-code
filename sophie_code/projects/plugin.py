@@ -61,7 +61,10 @@ def step_text(p, pages: list[dict], has_wiki: bool = True) -> str:
     s, gone = steps.STEPS[p.step - 1], steps.lacking(pages, p.step, p.study)
     if not has_wiki:
         return f"Research {steps.title(p.step)}. First: {NO_WIKI}."
-    again = f" This is study {p.study} of the project: its step results go on topic `{steps.results_topic(p.study)}`, not on an earlier study's page." if p.study > 1 else ""
+    again = f" This is study {p.study} of the project: its step results go on topic `{steps.results_topic(p.study)}`, not on another study's page." if p.study > 1 else ""
+    if waiting := steps.open_studies(p):
+        again += (" Other studies wait, side by side: " + ", ".join(f"study {n} at step {r['step']}" for n, r in sorted(waiting.items()))
+                  + f"; project_update(study=n) brings one into focus.")
     return (f"Research {steps.title(p.step)}.{again} Do: {s.do}. It leaves: {s.leaves}."
             + (" Still to write: " + "; ".join(f"{a} → {b}" for a, b in gone) + "." if gone else "")
             + (f" Its page is written: next, project_update(step={p.step + 1})." if not gone and steps.needs_of(p.step) else
@@ -174,19 +177,29 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
     @tool
     def project_update(description: str = "", add_skills: list[str] | None = None,
                        remove_skills: list[str] | None = None, area: str = "", state: str = "", outcome: str = "",
-                       monitors: list[str] | None = None, step: int = 0, clear: list[str] | None = None) -> str:
+                       monitors: list[str] | None = None, step: int = 0, study: int = 0, clear: list[str] | None = None) -> str:
         """Change this project's description, or its default skills (read at the start of every
         session). Skills are named as /skills lists them. For a research project also: area (options, factors,
         portfolio: which viewer tab shows its results), state (active, paper = rules frozen and followed forward,
         closed), outcome (one line: what came out of it so far) and monitors (the ids of its strategies on the
         viewer's Monitor tab; the whole list), step (1 to 10: where the research is; a step is refused until the
-        ones before it have left their wiki pages, and 1 starts a new study, with a step-results page of its own; setting the area of a new project starts at 1). An empty argument changes nothing; to empty a field, name it in
+        ones before it have left their wiki pages, and 1 starts a new study, with a step-results page of its own; setting the area of a new project starts at 1),
+        study (a project's studies run side by side: study=n brings study n into focus, so step= and the step gates act on it;
+        the others wait where they are). An empty argument changes nothing; to empty a field, name it in
         clear (description, area, outcome, monitors)."""
         fields = {"description": "description", "area": "kind", "outcome": "outcome", "monitors": "monitors"}
         if wrong := [c for c in clear or [] if c not in fields]:
             return f"Error: clear takes {', '.join(fields)}, not {', '.join(wrong)}"
         p = store.get(slug)
         kind = area.strip().lower() or p.kind
+        known_studies = {p.study, *map(int, p.other_studies or {})}
+        if study and study not in known_studies:
+            return (f"Error: there is no study {study}; its studies are {', '.join(map(str, sorted(known_studies)))}. "
+                    "step=1 starts a new one. Nothing was changed.")
+        if study and step == 1 and study != p.study:
+            return "Error: give study= to work on an existing study, or step=1 alone to start a new one, not both. Nothing was changed."
+        at = (p.step if not study or study == p.study else p.other_studies[str(study)].get("step", 0))  # where that study stands
+        on = study or p.study
         if step:
             if not 1 <= step <= len(steps.STEPS):
                 return f"Error: step is 1 to {len(steps.STEPS)}"
@@ -194,7 +207,7 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
                 return "Error: only research has steps: set its area too, project_update(area=..., step=1)"
             if step > 1 and not has_wiki():
                 return f"Error: {NO_WIKI}. Nothing was changed."
-            if step > p.step and (gone := steps.unmet(wiki_pages(), step, p.study)):
+            if step > at and (gone := steps.unmet(wiki_pages(), step, on)):
                 return (f"Error: not yet {steps.title(step)}. Earlier steps left undone: " + "; ".join(f"{a} → {b}" for a, b in gone)
                         + ". Nothing was changed.")
         if kind and not p.kind and not step and not p.step:
@@ -226,7 +239,7 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
             p = store.update(slug, **{"description": description.strip() or None, "skills": names, "kind": area.strip().lower() or None,
                                       "state": state.strip().lower() or None, "outcome": " ".join(outcome.split()) or None,
                                       "monitors": monitors, "step": step or None,
-                                      "study": steps.next_study(p, wiki_pages()) if step == 1 else None, **emptied})
+                                      "study": study or (steps.next_study(p, wiki_pages()) if step == 1 and not study else None), **emptied})
         except ProjectError as exc:
             return f"Error: {exc}"
         out = f"Project {slug}: default skills {', '.join(p.skills) or 'none'}."
@@ -234,8 +247,8 @@ def make_tools(store: ProjectStore, slug: str, settings, cwd) -> list:
             out += f" Area {p.kind}, {p.state}. Result: {p.outcome or 'not written yet (outcome=)'}."
         if to == "closed":
             out += " Tick off or drop what is left on your to-do list."
-        if step:
-            out += " " + step_text(p, wiki_pages(), has_wiki()) + steps.template(step, p.study)
+        if step or study:
+            out += " " + step_text(p, wiki_pages(), has_wiki()) + (steps.template(step, p.study) if step else "")
         elif new_area:
             out += " " + RESEARCH_START
         return out + (f" Not found (not added): {', '.join(missing)}." if missing else "")

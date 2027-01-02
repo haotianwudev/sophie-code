@@ -11,6 +11,8 @@ before 2026-12-28, and work that is not research) is not held to it.
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 
 from sophie_code.projects.research import METHODS_SECTIONS, PLAN_SECTIONS, RESULT_LINES, RESULT_STEPS, TEST_BAR, TEST_LINES
@@ -75,7 +77,7 @@ def next_study(p, pages: list[dict]) -> int:
     ended = p.state != "active" and any(x.get("results") for x in of_study(pages, p.study) if x["role"] == "results")
     if not (p.step > 1 or p.step == 1 and ended):
         return p.study
-    return max([p.study, *(x.get("study", 1) for x in pages if x["role"] == "results")]) + 1  # never a page that is there already
+    return max([p.study, *map(int, getattr(p, "other_studies", None) or {}), *(x.get("study", 1) for x in pages if x["role"] == "results")]) + 1  # never one that is there already
 
 
 def lacking(pages: list[dict], step: int, study: int = 1) -> list[tuple[str, str]]:
@@ -186,7 +188,8 @@ def section(p, pages: list[dict], home=None) -> dict | None:
     if not p.step:
         return None
     done, pages = p.state != "active", of_study(pages, p.study)
-    rows, found = [], {k: v for x in reversed(pages) for k, v in x.get("results", {}).items()}
+    # its own page's results win: study 1 also takes a page numbered by hand, but never over its own
+    rows, found = [], {k: v for x in sorted(reversed(pages), key=lambda x: x.get("study", 1) == p.study) for k, v in x.get("results", {}).items()}
     for n, s in enumerate(STEPS, 1):
         gone = lacking(pages, n, p.study) if n <= p.step else []
         state = "now" if n == p.step and not done else "later" if n > p.step else "missing" if gone else "done"
@@ -197,23 +200,69 @@ def section(p, pages: list[dict], home=None) -> dict | None:
     return {"id": "steps", "title": "Research steps" + (f" (study {p.study})" if p.study > 1 else ""), "kind": "steps", "rows": rows}
 
 
-def earlier_sections(p, pages: list[dict], home=None) -> list[dict]:
-    """Collapsible step-result tables for earlier studies (study < p.study), newest first, so reopening a project
-    never hides what prior studies found."""
-    if not p.step or p.study <= 1:
-        return []
-    by_study: dict[int, dict[str, str]] = {}
+def done_study(rec: dict) -> bool:
+    """A parked study that reached the last step: it is finished, not waiting."""
+    return rec.get("step", 0) >= len(STEPS)
+
+
+def open_studies(p) -> dict[int, dict]:
+    """The studies besides the one in focus that are still under way: {number: its record}."""
+    return {int(k): v for k, v in (getattr(p, "other_studies", None) or {}).items() if v.get("step") and not done_study(v)}
+
+
+def _said(pages: list[dict]) -> dict[int, dict]:
+    out: dict[int, dict] = {}
     for x in pages:
-        if x["role"] == "results" and x.get("results"):
-            st = x.get("study", 1)
-            if st < p.study:
-                by_study.setdefault(st, {}).update(x["results"])
+        if x["role"] == "results":
+            out.setdefault(x.get("study", 1), {"path": x["path"], "results": {}})["results"].update(x.get("results") or {})
+    return out
+
+
+def studies_section(p, pages: list[dict], home=None) -> dict | None:
+    """One line per study of a project with more than one, oldest first, above the steps: in focus, open or done, how far
+    it got, when, its result and its step-results page. Studies run side by side; none hides another."""
+    said, kept = _said(pages), p.other_studies or {}
+    numbers = sorted({p.study, *map(int, kept), *said})
+    if not p.step or len(numbers) <= 1:
+        return None
+    from sophie_code.core.text import clip
+
+    rows = []
+    for st in numbers:
+        focus, rec = st == p.study, kept.get(str(st), {})
+        got = said.get(st, {"path": "", "results": {}})
+        done = sorted(int(k.split()[1]) for k in got["results"] if k.split()[-1].isdigit())
+        step = p.step if focus else rec.get("step") or (done[-1] if done else 0)
+        state = "in focus" if focus else "done" if step >= len(STEPS) or (not rec and done) else "open"
+        when = sorted((p.reached if focus else rec.get("reached") or {}).values())
+        # a finished study's verdict is its second opinion or validation (step 9 is mostly "not used"); an open one's is its newest step
+        pick = ([n for n in (8, 7) if n in done] if state == "done" else []) or done[::-1]
+        last = re.sub(r"\*\*|`", "", got["results"].get(f"Step {pick[0]}", "")) if pick else ""
+        result = (rec.get("outcome") if state == "done" else "") or clip(" ".join(last.split()), 300) or "–"
+        rows.append([f"Study {st}", state, f"step {step} of {len(STEPS)}" if step else "–",
+                     f"{when[0][:10]} to {when[-1][:10]}" if when else "–", result,
+                     {"href": f"/?page={got['path']}", "text": "step results"} if got["path"] else "–"])
+    return {"id": "studies", "title": f"Studies ({len(numbers)})", "kind": "table",
+            "columns": ["Study", "State", "Reached", "When", "Result", "Pages"], "rows": rows}
+
+
+def earlier_sections(p, pages: list[dict], home=None) -> list[dict]:
+    """The other studies' steps, below the one in focus, newest first: an open study's steps as they stand, a finished one's
+    results collapsed."""
+    if not p.step:
+        return []
+    from types import SimpleNamespace
+
+    said, kept = _said(pages), p.other_studies or {}
     out = []
-    for st in sorted(by_study, reverse=True):
-        found = by_study[st]
-        rows = [[str(n), s.name, {"state": "done"}, found[f"Step {n}"]]
-                for n, s in enumerate(STEPS, 1) if f"Step {n}" in found]
+    for st in sorted({*map(int, kept), *said} - {p.study}, reverse=True):
+        rec = kept.get(str(st), {})
+        if rec.get("step") and not done_study(rec):
+            sec = section(SimpleNamespace(step=rec["step"], study=st, state="active"), pages)
+            out.append({**sec, "id": f"steps-study-{st}", "title": f"Research steps (study {st}, open; project_update(study={st}) works on it)"})
+            continue
+        found = said.get(st, {}).get("results", {})
+        rows = [[str(n), s.name, {"state": "done"}, found[f"Step {n}"]] for n, s in enumerate(STEPS, 1) if f"Step {n}" in found]
         if rows:
-            out.append({"id": f"steps-study-{st}", "title": f"Earlier research steps (study {st})",
-                        "kind": "steps", "collapsed": True, "rows": rows})
+            out.append({"id": f"steps-study-{st}", "title": f"Earlier research steps (study {st})", "kind": "steps", "collapsed": True, "rows": rows})
     return out

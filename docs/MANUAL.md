@@ -592,6 +592,10 @@ a step's wiki page is written and its result is on the project's **step results*
 shows where it stands and each step's result, formatted as the page wrote it (bold, code, links), clamped to a few lines with **Show all** when it is long. The stop-or-go rule is saved before the test runs and cannot change
 afterwards. A weak idea can be closed at any step, with one line on why; its conclusions page then needs a section **Why it differs from the papers** (what they report, what we found, why they differ), or she cannot close it and `/project check` lists the gap. To start over for the next idea, ask for step 1 again:
 the new study writes its results on a page of its own (**step-results-2**, then -3), and the first study's page stays as it is.
+Studies run side by side: the earlier one waits where it stopped, with its times, and "work on study 1" brings it back into focus
+(`project_update(study=1)`; from a shell, `sophie research update <project> --study 1`). The project's page opens with a **Studies** card:
+each study, whether it is in focus, open or done, how far it got, its result and its step-results page; an open study's steps show
+below the one in focus, a finished study's fold away.
 If its strategy is on the Monitor tab, the two link to each other. The Projects tab shows all of them by area.
 
 **Research with Claude Code or another agent.** The same steps and checks work from a shell, with no model: `sophie research`.

@@ -25,6 +25,8 @@ def project_gaps(p, pages: list[dict], kinds=None, card_ids=None, has_wiki: bool
         out.append(("there is no wiki to keep its pages in", "set SOPHIE_WIKI_DIR in SOPHIE's .env"))
     elif p.step:  # what the finished steps should have left; the current one is still being worked on, unless the project ended there
         out += steps.unmet(pages, p.step + (p.state != "active" and steps.STUDY_STEP <= p.step < len(steps.STEPS)), p.study)
+        for n, rec in steps.open_studies(p).items():  # a study waiting beside the one in focus: what its finished steps left
+            out += [(f"study {n}: {a}", f"{b} (project_update(study={n}) first)") for a, b in steps.unmet(pages, rec["step"], n)]
     elif p.state != "closed" and p.created[:10] >= steps.HELD_FROM:
         out.append(("its research is not held to the ten steps, so no step has to show its result", "project_update(step=1), then on to the step it is at"))
     early = not has_wiki or p.step and p.state == "active"  # the two pages come with their steps

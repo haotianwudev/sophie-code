@@ -74,6 +74,9 @@ class Project:
     steps_version: int = STEPS_VERSION  # how `step` and `reached` are numbered; older files are renumbered when read
     study: int = 1                   # which study of the project the steps are at; each has its own step-results page (steps.next_study)
     reached: dict = field(default_factory=dict)           # {"5": when that step was reached}; starts over with step 1
+    # every study but the one in focus (`study`, `step`, `reached`), as it was left: {"1": {"step", "reached", "outcome", "left"}}.
+    # Studies run side by side: project_update(study=n) brings one into focus, step=1 starts a new one (steps.studies_section)
+    other_studies: dict = field(default_factory=dict)
     bars: dict = field(default_factory=dict)              # {wiki path of a stop-or-go page: {"at", "sha"}}: its rule, as saved before the result
     tools: list[str] = field(default_factory=list)        # plugins for other areas whose tools it loads too; "all" (plugins.fit)
     views: list[str] = field(default_factory=list)        # optional parts of its area's tab this project uses
@@ -160,10 +163,19 @@ class ProjectStore:
             raise ProjectError(f"state is one of {', '.join(STATES)}")
         if changes.get("kind") and not VALID_SLUG.match(changes["kind"]):
             raise ProjectError("kind is an area's name in lowercase, e.g. options")
+        fresh = False  # a study that starts now: its times start over
+        if (to := changes.get("study")) not in (None, p.study):  # another study into focus: park this one as it is, pick that one up
+            kept = dict(p.other_studies)
+            kept[str(p.study)] = {"step": p.step, "reached": p.reached, "outcome": p.outcome, "left": now()}
+            back = kept.pop(str(to), None)
+            fresh = back is None
+            p.other_studies, p.step, p.reached = kept, (back or {}).get("step", 0), (back or {}).get("reached", {})
+        elif changes.get("step") == 1 and p.step != 1:
+            fresh = True  # step 1 again in the same study (a project that had no studies yet)
         if (step := changes.get("step")) is not None:
             if type(step) is not int or not 0 <= step <= LAST_STEP:
                 raise ProjectError(f"step is 1 to {LAST_STEP} (0: not held to the steps)")
-            p.reached = {"1": now()} if step == 1 else {**(p.reached or ({"1": now()} if step else {})), **({str(step): now()} if step and str(step) not in p.reached else {})}
+            p.reached = {"1": now()} if step == 1 and fresh else {**(p.reached or ({"1": now()} if step else {})), **({str(step): now()} if step and str(step) not in p.reached else {})}
         if changes.get("monitors"):
             changes["monitors"] = list(dict.fromkeys(m.strip() for m in changes["monitors"] if m.strip()))
         for k, v in changes.items():

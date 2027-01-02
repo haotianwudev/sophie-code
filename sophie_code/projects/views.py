@@ -172,7 +172,7 @@ def projects_payload(home: Path, stores: dict | None = None, tabs=(), card_ids=N
 
 # Sections the core adds to a project's page: (project, its wiki pages, SOPHIE_HOME) -> section, list of sections, or None.
 # A plugin adds its own with ViewerTab.sections. The format is in extensions/viewer.py (sections); neither needs page code.
-SECTIONS = [steps.section, steps.earlier_sections]
+SECTIONS = [steps.studies_section, steps.section, steps.earlier_sections]
 
 
 def project_sections(home: Path, p: Project, pages: list[dict], tab) -> list[dict]:
